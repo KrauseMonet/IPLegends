@@ -154,6 +154,9 @@ class Room:
     # seat, three trades, Run it back for everyone), and [A312] pass perks, on by default.
     pro: bool = False
     perks: bool = True
+    # migration 063 -- [A331] a Pro auction room's house rules: None is the standard rules,
+    # otherwise only the rules the host changed (web/house_rules.py). Set in the lobby.
+    rules: dict | None = None
     # [A180] What `room_players` held when this room was READ, in `_seat_rows` form, so
     # `_save_room` can skip rewriting seats nothing changed -- one round trip on every
     # bid and pick. None for a room never read (just created), which always writes them.
@@ -275,7 +278,8 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                r.draft_mode, r.is_open, r.version,
                extract(epoch from (now() - r.updated_at)) as idle_seconds,
                p.player_id, p.name, p.is_cpu, r.game, p.franchise,
-               p.kit_name, p.kit_monogram, p.kit_colour, r.trades, r.legends, r.pro, r.perks
+               p.kit_name, p.kit_monogram, p.kit_colour, r.trades, r.legends, r.pro, r.perks,
+               r.rules
           from rooms r
           left join room_players p on p.room_code = r.code
           {"cross join _lock_bound" if lock else ""}
@@ -303,7 +307,8 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                 idle_seconds=float(idle_seconds or 0.0), game=rows[0][17],
                 trades=bool(rows[0][22]),
                 legends=dict(rows[0][23]) if rows[0][23] is not None else None,
-                pro=bool(rows[0][24]), perks=bool(rows[0][25]))
+                pro=bool(rows[0][24]), perks=bool(rows[0][25]),
+                rules=dict(rows[0][26]) if rows[0][26] is not None else None)
     for row in rows:
         player_id, name, is_cpu, franchise = row[14], row[15], row[16], row[18]
         kit_name, kit_monogram, kit_colour = row[19], row[20], row[21]
@@ -345,13 +350,14 @@ def _save_room(conn, room: Room) -> None:
         """
         insert into rooms (code, format, timer_seconds, seed, host_id, status,
                             turn_started_at, failure_reason, moves, match_moves,
-                            draft_mode, is_open, version, game, trades, legends, pro, perks)
-        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s)
+                            draft_mode, is_open, version, game, trades, legends, pro, perks,
+                            rules)
+        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s)
         on conflict (code) do update set
             status = excluded.status, turn_started_at = excluded.turn_started_at,
             -- [A174, A215] the settings the host may change after creation, in the lobby
             trades = excluded.trades, legends = excluded.legends,
-            pro = excluded.pro, perks = excluded.perks,
+            pro = excluded.pro, perks = excluded.perks, rules = excluded.rules,
             failure_reason = excluded.failure_reason, moves = excluded.moves,
             match_moves = excluded.match_moves,
             version = rooms.version + 1,
@@ -364,7 +370,8 @@ def _save_room(conn, room: Room) -> None:
         (room.code, room.format, room.timer_seconds, room.seed, room.host_id,
          room.status, room.turn_started_at, room.failure_reason, Json(room.moves),
          Json(room.match_moves), room.draft_mode, room.is_open, room.game, room.trades,
-         Json(room.legends) if room.legends is not None else None, room.pro, room.perks),
+         Json(room.legends) if room.legends is not None else None, room.pro, room.perks,
+         Json(room.rules) if room.rules is not None else None),
     ).fetchone()[0]
     # ONE multi-row insert, not one round trip per seat -- this used to loop and issue a
     # separate `conn.execute` per player, but every existing player's row is a guaranteed
@@ -647,6 +654,28 @@ def set_pro(conn, code: str, player_id: str, on: bool) -> Room:
     room.pro = bool(on)
     if not room.pro and room.legends:
         room.legends = {pid: seat_legends(room, pid)[:1] for pid in room.legends}
+    if not room.pro:
+        room.rules = None              # [A331] house rules are a Pro room's
+    _save_room(conn, room)
+    return room
+
+
+def set_rules(conn, code: str, player_id: str, raw: dict) -> Room:
+    """[A331] The host of a Pro auction room sets its house rules, in the lobby. Every rule
+    is checked against its fixed list (`web.house_rules.parse`); only the ones that differ
+    from the standard are kept. Locked when the auction starts, like every lobby setting."""
+    from web import house_rules
+    room = _load_room(conn, code)
+    if player_id != room.host_id:
+        raise RoomError("only the host can change the house rules")
+    if room.status != "lobby":
+        raise RoomError("house rules are decided before the auction starts")
+    if not room.pro:
+        raise RoomError("house rules come with a Pro room")
+    try:
+        room.rules = house_rules.parse(raw, room.game)
+    except house_rules.HouseRuleError as exc:
+        raise RoomError(str(exc)) from exc
     _save_room(conn, room)
     return room
 

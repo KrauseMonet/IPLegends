@@ -82,8 +82,18 @@ TRADES_PRO = 3           # [A311] in a Pro room, ratified by the user
 
 
 def trades_limit(room) -> int:
-    """[A311] Trades each team may make: three in a Pro room, two otherwise."""
+    """[A311] Trades each team may make: three in a Pro room, two otherwise -- unless the
+    Pro room's host set a number as a house rule [A331]."""
+    from web import house_rules
+    if "trades" in house_rules.changed(room):
+        return house_rules.value(room, "trades")
     return TRADES_PRO if getattr(room, "pro", False) else TRADES_PER_TEAM
+
+
+def bid_window(room) -> int:
+    """[A331] How long a bid leaves everyone to answer it: BID_WINDOW, or the house rule."""
+    from web import house_rules
+    return house_rules.value(room, "bid_window")
 MAX_OPEN_OFFERS = 3      # [A174] one seat's open offers at once, so nobody floods the others
 PAUSE_MAX_S = 300        # [A249] ratified: a pause resumes by itself after five minutes, so a
                          # host who closes the tab cannot freeze the room (A122's reasoning)
@@ -135,6 +145,9 @@ class RoomAuctionReplay:
     # every later phase too, so the room can announce a trade that closed the window.
     offers: list["Offer"] = field(default_factory=list)
     trades_per_team: int = TRADES_PER_TEAM  # [A311] three in a Pro room
+    # [A331] a mega room's house rule on retentions, so the retention screen, the timeout's
+    # suggestion and the route all read the number the replay played
+    max_retentions: int | None = None       # None: the standard number (au.MAX_RETENTIONS)
     trades: list["Trade"] = field(default_factory=list)
     trade_ready: set[int] = field(default_factory=set)
     # [A231] Answers derived from this state, kept with it so a poll does not recompute
@@ -313,8 +326,10 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
     trades = bool(getattr(room, "trades", False)) and not mini
     limit = trades_limit(room)
     legends = {} if mini else legend_cards(room)
+    from web import house_rules
+    house = (house_rules.value(room, "retentions"), house_rules.value(room, "rtm_cards"))
     key = (room.code, room.seed, len(room.moves), tuple(sorted(humans.items())), mega, mini, trades,
-           limit,
+           limit, house,
            tuple(sorted((pid, c.person_id, c.display, c.bat_scoring, c.bowl_scoring)
                         for pid, cs in legends.items() for c in cs)))
     hit = _CACHE.get(key)
@@ -322,7 +337,8 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
         _CACHE.move_to_end(key)
         return hit
     moves = [m for m in room.moves if m.get("k") not in CONTROL_KINDS]   # [A249]
-    result = _replay(room.seed, humans, moves, deck, mega, trades, legends, mini, limit)
+    result = _replay(room.seed, humans, moves, deck, mega, trades, legends, mini, limit,
+                     max_retentions=house[0], rtm_cards=house[1])
     _CACHE[key] = result
     if len(_CACHE) > _CACHE_SIZE:
         _CACHE.popitem(last=False)
@@ -474,12 +490,16 @@ def mini_preset():
 def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             mega: bool = False, trades: bool = False,
             legends: dict[str, list[Card]] | None = None, mini: bool = False,
-            trades_per_team: int = TRADES_PER_TEAM) -> RoomAuctionReplay:
+            trades_per_team: int = TRADES_PER_TEAM, *,
+            max_retentions: int | None = None,
+            rtm_cards: int | None = None) -> RoomAuctionReplay:
     """[A301] `mini` plays the 2027 mini auction: the real retained squads, purses and
     places (`game.mini2027.Preset`), our provisional list, the mini computer bidding
     (`game.auction.mini_ceiling`), and a fill round that stops at a squad of 18 -- exactly
     `game.auction.run_mini_auction`'s rules, with people in the seats. No retentions, no Right
     to Match, no legends, no trades."""
+    if max_retentions is None:          # [A331] read when called, never frozen at import
+        max_retentions = au.MAX_RETENTIONS
     preset = mini_preset() if mini else None
     teams = (au.make_mini_teams(preset, seed, humans=frozenset(humans.values())) if mini
              else au.make_teams(seed, humans=frozenset(humans.values())))
@@ -503,7 +523,8 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         while len(retained) < len(human_idx):
             if pos >= len(moves):
                 return RoomAuctionReplay(au.Auction(seed, [], teams), team_of, "retain",
-                                         pools=pools, retained=dict(retained))
+                                         pools=pools, retained=dict(retained),
+                                         max_retentions=max_retentions)
             mv = moves[pos]
             pos += 1
             h = team_of.get(mv.get("seat"))
@@ -512,19 +533,20 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             if any(not 0 <= i < len(pools[h]) for i in mv["picks"]):
                 raise AuctionRoomError("no such player to retain")
             chosen = [pools[h][i] for i in mv["picks"]]
-            errors = au.retention_errors(teams[h], chosen) + legend_errors(teams[h], chosen)
+            errors = (au.retention_errors(teams[h], chosen, max_retentions)
+                      + legend_errors(teams[h], chosen))
             if errors:
                 raise AuctionRoomError("; ".join(errors))
             retained[h] = chosen
         settled, lost = settle_shared(retained, pools, seed)
         for h, chosen in settled.items():
-            au.retain(teams[h], chosen)
+            au.retain(teams[h], chosen, rtm_cards)
             kept |= {c.person_id for c in chosen}
         for t in teams:
             if not t.human:
                 chosen = au.cpu_retain(t, [c for c in pools[t.index] if c.person_id not in kept],
-                                       kept)
-                au.retain(t, chosen)
+                                       kept, max_retentions)
+                au.retain(t, chosen, rtm_cards)
                 kept |= {c.person_id for c in chosen}
 
     # [A215] A career legend joins his player's squad before the bidding: free, outside the
@@ -840,10 +862,14 @@ def best_twelve_for(r: RoomAuctionReplay, team: au.Team):
 # --- moves ---------------------------------------------------------------------------------
 
 
-def _stage_seconds(r: RoomAuctionReplay) -> int:
+def _stage_seconds(r: RoomAuctionReplay, room) -> int:
+    """How long this stage's clock runs: the standard clocks, or the room's house rules
+    [A331] for a lot, a fill-round pick and choosing a twelve."""
+    from web import house_rules as hr
     if r.phase.startswith("rtm"):
         return RTM_SECONDS
-    return {"bid": LOT_SECONDS, "fill": FILL_SECONDS, "twelve": TWELVE_SECONDS,
+    return {"bid": hr.value(room, "lot_seconds"), "fill": hr.value(room, "fill_seconds"),
+            "twelve": hr.value(room, "twelve_seconds"),
             "retain": RETAIN_SECONDS, "trade": TRADE_SECONDS}.get(r.phase, 0)
 
 
@@ -863,9 +889,9 @@ def record(room, deck: Deck, move: dict, now: float | None = None) -> RoomAuctio
     elif after.phase == "complete":
         room.status = "complete"
     elif after.stage() != before.stage():
-        room.turn_started_at = now + _stage_seconds(after)
+        room.turn_started_at = now + _stage_seconds(after, room)
     elif move["k"] in ("bid", "limit"):
-        room.turn_started_at = max(room.turn_started_at, now + BID_WINDOW)
+        room.turn_started_at = max(room.turn_started_at, now + bid_window(room))
     return after
 
 
@@ -955,7 +981,7 @@ def pause_state(room) -> dict | None:
 def _resume(room, at: float) -> None:
     left = pause_state(room)["left"]
     room.moves = room.moves + [{"k": "resume", "at": at}]
-    room.turn_started_at = at + max(left, RESUME_FLOOR)
+    room.turn_started_at = at + max(left, bid_window(room))     # [A249] RESUME_FLOOR, per room
 
 
 def set_paused(room, deck: Deck, player_id: str, on: bool, now: float | None = None):
@@ -1011,7 +1037,7 @@ def retain(room, deck: Deck, player_id: str, picks: list[int]) -> RoomAuctionRep
     chosen = [pool[i] for i in picks]
     # No clash check here any more [A141]: retentions are sealed, and a legend two people
     # both claim is settled by his better season once everyone is in.
-    errors = au.retention_errors(team, chosen)
+    errors = au.retention_errors(team, chosen, r.max_retentions)   # None: the standard
     if errors:
         raise AuctionRoomError("; ".join(errors))
     return record(room, deck, {"k": "retain", "seat": player_id, "picks": list(picks)})
@@ -1151,7 +1177,7 @@ def retention_suggestion(r: RoomAuctionReplay, team_index: int) -> list[int]:
     """What a computer team would keep for this franchise: the timeout's answer."""
     team = r.auction.teams[team_index]
     pool = r.pools[team_index]
-    chosen = au.cpu_retain(team, pool, set())      # sealed: nobody else's picks are known
+    chosen = au.cpu_retain(team, pool, set(), r.max_retentions)   # sealed: nobody else's picks are known
     while chosen and legend_errors(team, chosen):  # [A215] leave room for a legend
         chosen.pop()
     return [pool.index(c) for c in chosen]
@@ -1247,7 +1273,7 @@ def start(room, deck: Deck, now: float | None = None) -> None:
     now = time.time() if now is None else now
     r = replay(room, deck)
     room.status = "complete" if r.phase == "complete" else "auctioning"
-    room.turn_started_at = now + _stage_seconds(r)
+    room.turn_started_at = now + _stage_seconds(r, room)
     if r.phase == "failed":
         _fail(room, r)
 

@@ -1141,10 +1141,10 @@ function renderRetain(){
   $('#aucRetainSum').innerHTML = `
     ${RETAIN.map((i, n) => `<div class="auc-kept-row"><span>${n + 1}.</span>
         <b>${byIndex.get(i).name} ${bandTag(byIndex.get(i))}</b><em>${byIndex.get(i).season_year}</em><i>${cr(slabs[n])}</i></div>`).join('')
-      || '<div class="note">Nobody kept yet. You can start with a full purse and six Right to Match cards.</div>'}
+      || `<div class="note">${A.retention_slabs.length ? 'Nobody kept yet. You can start with a full purse and ' + Math.min(A.rtm_cards ?? A.rtm_places, A.rtm_places) + ' Right to Match cards.' : 'No retentions in this room: everybody starts with a full purse.'}</div>`}
     <div class="auc-retain-totals">
       <div><b>${cr(A.purse_total - spend)}</b><span>purse for the auction</span></div>
-      <div><b>${A.rtm_places - RETAIN.length}</b><span>Right to Match cards</span></div>
+      <div><b>${Math.min(A.rtm_cards ?? A.rtm_places, A.rtm_places - RETAIN.length)}</b><span>Right to Match cards</span></div>
     </div>`;
   $('#aucRetainBtn').disabled = RETAIN.length === 0;
 }
@@ -1155,7 +1155,7 @@ function toggleRetain(index){
   const pos = RETAIN.indexOf(index);
   if (pos >= 0){ RETAIN.splice(pos, 1); renderRetain(); return; }
   if (RETAIN.length >= A.retention_slabs.length){
-    slip(`At most ${A.retention_slabs.length} retentions.`);
+    slip(A.retention_slabs.length ? `At most ${A.retention_slabs.length} retention${A.retention_slabs.length === 1 ? '' : 's'}.` : 'No retentions in this room.');
     return;
   }
   RETAIN.push(index);

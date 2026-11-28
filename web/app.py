@@ -39,6 +39,7 @@ from game.season import (
 )
 from game.simulator import load_model
 from game.site import SITE_NAME
+from web import house_rules  # [A331]
 from web import accounts
 from web import admin as admin_lib
 from web.crests import all_crests, crest_url, unambiguous_crest
@@ -1108,6 +1109,12 @@ class RoomStateOut(BaseModel):
                                           "legends, in order")
     pro: bool = Field(default=False, description="[A311] a Pro room")
     perks: bool = Field(default=True, description="[A312] pass perks are on")
+    house_rules: dict[str, int] = Field(
+        default_factory=dict, description="[A331] the rules this room plays that differ from "
+                                          "the standard ones; empty for the standard rules")
+    house_rule_options: list[dict] = Field(
+        default_factory=list, description="[A331] in the lobby of an auction room: the rules "
+                                          "a Pro room's host may change, with their choices")
     run: int = Field(default=0, description="[A311] which run of the tournament this is")
     auction: "AuctionOut | None" = Field(
         default=None, description="auction rooms only: the floor as the CALLER sees it")
@@ -2652,6 +2659,9 @@ class AuctionOut(BaseModel):
                                       "that went to a franchise with a better season of his")
     retention_slabs: list[int] = list(auction.RETENTION_SLABS)
     rtm_places: int = auction.RTM_PLACES
+    rtm_cards: int = Field(default=auction.RTM_PLACES, description="[A331] most Right to "
+                           "Match cards a team may hold (a house rule); never more than "
+                           "rtm_places less the retentions")
     fill_options: list[CardOut] = []
     you_done: bool = Field(default=False, description="auction rooms: you have passed or "
                            "set a limit on this lot, so the room is not waiting on you")
@@ -3517,6 +3527,10 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         franchise=you.franchise if you else "",
         max_bid=you.max_bid() if you else 0,
         mega=room.game == "mega", mini=mini,
+        # [A331] a mega room's house rules on retentions and cards
+        retention_slabs=list(auction.RETENTION_SLABS[:r.max_retentions]
+                             if r.max_retentions is not None else auction.RETENTION_SLABS),
+        rtm_cards=house_rules.value(room, "rtm_cards"),
         teams=[AuctionTeamOut(short=t.short, franchise=t.franchise, crest=crest_url(t.franchise),
                               purse=t.purse,
                               players=len(t.squad), overseas=t.overseas, human=t.human,
@@ -3747,7 +3761,9 @@ def _auction_room_state_shown(room: rooms.Room, deck, caller_id: str | None) -> 
         legends_on=room.legends is not None,
         legends=_room_legends_out(room, caller_id),
         more_legends=_room_more_legends_out(room, caller_id),
-        pro=room.pro, perks=room.perks, run=room_match_lib.run_number(room))
+        pro=room.pro, perks=room.perks, run=room_match_lib.run_number(room),
+        house_rules=house_rules.changed(room),
+        house_rule_options=house_rules.options(room.game) if room.status == "lobby" else [])
 
 
 # --- the daily challenge ------------------------------------------------------------------
@@ -4644,6 +4660,23 @@ def room_pro(code: str, body: RoomProIn, request: Request) -> RoomStateOut:
             _require_pass(conn, request, "A Pro room needs a pass.")
         try:
             room = rooms.set_pro(conn, code, body.player_id, body.on)
+        except rooms.RoomError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _room_state_out(room, STATE["deck"], caller_id=body.player_id)
+
+
+class RoomRulesIn(BaseModel):
+    player_id: str
+    rules: dict[str, int] = Field(default_factory=dict, max_length=12)
+
+
+@app.post("/api/rooms/{code}/rules", response_model=RoomStateOut)
+def room_rules(code: str, body: RoomRulesIn) -> RoomStateOut:
+    """[A331] The host of a Pro auction room sets its house rules, in the lobby. The pass was
+    asked when the room was made Pro; an empty set of rules is the standard ones."""
+    with _db() as conn:
+        try:
+            room = rooms.set_rules(conn, code, body.player_id, body.rules)
         except rooms.RoomError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return _room_state_out(room, STATE["deck"], caller_id=body.player_id)

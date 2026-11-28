@@ -635,17 +635,20 @@ function renderRoomLobby(r){
     : r.game === 'mini'
       // [A301] the real retained squads and purses; no ratings, legends or trades
       ? ['IPL 2027 mini auction', 'Real retained squads & purses', 'No ratings shown',
-         '15s a lot · a bid leaves 10s']
+         `${ruleOf(r, 'lot_seconds')}s a lot · a bid leaves ${ruleOf(r, 'bid_window')}s`]
       : [r.game === 'mega' ? 'Mega auction · retentions & RTM' : 'Auction · league',
-         '15s a lot · a bid leaves 10s', '₹120 crore each'];
+         `${ruleOf(r, 'lot_seconds')}s a lot · a bid leaves ${ruleOf(r, 'bid_window')}s`, '₹120 crore each'];
   if (r.is_open != null) chips.push(r.is_open ? 'Open room' : 'Private room');
   if (r.pro) chips.push('★ Pro room');
+  if (Object.keys(r.house_rules || {}).length) chips.push('★ House rules');
   if (auction && r.game !== 'mini') chips.push(r.perks ? 'Pass perks on' : 'Pass perks off');
   $('#lobbyChips').innerHTML = chips.map(c => `<span class="dr-chip">${esc(c)}</span>`).join('');
   $('#lobbyStartBtn').textContent = auction ? 'Start auction' : 'Start draft';
   $('#lobbyFranchiseWrap').classList.toggle('hide', !auction);
   if (auction) renderLobbyFranchises(r);
   renderLobbyPro(r);
+  $('#lobbyRulesWrap').classList.toggle('hide', !auction || (!r.pro && MY_PID !== r.host_id));
+  if (auction) renderLobbyRules(r);
   const extras = auction && r.game !== 'mini';     // [A301] no trades or legends in a mini
   $('#lobbyTradesWrap').classList.toggle('hide', !extras);
   if (extras) renderLobbyTrades(r);
@@ -772,7 +775,7 @@ async function randomiseRoomFranchises(ctrl){
 function renderLobbyTrades(r){
   const host = MY_PID === r.host_id;
   const note = r.trades
-    ? `On: after the fill round, the people here can swap players one for one, ${r.pro ? 'three' : 'two'} trades each.`
+    ? `On: after the fill round, the people here can swap players one for one, ${tradesEach(r)} trade${tradesEach(r) === 1 ? '' : 's'} each.`
     : 'Off: squads go straight from the fill round to picking twelves.';
   $('#lobbyTrades').innerHTML = host
     ? `<div class="room-choices">
@@ -794,6 +797,64 @@ async function setRoomTrades(on, ctrl){
       applyRoom(room);
       renderRoom();
     } catch(e){ slip(e.message); }
+  });
+}
+
+// [A331] House rules. The server sends the rules that differ from the standard ones
+// (`house_rules`) and, in the lobby, every rule a host may change with its choices and its
+// standard value (`house_rule_options`). A rule not changed reads as its standard value.
+function ruleOf(r, key){
+  const set = (r.house_rules || {})[key];
+  if (set != null) return set;
+  const opt = (r.house_rule_options || []).find(o => o.key === key);
+  return opt ? opt.default : null;      // the options come with every lobby state
+}
+function tradesEach(r){
+  const set = (r.house_rules || {}).trades;
+  return set != null ? set : (r.pro ? 3 : 2);
+}
+function ruleText(o, v){
+  return o.unit ? `${v}${o.unit}` : String(v);
+}
+function renderLobbyRules(r){
+  const el = $('#lobbyRules');
+  if (!el) return;
+  const host = MY_PID === r.host_id;
+  const opts = r.house_rule_options || [];
+  const changed = r.house_rules || {};
+  if (!r.pro){
+    el.innerHTML = host ? '<div class="note">Make this a Pro room to change the lot clock, '
+      + 'time to answer a bid, trades, and in a mega auction retentions and Right to Match cards.</div>' : '';
+    return;
+  }
+  if (!host){
+    const rows = opts.filter(o => o.key in changed)
+      .map(o => `<li>${esc(o.label)}: <b>${esc(ruleText(o, changed[o.key]))}</b> <em>(usually ${esc(ruleText(o, o.default))})</em></li>`);
+    el.innerHTML = rows.length ? `<ul class="hr-list">${rows.join('')}</ul>`
+      : '<div class="note">Standard rules.</div>';
+    return;
+  }
+  el.innerHTML = `<div class="hr-grid">${opts.map(o => `
+      <label class="hr-rule"><span>${esc(o.label)}</span>
+        <select class="room-input hr-select" data-rule="${esc(o.key)}" onchange="setHouseRules(this)">
+          ${o.choices.map(c => `<option value="${c}"${c === ruleOf(r, o.key) ? ' selected' : ''}>${esc(ruleText(o, c))}${c === o.default ? ' (standard)' : ''}</option>`).join('')}
+        </select></label>`).join('')}</div>
+    <div class="note" style="margin-top:6px">Shown to everyone in the room, and locked when the auction starts.${opts.some(o => o.key === 'trades') && !r.trades ? ' Trades per team only counts with the trade window on.' : ''}</div>`;
+}
+async function setHouseRules(ctrl){
+  if (!ROOM) return;
+  const rules = {};
+  document.querySelectorAll('#lobbyRules .hr-select').forEach(s => { rules[s.dataset.rule] = Number(s.value); });
+  await busyClick(ctrl, null, async () => {
+    const myGen = ++ROOM_GEN;
+    try {
+      const room = await roomApi(`/api/rooms/${ROOM_CODE}/rules`, {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({player_id: MY_PID, rules})});
+      if (myGen !== ROOM_GEN) return;
+      applyRoom(room);
+      renderRoom();
+    } catch(e){ slip(e.message); renderRoom(); }
   });
 }
 

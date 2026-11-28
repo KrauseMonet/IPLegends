@@ -241,6 +241,6 @@ def test_with_six_retentions_allowed_the_legend_guard_binds(deck, clock, legend,
         "the fixture must be a legal six without the legend"
     with pytest.raises(rooms.RoomError, match="legend"):
         ra.submit(conn, code, deck, ra.retain, host, picks)
-    monkeypatch.setattr(au, "cpu_retain", lambda t, p, taken: list(chosen))
+    monkeypatch.setattr(au, "cpu_retain", lambda t, p, taken, *rest: list(chosen))   # [A331] takes the room's limit too
     trimmed = [pool[i] for i in ra.retention_suggestion(r, team.index)]
     assert len(trimmed) == 5 and ra.legend_errors(team, trimmed) == []

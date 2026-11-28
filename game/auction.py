@@ -619,12 +619,16 @@ def retention_pool(deck: Deck, franchise: str) -> list[Card]:
     return pool
 
 
-def retention_errors(team: Team, chosen: list[Card]) -> list[str]:
+def retention_errors(team: Team, chosen: list[Card],
+                     max_retentions: int | None = None) -> list[str]:
     """Why a set of retentions is not allowed, or nothing. Checked for the computer teams
-    as well as the human -- a rule enforced for one side only is half a rule."""
+    as well as the human -- a rule enforced for one side only is half a rule.
+    [A331] `max_retentions` is a room's house rule; the default is the real one."""
+    if max_retentions is None:          # read when called, never frozen at import
+        max_retentions = MAX_RETENTIONS
     errors = []
-    if len(chosen) > MAX_RETENTIONS:
-        errors.append(f"at most {MAX_RETENTIONS} retentions")
+    if len(chosen) > max_retentions:
+        errors.append(f"at most {max_retentions} retention{'s' if max_retentions != 1 else ''}")
     if len({c.person_id for c in chosen}) != len(chosen):
         errors.append("one season per player")
     if any(franchise_of(c) != team.franchise for c in chosen):
@@ -636,27 +640,36 @@ def retention_errors(team: Team, chosen: list[Card]) -> list[str]:
     return errors
 
 
-def retain(team: Team, chosen: list[Card]) -> None:
+def retain(team: Team, chosen: list[Card], rtm_cards: int | None = None) -> None:
+    """[A331] `rtm_cards` is a room's house rule: never more cards than that, and never more
+    retentions and cards together than the real six."""
+    if rtm_cards is None:
+        rtm_cards = RTM_PLACES
     for card, price in zip(chosen, RETENTION_SLABS):
         team.squad.append(card)
         team.paid.append(price)
         team.purse -= price
     team.retained = len(chosen)
-    team.rtm = RTM_PLACES - len(chosen)
+    team.rtm = min(rtm_cards, RTM_PLACES - len(chosen))
 
 
-def cpu_retain(team: Team, pool: list[Card], taken: set[str]) -> list[Card]:
+def cpu_retain(team: Team, pool: list[Card], taken: set[str],
+               max_retentions: int | None = None) -> list[Card]:
     """Keep the best season of each of the franchise's own legends, up to what the team's
-    personality allows. A declared rule, measured by the calibration like the rest."""
+    personality allows. A declared rule, measured by the calibration like the rest.
+    [A331] Never more than a room's house rule allows."""
+    if max_retentions is None:
+        max_retentions = MAX_RETENTIONS
     best: dict[str, Card] = {}
     for c in pool:                   # pool is strongest first, so the first seen is best
         if c.person_id not in taken:
             best.setdefault(c.person_id, c)
     chosen: list[Card] = []
     for c in best.values():
-        if len(chosen) >= RETAIN_COUNT[team.personality] or (c.display or 0) < RETAIN_MIN:
+        if (len(chosen) >= min(RETAIN_COUNT[team.personality], max_retentions)
+                or (c.display or 0) < RETAIN_MIN):
             break
-        if not retention_errors(team, chosen + [c]):
+        if not retention_errors(team, chosen + [c], max_retentions):
             chosen.append(c)
     return chosen
 

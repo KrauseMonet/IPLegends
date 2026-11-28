@@ -5253,6 +5253,12 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 .al-wi-lock a.al-wi-btn{text-decoration:none}
 .ah-pass{margin:10px 0 0;color:var(--ink-2);font-size:.95em}
 .ah-pass a{color:var(--gold);font-weight:600}
+/* [A331] house rules in the lobby */
+.hr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 12px}
+.hr-rule{display:flex;flex-direction:column;gap:4px;font-size:.9em;color:var(--ink-2)}
+.hr-select{margin:0;padding:6px 8px}
+.hr-list{margin:0;padding-left:18px;color:var(--ink-2)}
+.hr-list em{color:var(--ink-3, var(--ink-2));font-style:normal;opacity:.75}
 .al-finals{columns:2;column-gap:24px}
 .al-finals li{break-inside:avoid}
 .al-watch{font:700 11.5px var(--sans);white-space:nowrap}

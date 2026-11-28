@@ -1390,6 +1390,9 @@ body{
   color:var(--gold);text-decoration:none;padding:5px 9px;border-radius:999px;
   border:1px solid rgba(245,184,61,.45)}
 .auth-admin:hover{background:rgba(245,184,61,.1)}
+/* [A330] the sign-out button already sits flush with a phone's edge, so the pass link
+   leaves the header there; the footer and the auction hub still link to the passes */
+@media (max-width:560px){.auth-passlink{display:none}}
 
 /* --- the admin console [A154] -----------------------------------------------------------------
    Built from the pieces the profile page already uses (.career-grid tiles, .room-choices tabs,
@@ -5242,6 +5245,14 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 .al-wi-result small{display:block;color:var(--green);font-size:12.5px;margin-top:4px}
 .al-wi-result .actions{justify-content:flex-start;margin-top:10px}
 .al-wi-err{color:var(--red-2)!important}
+/* [A330] the swap is a pass feature */
+.al-wi-pass{font-size:.6em;vertical-align:middle;border:1px solid var(--gold);color:var(--gold);border-radius:999px;padding:2px 8px;font-weight:600;letter-spacing:.02em}
+.al-wi-lock{display:flex;flex-direction:column;gap:6px;border:1px dashed var(--gold);border-radius:10px;padding:10px 12px;margin:6px 0;background:var(--bg-2)}
+.al-wi-lock span{color:var(--ink-2);font-size:.92em}
+.al-wi-lock-go{display:flex;gap:8px;flex-wrap:wrap}
+.al-wi-lock a.al-wi-btn{text-decoration:none}
+.ah-pass{margin:10px 0 0;color:var(--ink-2);font-size:.95em}
+.ah-pass a{color:var(--gold);font-weight:600}
 .al-finals{columns:2;column-gap:24px}
 .al-finals li{break-inside:avoid}
 .al-watch{font:700 11.5px var(--sans);white-space:nowrap}

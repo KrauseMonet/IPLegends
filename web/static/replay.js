@@ -16,8 +16,24 @@ async function rpGet(url){
 async function rpPost(url, body){
   const r = await fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.detail || 'The engine could not play that.');
+  if (!r.ok){
+    const e = new Error(j.detail || 'The engine could not play that.');
+    e.status = r.status;
+    throw e;
+  }
   return j;
+}
+
+// [A330] Swapping players comes with a pass; watching, and the engine's odds for the real
+// elevens, stay free. The server decides (401 / 403); this only chooses what to show.
+function rpHasPass(){ return typeof ME !== 'undefined' && !!(ME && ME.premium); }
+function rpSignedIn(){ return typeof ME !== 'undefined' && !!(ME && ME.account_id); }
+
+function rpLockHtml(){
+  return `<div class="al-wi-lock"><b>★ Swapping players comes with a pass.</b>
+    <span>Watching every real match and the engine's odds for the real elevens stay free.</span>
+    <span class="al-wi-lock-go">${rpSignedIn() ? '' : '<button type="button" class="al-wi-btn" onclick="openAuthModal(\'login\')">Sign in</button>'}
+    <a class="al-wi-btn" href="/premium">See the passes</a></span></div>`;
 }
 
 function rpUrl(){
@@ -106,8 +122,8 @@ function rpRender(){
       <div class="al-odds" id="rpOddsReal"><span class="hx-note">The engine is playing it a hundred times…</span></div>
     </div>
     <section class="al-wi">
-      <h2>What if?</h2>
-      <p>Take a player out of either side and bring in any player-season from nineteen years of the IPL. The engine plays the two elevens, each player as the card of that season, the side that batted first batting first again.</p>
+      <h2>What if? ${rpHasPass() ? '' : '<span class="al-wi-pass">★ Pass</span>'}</h2>
+      <p>Take a player out of either side and bring in any player-season from nineteen years of the IPL. The engine plays the two elevens, each player as the card of that season, the side that batted first batting first again.${rpHasPass() ? '' : ' Swapping comes with a pass; playing the two real elevens in the engine is free.'}</p>
       <div class="al-wi-sides">${m.sides.map(rpSideList).join('')}</div>
       <div class="al-wi-swaps" id="rpSwaps"></div>
       <div class="actions al-wi-go">
@@ -148,6 +164,11 @@ function rpPick(fs, out, btn){
   const li = btn.closest('li');
   const box = document.createElement('div');
   box.className = 'al-wi-search';
+  if (!rpHasPass()){
+    box.innerHTML = rpLockHtml();
+    li.after(box);
+    return;
+  }
   box.innerHTML = `<input class="room-input" placeholder="Bring in… type a name" aria-label="Bring in a player" autocomplete="off">
     <div class="al-wi-results"></div>
     ${RP.swaps.some(s => s.fs === fs && s.out === out) ? '<button type="button" class="al-wi-btn" data-undo>Keep the real player</button>' : ''}`;
@@ -226,7 +247,7 @@ async function rpOdds(){
   try {
     const o = await rpPost('/api/almanack/odds', rpBody());
     wi.innerHTML = rpOddsHtml(o, `With your swaps, over ${o.runs} plays`);
-  } catch (e){ wi.innerHTML = `<p class="hx-note">${rpEsc(e.message)}</p>`; }
+  } catch (e){ wi.innerHTML = (e.status === 401 || e.status === 403) ? rpLockHtml() : `<p class="hx-note">${rpEsc(e.message)}</p>`; }
 }
 
 // ---------------------------------------------------------------- watching
@@ -291,7 +312,8 @@ async function rpPlay(again = false){
     out.innerHTML = rpWhatIfHtml(d);
     rpWatch(d.result, `${RP.match.stage} · what if`, () => { out.innerHTML = rpWhatIfHtml(d); });
   } catch (e){
-    out.innerHTML = `<p class="hx-note al-wi-err">${rpEsc(e.message)}</p>`;
+    out.innerHTML = (e.status === 401 || e.status === 403) ? rpLockHtml()
+      : `<p class="hx-note al-wi-err">${rpEsc(e.message)}</p>`;
   } finally { btn.disabled = false; }
 }
 
@@ -333,6 +355,12 @@ document.addEventListener('DOMContentLoaded', () => {
     rpYear(Number(q.get('y')) || years[years.length - 1]);
   }
 });
+
+// [A330] Learning who you are (on load, or by signing in here) can bring a pass with it: draw
+// the swap buttons again, and the odds for any swaps already in the link.
+function rpRedrawForPass(){ if (RP.match && !RP.watching){ rpRender(); rpOdds(); } }
+document.addEventListener('signedin', rpRedrawForPass);
+document.addEventListener('meloaded', rpRedrawForPass);
 
 // A swap read back from a link carries only ids; name it from the card it points at.
 async function rpLabelSwaps(){

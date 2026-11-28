@@ -17,6 +17,8 @@ async function loadMe(){
   syncKitToAccount();
   // [A151] A page showing your kit repaints: the account's copy wins over this browser's.
   document.dispatchEvent(new Event('kitchange'));
+  // [A330] A page that shows something only to a pass holder redraws once it knows who you are.
+  document.dispatchEvent(new Event('meloaded'));
   return ME;
 }
 
@@ -31,7 +33,9 @@ function renderAuthArea(){
     // again on every request, so hiding or showing this decides nothing.
     const adminLink = ME.is_admin
       ? '<a href="/admin" class="auth-admin" title="Admin console">Admin</a>' : '';
-    el.innerHTML = `${adminLink}
+    // [A330] A way to the passes for everyone signed in; a holder reads it as "Your pass".
+    const passLink = `<a href="/premium" class="auth-admin auth-passlink" title="${ME.premium ? 'Your pass' : 'Get a pass'}" aria-label="${ME.premium ? 'Your pass' : 'Get a pass'}">★<span class="auth-passlink-text"> ${ME.premium ? 'Your pass' : 'Pass'}</span></a>`;
+    el.innerHTML = `${adminLink}${passLink}
       <a href="/profile" class="auth-me" title="Your player card">
         <span class="auth-avatar">${initial}</span>
         <span class="auth-me-text">

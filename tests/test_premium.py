@@ -25,15 +25,18 @@ from web import premium_routes as R
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MIGRATION = (ROOT / "migrations" / "058_premium_passes.sql").read_text()
+# [A330] every migration, in order, so a later one that redefines a constraint is the one read
+MIGRATIONS = "\n".join(p.read_text() for p in sorted((ROOT / "migrations").glob("*.sql")))
 TODAY = datetime.date(2026, 12, 1)
 
 
 # --- the schema and the code agree [CLAUDE.md: reconcile before applying] ---------------
 
 def _check_values(name: str) -> set[str]:
-    m = re.search(rf"constraint {name}\s+check\s*\(\s*\w+\s+in\s*\(([^)]*)\)", MIGRATION, re.S)
-    assert m, name
-    return set(re.findall(r"'([^']+)'", m.group(1)))
+    """The constraint as the LAST migration to define it says it [A330]."""
+    found = re.findall(rf"constraint {name}\s+check\s*\(\s*\w+\s+in\s*\(([^)]*)\)", MIGRATIONS, re.S)
+    assert found, name
+    return set(re.findall(r"'([^']+)'", found[-1]))
 
 
 def test_every_pass_kind_is_one_the_table_allows():

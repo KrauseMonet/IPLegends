@@ -14,6 +14,12 @@ how often each side wins, so a viewer sees whether a result was the engine's usu
 
 No database, no account, nothing stored: a what-if is a pure function of the match, the swaps
 and the seed, and the seed comes back so the same what-if can be played again.
+
+**[A330] Swapping players needs a pass; watching does not.** A request with no swaps (the
+real elevens in the engine, and their odds) is open to everybody. A request with any swap is
+checked on the server -- 401 signed out, 403 without a pass -- and the check runs BEFORE the
+odds cache, so an answer cached for a pass holder is never handed to anybody else. That is the
+one place the database is asked, and only when a swap is present.
 """
 
 from __future__ import annotations
@@ -21,7 +27,7 @@ from __future__ import annotations
 import random
 from functools import cache, lru_cache
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from game import real_match as RM
@@ -34,6 +40,8 @@ CARDS_SHOWN = 30         # player-seasons a search returns
 SWAPS_MAX = 6            # swaps in one what-if, either side
 BOWLERS_NEEDED = 5       # twenty overs at four each (A50)
 CACHE = "public, max-age=3600, s-maxage=86400"
+SWAP_SIGN_IN = "Sign in to swap players: swapping comes with a pass."
+SWAP_NEEDS_PASS = "Swapping players comes with a pass. Watching every real match stays free."
 
 
 @cache
@@ -332,10 +340,35 @@ def what_if_sides(d: RM.Doc, m: dict, swaps: list[SwapIn], deck):
     return sides[0], sides[1], said
 
 
+def _pass_status(request: Request) -> str:
+    """[A330] 'out' (signed out), 'none' (signed in, no pass) or 'pass'. Signed out never asks
+    the database. One function, so a test can stand in for the account and the pass."""
+    from web import auth, db
+    from web import premium as premium_lib
+    token = request.cookies.get(auth.COOKIE_NAME)
+    account_id = auth.verify_session_cookie(token) if token is not None else None
+    if account_id is None:
+        return "out"
+    with db.connection() as conn:
+        return "pass" if premium_lib.has_premium(conn, account_id, _app()._today()) else "none"
+
+
+def require_swap_pass(request: Request, body: WhatIfIn) -> None:
+    """[A330] A swap needs a pass; no swap needs nothing, and asks nothing."""
+    if not body.swaps:
+        return
+    status = _pass_status(request)
+    if status == "out":
+        raise HTTPException(401, SWAP_SIGN_IN)
+    if status != "pass":
+        raise HTTPException(403, SWAP_NEEDS_PASS)
+
+
 @router.post("/api/almanack/whatif")
-def what_if(body: WhatIfIn) -> WhatIfOut:
+def what_if(body: WhatIfIn, request: Request) -> WhatIfOut:
     """The match once, to watch. The seed decides it, and comes back."""
     from game.season import play
+    require_swap_pass(request, body)
     d, m, (home, away, said) = _prepare(body)
     _deck, model = _state()
     seed = body.seed if body.seed is not None else random.SystemRandom().randrange(1, 10**9)
@@ -344,9 +377,10 @@ def what_if(body: WhatIfIn) -> WhatIfOut:
 
 
 @router.post("/api/almanack/odds")
-def odds(body: WhatIfIn, response: Response) -> OddsOut:
+def odds(body: WhatIfIn, request: Request, response: Response) -> OddsOut:
     """How often each side wins over `ODDS_RUNS` plays. The seeds are fixed, so the same match
     and the same swaps always give the same odds, whatever the seed of the one being watched."""
+    require_swap_pass(request, body)            # before the cache, never after it
     key = (body.id, tuple((s.fs, s.out, s.in_fs, s.in_person) for s in body.swaps))
     response.headers["cache-control"] = "no-store"
     return _odds(key)

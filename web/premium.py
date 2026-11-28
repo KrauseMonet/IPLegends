@@ -45,6 +45,9 @@ class Pass:
 
 
 PASSES: dict[str, Pass] = {
+    # [A330] the cheapest way in, for the 2027 mini auction (16 December 2026)
+    "auction": Pass("auction", "Auction Pass", 99, datetime.date(2026, 12, 31),
+                    blurb="Everything premium until 31 December 2026, through the IPL 2027 auction."),
     "season": Pass("season", "Season Pass", 249, datetime.date(2027, 6, 30),
                    blurb="Everything premium until 30 June 2027, through the IPL 2027 final."),
     "founder": Pass("founder", "Founder Pass", 999, None, limit=100,

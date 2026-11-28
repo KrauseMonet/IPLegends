@@ -217,12 +217,19 @@ def test_odds_do_not_depend_on_the_watched_seed(client, real):
     assert client.post("/api/almanack/odds", json={**body, "seed": 7}).json() == o
 
 
+@pytest.fixture
+def passholder(monkeypatch):
+    """[A330] A swap needs a pass; these tests are about the swap, so they hold one."""
+    from web import replay_routes
+    monkeypatch.setattr(replay_routes, "_pass_status", lambda request: "pass")
+
+
 def _side(client, real):
     j = client.get(f"/api/almanack/match/{final(real, 2016)}").json()
     return j["sides"]
 
 
-def test_a_swap_takes_the_players_place_in_the_order(client, real):
+def test_a_swap_takes_the_players_place_in_the_order(client, real, passholder):
     srh, rcb = _side(client, real)
     hayden = client.get("/api/almanack/cards?q=hayden").json()["cards"][0]
     body = {"id": final(real, 2016), "seed": 3,
@@ -232,7 +239,7 @@ def test_a_swap_takes_the_players_place_in_the_order(client, real):
     assert j["result"]["home_innings"]["batting"][0]["name"] == "Matthew Hayden"
 
 
-def test_a_player_cannot_play_for_both_sides(client, real):
+def test_a_player_cannot_play_for_both_sides(client, real, passholder):
     srh, rcb = _side(client, real)
     body = {"id": final(real, 2016), "swaps": [{"fs": srh["fs"], "out": srh["players"][0]["person"],
                                                 "in_fs": rcb["fs"], "in_person": rcb["players"][0]["person"]}]}
@@ -240,7 +247,7 @@ def test_a_player_cannot_play_for_both_sides(client, real):
     assert r.status_code == 400 and "both sides" in r.json()["detail"]
 
 
-def test_a_side_left_with_four_bowlers_is_refused(client, real):
+def test_a_side_left_with_four_bowlers_is_refused(client, real, passholder):
     srh, _rcb = _side(client, real)
     seen, bats = set(), []
     pool = [c for q in ("sharma", "pant", "gill", "samson", "rahane")

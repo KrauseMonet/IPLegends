@@ -35,6 +35,7 @@ from game.mini2027 import AUCTION_DAY
 from tools.build_history import STATIC, esc, page, para, plural, section
 from tools.snapshot_mini import load_preset
 from web.crests import crest_key, crest_url
+from web.premium import PASSES
 
 OUT = STATIC / "ipl-auction-2027.html"
 PATH = "/ipl-auction-2027"
@@ -164,7 +165,16 @@ def hero(teams: list[hub.TeamView], released: list) -> str:
                f"eight from overseas.")
         + '\n    <p class="actions ah-cta"><a class="go" href="/auction">Run the mock auction</a>'
           '<a class="go ghost" href="/rooms">Bid against friends</a>'
-          '<a class="go ghost" href="/almanack/auctions/2026">The 2026 auction</a></p></section>\n')
+          '<a class="go ghost" href="/almanack/auctions/2026">The 2026 auction</a></p>\n'
+        + pass_note() + '</section>\n')
+
+
+def pass_note() -> str:
+    """[A330] The Auction Pass, from `web.premium.PASSES` so the price cannot drift."""
+    p = PASSES["auction"]
+    return (f'    <p class="ah-pass"><a href="/premium">★ {esc(p.name)}, ₹{p.rupees}</a>: '
+            f'Pro rooms with friends, career boosts and every premium extra until '
+            f'{p.ends_on.day} {p.ends_on:%B} {p.ends_on.year}. The mock auction stays free.</p>\n')
 
 
 def meter(m: hub.Gap) -> str:

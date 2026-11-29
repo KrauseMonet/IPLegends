@@ -308,9 +308,9 @@ def legend_errors(team: au.Team, chosen: list[Card]) -> list[str]:
         return []
     errors = []
     squad = chosen + list(team.legends)
-    if sum(c.overseas is True for c in squad) > au.SQUAD_OVERSEAS_CAP:
+    if sum(c.overseas is True for c in squad) > team.overseas_cap:      # [A334] the room's own
         errors.append("too many overseas players with your legend")
-    elif not au.twelve_feasible(squad, au.SQUAD_SIZE - len(squad)):
+    elif not au.twelve_feasible(squad, team.squad_size - len(squad)):
         errors.append("no legal twelve could be built around them and your legend")
     return errors
 
@@ -328,8 +328,9 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
     legends = {} if mini else legend_cards(room)
     from web import house_rules
     house = (house_rules.value(room, "retentions"), house_rules.value(room, "rtm_cards"))
+    economy = None if mini else house_rules.economy(room)          # [A334]
     key = (room.code, room.seed, len(room.moves), tuple(sorted(humans.items())), mega, mini, trades,
-           limit, house,
+           limit, house, economy,
            tuple(sorted((pid, c.person_id, c.display, c.bat_scoring, c.bowl_scoring)
                         for pid, cs in legends.items() for c in cs)))
     hit = _CACHE.get(key)
@@ -338,7 +339,7 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
         return hit
     moves = [m for m in room.moves if m.get("k") not in CONTROL_KINDS]   # [A249]
     result = _replay(room.seed, humans, moves, deck, mega, trades, legends, mini, limit,
-                     max_retentions=house[0], rtm_cards=house[1])
+                     max_retentions=house[0], rtm_cards=house[1], economy=economy)
     _CACHE[key] = result
     if len(_CACHE) > _CACHE_SIZE:
         _CACHE.popitem(last=False)
@@ -492,7 +493,8 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             legends: dict[str, list[Card]] | None = None, mini: bool = False,
             trades_per_team: int = TRADES_PER_TEAM, *,
             max_retentions: int | None = None,
-            rtm_cards: int | None = None) -> RoomAuctionReplay:
+            rtm_cards: int | None = None,
+            economy: "au.Economy | None" = None) -> RoomAuctionReplay:
     """[A301] `mini` plays the 2027 mini auction: the real retained squads, purses and
     places (`game.mini2027.Preset`), our provisional list, the mini computer bidding
     (`game.auction.mini_ceiling`), and a fill round that stops at a squad of 18 -- exactly
@@ -502,7 +504,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         max_retentions = au.MAX_RETENTIONS
     preset = mini_preset() if mini else None
     teams = (au.make_mini_teams(preset, seed, humans=frozenset(humans.values())) if mini
-             else au.make_teams(seed, humans=frozenset(humans.values())))
+             else au.make_teams(seed, humans=frozenset(humans.values()), economy=economy))
     by_short = {t.short: t.index for t in teams}
     team_of = {pid: by_short[short] for pid, short in humans.items()}
     human_idx = set(team_of.values())
@@ -560,7 +562,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         auction = au.Auction(seed, lots, teams, register=[], reserve=[lot.card for lot in lots],
                              market=au.mini_market(preset))
     else:
-        lots = au.build_catalogue(deck, seed, frozenset(kept))
+        lots = au.build_catalogue(deck, seed, frozenset(kept), economy)
         listed = {lot.card.person_id for lot in lots} | kept
         register = [c for c in au.draw_seasons(deck, seed) if c.person_id not in listed]
         auction = au.Auction(seed, lots, teams, mega=mega, register=register,

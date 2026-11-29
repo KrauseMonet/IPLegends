@@ -13,7 +13,8 @@ import pathlib
 import pytest
 
 import game.auction as au
-from tests.test_room_auction import Clock, load  # noqa: F401  (Clock for the fixture)
+from etl.feasibility import order_errors
+from tests.test_room_auction import Clock, load, run_to_the_end  # noqa: F401
 from tests.test_rooms import FakeConn
 from tools import snapshot_deck
 from web import house_rules as hr
@@ -57,7 +58,8 @@ def _room(conn, deck, game="auction", pro=True, rules=None, start=True, trades=F
 def test_the_standard_values_are_the_rules_rooms_have_always_played():
     std = {r.key: r.default for r in hr.rules()}
     assert std == {"lot_seconds": 15, "bid_window": 10, "fill_seconds": 20,
-                   "twelve_seconds": 150, "trades": 3, "retentions": 5, "rtm_cards": 6}
+                   "twelve_seconds": 150, "trades": 3, "retentions": 5, "rtm_cards": 6,
+                   "purse": 12000, "squad_size": 18, "overseas_cap": 6}
 
 
 def test_a_bid_window_is_never_under_eight_seconds():
@@ -333,3 +335,133 @@ def test_the_rules_route_is_routed_and_the_lobby_draws_the_rules():
     assert "${ruleOf(r, 'lot_seconds')}s a lot · a bid leaves ${ruleOf(r, 'bid_window')}s" in js
     html = (ROOT / "web" / "static" / "room.html").read_text()
     assert 'id="lobbyRules"' in html
+
+
+# --- stage B [A334]: the money and the squads ----------------------------------------------
+
+@pytest.mark.parametrize("game, purse, squad, overseas, offered", [
+    ("auction", 8000, 18, 4, True), ("auction", 15000, 21, 8, True),
+    ("auction", 8000, 21, 4, True), ("auction", 10000, 18, 8, True),
+    ("mega", 12000, 18, 6, True), ("mega", 15000, 21, 7, True), ("mega", 15000, 18, 4, True),
+    ("mega", 12000, 21, 6, False), ("mega", 10000, 18, 6, False), ("mega", 8000, 18, 6, False),
+    ("mega", 10000, 21, 8, False),
+])
+def test_only_measured_money_and_squad_combinations_are_offered(game, purse, squad, overseas, offered):
+    assert (hr.economy_refusal(game, purse, squad, overseas) is None) is offered
+
+
+def test_the_offered_list_is_exactly_the_combinations_that_pass():
+    assert len(hr.offered_economies("auction")) == 40     # 4 purses x 2 squads x 5 overseas
+    assert len(hr.offered_economies("mega")) == 15        # 3 purse/squad pairs x 5
+    assert [12000, 18, 6] in hr.offered_economies("mega")
+    assert hr.offered_economies("mini") == [] and hr.offered_economies("draft") == []
+
+
+def test_parse_refuses_a_combination_that_is_not_offered():
+    with pytest.raises(hr.HouseRuleError, match="not enough for a squad of 21"):
+        hr.parse({"squad_size": 21}, "mega")                       # at the standard ₹120 cr
+    assert hr.parse({"purse": 15000, "squad_size": 21}, "mega") == {"purse": 15000, "squad_size": 21}
+    for squad in (15, 25):                    # measured to strand a team now and then
+        with pytest.raises(hr.HouseRuleError, match="must be one of 18, 21"):
+            hr.parse({"squad_size": squad}, "auction")
+    with pytest.raises(hr.HouseRuleError, match="cannot change"):
+        hr.parse({"purse": 15000}, "mini")
+
+
+def test_the_economy_is_none_for_the_standard_rules_and_outside_a_pro_room():
+    assert hr.economy(R(rules=None)) is None
+    assert hr.economy(R(pro=False, rules={"purse": 15000})) is None
+    assert hr.economy(R(rules={"purse": 15000, "squad_size": 21})) == au.Economy(15000, 21, 6)
+
+
+def test_the_catalogue_grows_with_the_places_of_each_kind():
+    assert au.catalogue_sizes() == (192, 68)
+    assert au.catalogue_sizes(au.Economy.of(12000, 25, 8)) == (round(192 * 17 / 12), round(68 * 8 / 6))
+    assert au.catalogue_sizes(au.Economy.of(12000, 15, 4)) == (round(192 * 11 / 12), round(68 * 4 / 6))
+
+
+def test_retention_slabs_scale_with_the_purse_on_the_25_lakh_ladder():
+    assert au.retention_slabs(au.PURSE) == (1800, 1400, 1100, 1800, 1400)
+    assert au.retention_slabs(15000) == (2250, 1750, 1375, 2250, 1750)
+    assert all(x % 25 == 0 for x in au.retention_slabs(10000))
+
+
+def test_a_standard_economy_builds_exactly_the_standard_auction(deck):
+    for seed in (1, 2, 3):
+        a = au.build_catalogue(deck, seed)
+        b = au.build_catalogue(deck, seed, economy=au.Economy.of())
+        assert [(x.card.person_id, x.set_code, x.base) for x in a] == \
+               [(x.card.person_id, x.set_code, x.base) for x in b]
+    assert au.make_teams(4) == au.make_teams(4, economy=au.Economy.of())
+
+
+def test_a_computer_team_never_pays_more_than_a_quarter_of_its_own_purse(deck, monkeypatch):
+    """The cap only binds on a player valued past it, so the value is made enormous."""
+    monkeypatch.setattr(au, "value_curve", lambda display, mega=False, mini=False: 10 ** 7)
+    card = next(c for cs in deck.cards_by_fs.values() for c in cs if c.overseas is not True)
+    for budget in (8000, 15000):
+        team = au.make_teams(1, economy=au.Economy.of(budget, 18, 6))[0]
+        assert team.budget == team.purse == budget
+        lot = au.Lot(0, card, "M1", 200)
+        assert au.cpu_ceiling(team, lot, 3, 0) == int(au.MAX_SHARE * budget)
+
+
+def test_a_pro_room_plays_its_purse_and_squads(deck, clock):
+    from web import app as A
+    conn = FakeConn()
+    code, host, guest = _room(conn, deck, rules={"purse": 15000, "squad_size": 21,
+                                                 "overseas_cap": 7})
+    room = load(conn, code)
+    r = ra.replay(room, deck)
+    assert {(t.budget, t.purse, t.squad_size, t.overseas_cap) for t in r.auction.teams} == {
+        (15000, 15000, 21, 7)}
+    dom, ovs = au.catalogue_sizes(au.Economy.of(15000, 21, 7))
+    assert len(r.auction.lots) == dom + ovs
+    out = A._room_state_out(room, deck, caller_id=host)
+    assert (out.auction.purse_total, out.auction.squad_size, out.auction.squad_overseas_cap) == (
+        15000, 21, 7)
+
+
+def test_a_room_with_a_changed_economy_completes_with_legal_twelves(deck, clock):
+    conn = FakeConn()
+    code, _, _ = _room(conn, deck, rules={"purse": 8000, "squad_size": 21, "overseas_cap": 4})
+    room = run_to_the_end(conn, code, deck, clock)
+    assert room.status == "complete", room.failure_reason
+    r = ra.replay(room, deck)
+    for team in r.auction.teams:
+        assert len(team.squad) == 21 and team.overseas <= 4
+    for pid, player, order, impact in rooms.room_sides(room, deck):
+        team = next(t for t in r.auction.teams if t.short == player.franchise)
+        assert order_errors(order, impact, team.squad) == []
+
+
+def test_a_mega_room_scales_its_retention_prices_with_its_purse(deck, clock):
+    from web import app as A
+    conn = FakeConn()
+    code, host, guest = _room(conn, deck, game="mega", rules={"purse": 15000, "squad_size": 21})
+    out = A._room_state_out(load(conn, code), deck, caller_id=host)
+    assert out.auction.retention_slabs == list(au.retention_slabs(15000))
+    r = ra.replay(load(conn, code), deck)
+    ra.submit(conn, code, deck, ra.retain, host, _legal_picks(r, r.team_of[host], 2))
+    ra.submit(conn, code, deck, ra.retain, guest, [])
+    r = ra.replay(load(conn, code), deck)
+    mine = r.auction.teams[r.team_of[host]]
+    assert mine.paid[:2] == [2250, 1750] and mine.purse == 15000 - 4000
+
+
+def test_a_legend_is_checked_against_the_rooms_own_overseas_places():
+    t = au.Team(0, "MI", "Mumbai Indians", overseas_cap=4, squad_size=15)
+    os_card = next(c for cs in snapshot_deck.deck_from(DOC).cards_by_fs.values() for c in cs
+                   if c.overseas is True)
+    others = [c for cs in snapshot_deck.deck_from(DOC).cards_by_fs.values() for c in cs
+              if c.overseas is True and c.person_id != os_card.person_id][:4]
+    t.legends = [os_card]
+    assert any("overseas" in e for e in ra.legend_errors(t, others))
+    t.overseas_cap = 6
+    assert not any("overseas" in e for e in ra.legend_errors(t, others))
+
+
+def test_the_lobby_disables_combinations_that_are_not_offered():
+    js = (ROOT / "web" / "static" / "room.js").read_text()
+    assert "economyOffered(r, o.key, c) ? '' : ' disabled'" in js
+    assert "r.house_economies" in js

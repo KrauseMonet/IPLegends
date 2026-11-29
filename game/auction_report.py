@@ -89,7 +89,7 @@ def splurge_of(a: au.Auction):
 
 def opening_purse(t: au.Team) -> int:
     """What the team brought to the auction: the purse less its retentions."""
-    return au.PURSE - sum(t.paid[:t.retained])
+    return t.budget - sum(t.paid[:t.retained])        # [A334] PURSE but in a Pro room's
 
 
 def bought(t: au.Team) -> list[tuple[Card, int]]:
@@ -543,13 +543,14 @@ def whispers(a: au.Auction) -> dict[int, list[str]]:
             nth = ["first", "second", "third"][len(half) - 1]
             say(pos, ("half", t), f"{team.short} are the {nth} to spend half their purse: "
                                   f"{_cr(spend[t])} in {buys[t]} buys.")
-        if (sum(c.overseas is True for c in squads[t]) >= au.SQUAD_OVERSEAS_CAP
+        cap = team.overseas_cap                     # [A334] a room's own limit
+        if (sum(c.overseas is True for c in squads[t]) >= cap
                 and ("overseas", t) not in fired and len(full) < FIRSTS_TOLD - 1):
             full.append(team.short)
             say(pos, ("overseas", t),
-                f"{team.short} are the first to fill all {au.SQUAD_OVERSEAS_CAP} overseas "
+                f"{team.short} are the first to fill all {cap} overseas "
                 f"places." if len(full) == 1 else
-                f"{team.short} join {full[0]} with all {au.SQUAD_OVERSEAS_CAP} overseas places "
+                f"{team.short} join {full[0]} with all {cap} overseas places "
                 f"filled.")
         if (s.lot.index + 1) >= total * WHISPER_KEEPERLESS_AT and s.round == "main":
             for other in teams:

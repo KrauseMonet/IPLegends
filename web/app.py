@@ -1115,6 +1115,9 @@ class RoomStateOut(BaseModel):
     house_rule_options: list[dict] = Field(
         default_factory=list, description="[A331] in the lobby of an auction room: the rules "
                                           "a Pro room's host may change, with their choices")
+    house_economies: list[list[int]] = Field(
+        default_factory=list, description="[A334] in the lobby: every (purse, squad, overseas) "
+                                          "the host may choose; the rest are not offered")
     run: int = Field(default=0, description="[A311] which run of the tournament this is")
     auction: "AuctionOut | None" = Field(
         default=None, description="auction rooms only: the floor as the CALLER sees it")
@@ -3528,8 +3531,8 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         max_bid=you.max_bid() if you else 0,
         mega=room.game == "mega", mini=mini,
         # [A331] a mega room's house rules on retentions and cards
-        retention_slabs=list(auction.RETENTION_SLABS[:r.max_retentions]
-                             if r.max_retentions is not None else auction.RETENTION_SLABS),
+        retention_slabs=list(auction.retention_slabs(you.budget if you else auction.PURSE)
+                             [:r.max_retentions if r.max_retentions is not None else None]),
         rtm_cards=house_rules.value(room, "rtm_cards"),
         teams=[AuctionTeamOut(short=t.short, franchise=t.franchise, crest=crest_url(t.franchise),
                               purse=t.purse,
@@ -3551,6 +3554,10 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         if you is not None:
             out.squad_size, out.squad_overseas_cap = you.squad_size, you.overseas_cap
             out.squad_min = you.squad_min
+    elif a.teams:             # [A334] a Pro room's purse and squad rules, the same for all
+        t0 = a.teams[0]
+        out.purse_total, out.squad_size, out.squad_overseas_cap = (
+            t0.budget, t0.squad_size, t0.overseas_cap)
     pause = room_auction.pause_state(room)
     if pause is not None:
         out.paused, out.paused_left = True, pause["left"]
@@ -3562,7 +3569,7 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         pool = r.pools[you_idx]
         out.retention_pool = [AuctionPoolOut(index=i, card=_card(c))
                               for i, c in enumerate(pool[:RETENTION_POOL_SHOWN])]
-        out.max_bid = auction.PURSE
+        out.max_bid = you.budget if you else auction.PURSE
     if you_idx is not None:
         out.retention_lost = [
             f"{c.name} went to {a.teams[w].short}, who had his better season"
@@ -3763,7 +3770,9 @@ def _auction_room_state_shown(room: rooms.Room, deck, caller_id: str | None) -> 
         more_legends=_room_more_legends_out(room, caller_id),
         pro=room.pro, perks=room.perks, run=room_match_lib.run_number(room),
         house_rules=house_rules.changed(room),
-        house_rule_options=house_rules.options(room.game) if room.status == "lobby" else [])
+        house_rule_options=house_rules.options(room.game) if room.status == "lobby" else [],
+        house_economies=(house_rules.offered_economies(room.game)
+                         if room.status == "lobby" and room.game != "mini" else []))
 
 
 # --- the daily challenge ------------------------------------------------------------------

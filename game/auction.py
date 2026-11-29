@@ -94,6 +94,36 @@ SET_SIZE = 12
 # that slot is left out rather than approximated.
 RETENTION_SLABS = (1800, 1400, 1100, 1800, 1400)
 MAX_RETENTIONS = len(RETENTION_SLABS)
+
+
+@dataclass(frozen=True)
+class Economy:
+    """[A334] The money and the squads one auction is played with: a Pro room's house rules
+    may change them (stage B). STANDARD is the auction everybody has always played, and every
+    rule below reduces to exactly the old arithmetic when given it."""
+    purse: int = 0                   # lakh; 0 reads as PURSE (bound when built, see `of`)
+    squad_size: int = 0
+    overseas_cap: int = 0
+
+    @staticmethod
+    def of(purse: int | None = None, squad_size: int | None = None,
+           overseas_cap: int | None = None) -> "Economy":
+        return Economy(purse or PURSE, squad_size or SQUAD_SIZE,
+                       overseas_cap or SQUAD_OVERSEAS_CAP)
+
+
+def standard_economy() -> "Economy":
+    """Read when called, never frozen at import (a test may move a constant)."""
+    return Economy.of()
+
+
+def retention_slabs(budget: int) -> tuple[int, ...]:
+    """[A334] The slabs, scaled with the purse and rounded to the bidding ladder's 25 lakh,
+    so ₹80 cr buys the same share of a squad's money as ₹120 cr does. The real slabs at
+    the standard purse."""
+    if budget == PURSE:
+        return RETENTION_SLABS
+    return tuple(max(MIN_PRICE, round(s * budget / PURSE / 25) * 25) for s in RETENTION_SLABS)
 RTM_PLACES = 6                  # retentions + RTM cards <= 6, as in 2025
 
 # --- money helpers ----------------------------------------------------------------------
@@ -393,14 +423,26 @@ def _listed(drawn: list[Card], lots: int) -> list[Card]:
     return chosen
 
 
-def build_catalogue(deck: Deck, seed: int, exclude: frozenset[str] = frozenset()) -> list[Lot]:
+def catalogue_sizes(economy: Economy | None = None) -> tuple[int, int]:
+    """[A334] Domestic and overseas lots, in proportion to the places of each the ten teams
+    have to fill: DOMESTIC_LOTS and OVERSEAS_LOTS at the standard squad of 18 with 6 overseas."""
+    e = economy or standard_economy()
+    std = standard_economy()
+    dom = round(DOMESTIC_LOTS * (e.squad_size - e.overseas_cap) / (std.squad_size - std.overseas_cap))
+    ovs = round(OVERSEAS_LOTS * e.overseas_cap / std.overseas_cap)
+    return dom, ovs
+
+
+def build_catalogue(deck: Deck, seed: int, exclude: frozenset[str] = frozenset(),
+                    economy: Economy | None = None) -> list[Lot]:
     """DOMESTIC_LOTS domestic and OVERSEAS_LOTS overseas draws, each shared out by batting
     band [A291], in sets run the way the real auction runs them: marquee first, then a set
     of each category in turn, then the second set of each... `exclude` is everyone already
-    retained."""
+    retained. [A334] With a Pro room's squad rules the counts follow the places."""
+    dom_lots, ovs_lots = catalogue_sizes(economy)
     drawn = [c for c in draw_seasons(deck, seed) if c.person_id not in exclude]
-    pool = (_listed([c for c in drawn if c.overseas is not True], DOMESTIC_LOTS)
-            + _listed([c for c in drawn if c.overseas is True], OVERSEAS_LOTS))
+    pool = (_listed([c for c in drawn if c.overseas is not True], dom_lots)
+            + _listed([c for c in drawn if c.overseas is True], ovs_lots))
     pool.sort(key=lambda c: (-(c.display or 0), -c.rating, c.person_id))
 
     marquee, rest = pool[:MARQUEE_SIZE], pool[MARQUEE_SIZE:]
@@ -448,6 +490,9 @@ class Team:
     squad_size: int = SQUAD_SIZE
     overseas_cap: int = SQUAD_OVERSEAS_CAP
     squad_min: int | None = None
+    # [A334] the purse this team began with, before retentions: what its money is measured
+    # against. PURSE in every auction but a Pro room's with a different purse.
+    budget: int = PURSE
 
     @property
     def open_places(self) -> int:
@@ -481,15 +526,19 @@ class Team:
 
 
 def make_teams(seed: int, human_short: str | None = None,
-               humans: frozenset[str] = frozenset()) -> list[Team]:
+               humans: frozenset[str] = frozenset(),
+               economy: Economy | None = None) -> list[Team]:
     """The ten franchises. `human_short` is the single player's; `humans` is a room's,
     where several franchises are people. A computer team's personality depends only on
-    the seed and its index, never on who else is human."""
+    the seed and its index, never on who else is human. [A334] `economy` is a Pro room's
+    purse and squad rules; None is the standard auction."""
+    e = economy or standard_economy()
     teams = []
     for i, (short, name) in enumerate(FRANCHISES):
         personality = PERSONALITIES[_mix(seed, i, 3) % len(PERSONALITIES)]
         teams.append(Team(i, short, name, human=(short == human_short or short in humans),
-                          personality=personality))
+                          personality=personality, purse=e.purse, budget=e.purse,
+                          squad_size=e.squad_size, overseas_cap=e.overseas_cap))
     return teams
 
 
@@ -579,6 +628,20 @@ def _loyal(team: Team, card: Card) -> float:
         return 1.0
 
 
+# [A334] How a computer team's view of a player moves with a Pro room's money and squads,
+# both 1 at the standard rules. Money per place is already in `pressure`, so these are the
+# part `pressure` cannot see. Exponents MEASURED by `tools.auction_calibration --economy`.
+ECONOMY_PURSE_EXP = 0.0
+ECONOMY_SQUAD_EXP = 0.0
+
+
+def economy_scale(team: Team) -> float:
+    if team.budget == PURSE and team.squad_size == SQUAD_SIZE:
+        return 1.0
+    return ((team.budget / PURSE) ** ECONOMY_PURSE_EXP
+            * (SQUAD_SIZE / team.squad_size) ** ECONOMY_SQUAD_EXP)
+
+
 def cpu_ceiling(team: Team, lot: Lot, seed: int, round_no: int, mega: bool = False) -> int:
     """The most a computer team will pay for this lot, fixed before the lot opens.
 
@@ -591,8 +654,9 @@ def cpu_ceiling(team: Team, lot: Lot, seed: int, round_no: int, mega: bool = Fal
     pressure = max(0.3, min(2.5, per_place / (PURSE / SQUAD_SIZE))) ** PURSE_PRESSURE
     noise = 1.0 + NOISE * (2 * _unit(seed, team.index, lot.index, round_no, 4) - 1)
     value = (value_curve(card.display, mega) * need(team, card) * pressure
-             * _personality(team, card) * _loyal(team, card) * noise)
-    ceiling = min(int(value), team.max_bid(), int(MAX_SHARE * PURSE))
+             * _personality(team, card) * _loyal(team, card) * noise
+             * economy_scale(team))
+    ceiling = min(int(value), team.max_bid(), int(MAX_SHARE * team.budget))
     return ceiling if ceiling >= lot.base else 0
 
 
@@ -633,9 +697,9 @@ def retention_errors(team: Team, chosen: list[Card],
         errors.append("one season per player")
     if any(franchise_of(c) != team.franchise for c in chosen):
         errors.append("only your own franchise's players")
-    if sum(c.overseas is True for c in chosen) > SQUAD_OVERSEAS_CAP:
+    if sum(c.overseas is True for c in chosen) > team.overseas_cap:
         errors.append("too many overseas players")
-    if not twelve_feasible(chosen, SQUAD_SIZE - len(chosen)):
+    if not twelve_feasible(chosen, team.squad_size - len(chosen)):
         errors.append("no legal twelve could be built around them")
     return errors
 
@@ -645,7 +709,7 @@ def retain(team: Team, chosen: list[Card], rtm_cards: int | None = None) -> None
     retentions and cards together than the real six."""
     if rtm_cards is None:
         rtm_cards = RTM_PLACES
-    for card, price in zip(chosen, RETENTION_SLABS):
+    for card, price in zip(chosen, retention_slabs(team.budget)):
         team.squad.append(card)
         team.paid.append(price)
         team.purse -= price
@@ -951,12 +1015,12 @@ def _retentions(deck: Deck, seed: int, teams: list[Team], human: Human | None) -
 def run_auction(deck: Deck, seed: int, human_short: str | None = None,
                 human: Human | None = None,
                 on_sale: Callable[[Sale], None] | None = None,
-                mega: bool = False) -> Auction:
-    teams = make_teams(seed, human_short)
+                mega: bool = False, economy: Economy | None = None) -> Auction:
+    teams = make_teams(seed, human_short, economy=economy)
     kept: set[str] = set()
     if mega:
         kept = _retentions(deck, seed, teams, human)
-    lots = build_catalogue(deck, seed, frozenset(kept))
+    lots = build_catalogue(deck, seed, frozenset(kept), economy)
     listed = {lot.card.person_id for lot in lots} | kept
     register = [c for c in draw_seasons(deck, seed) if c.person_id not in listed]
     auction = Auction(seed, lots, teams, mega=mega, register=register, reserve=reserve_of(deck))
@@ -1091,9 +1155,10 @@ def trade_errors(a: Team, b: Team, give: Card, get: Card) -> list[str]:
         if len(set(ids)) != len(ids):
             errors.append(f"{who} would hold the same player twice")
         overseas = sum(c.overseas is True for c in squad)
-        if overseas > SQUAD_OVERSEAS_CAP:
+        cap = (a if who == "you" else b).overseas_cap     # [A334] a room's own limit
+        if overseas > cap:
             errors.append(f"{who} would have {overseas} overseas players "
-                          f"(at most {SQUAD_OVERSEAS_CAP})")
+                          f"(at most {cap})")
         elif not twelve_feasible(squad, 0):
             errors.append(f"{whose} squad could no longer field a legal twelve")
     return errors

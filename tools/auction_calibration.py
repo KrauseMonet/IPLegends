@@ -73,7 +73,7 @@ def _spearman(xs: list[float], ys: list[float]) -> float:
 
 def measure(deck, trials: int, seed: int, policy: str = "none", mega: bool = False,
             economy: "au.Economy | None" = None) -> dict:
-    stranded = illegal = fills = fill_auctions = unsold = 0
+    stranded = illegal = fills = fill_auctions = unsold = outside = 0
     spend, tops, medians, at_base, corr, spread, secs = [], [], [], [], [], [], []
     top_share, human_spend, human_legal, top_of_purse = [], [], 0, []
     kept, rtm_used, rtm_matched, cards_left = [], 0, 0, []
@@ -93,6 +93,7 @@ def measure(deck, trials: int, seed: int, policy: str = "none", mega: bool = Fal
 
         stranded += len(a.stranded)
         fills += a.fills
+        outside += a.outside_fills
         fill_auctions += a.fills > 0
         unsold += sum(1 for lot in a.unsold)
         strengths = []
@@ -124,6 +125,7 @@ def measure(deck, trials: int, seed: int, policy: str = "none", mega: bool = Fal
         "teams_stranded": f"{stranded}/{teams}",
         "illegal_twelves": f"{illegal}/{teams}",
         "fills_per_auction": round(fills / trials, 2),
+        "outside_era_fills": outside,
         "auctions_with_fill": f"{fill_auctions}/{trials}",
         "unsold_per_auction": round(unsold / trials, 1),
         "spend_mean": f"{statistics.mean(spend):.0%}",
@@ -160,6 +162,12 @@ def main() -> None:
     parser.add_argument("--purses", default="8000,10000,12000,15000")
     parser.add_argument("--squads", default="15,18,21,25")
     parser.add_argument("--overseas", default="4,5,6,7,8")
+    # [A335] stage C, each list crossed with the economy grid: an era by its first season
+    # (0 = all seasons), rival bidding in percent, the marquee in players
+    parser.add_argument("--eras", default="0")
+    parser.add_argument("--rivals", default="100")
+    parser.add_argument("--marquees", default="12")
+    parser.add_argument("--formats", default="open,mega")
     parser.add_argument("--set", action="append", default=[],
                         help="NAME=VALUE on game.auction, e.g. ECONOMY_PURSE_EXP=0.5")
     parser.add_argument("--sweep", action="store_true",
@@ -197,37 +205,42 @@ def _apply_sets(sets: list[str]) -> None:
                 else int(value))
 
 
-ECONOMY_KEYS = ("teams_stranded", "illegal_twelves", "fills_per_auction", "spend_mean",
+ECONOMY_KEYS = ("teams_stranded", "illegal_twelves", "fills_per_auction", "outside_era_fills",
+                "spend_mean",
                 "spend_p10", "top_price", "top_of_purse", "median_price", "rating_price_rho",
                 "strength_spread")
 
 
 def _economy_cell(job):
-    purse, squad, overseas, mega, trials, seed, sets = job
+    purse, squad, overseas, era, rival, marquee, mega, trials, seed, sets = job
     _apply_sets(sets)
     deck = snapshot_deck.deck_from(snapshot_deck.read_document())
-    e = au.Economy.of(purse, squad, overseas)
+    e = au.Economy.of(purse, squad, overseas, era=au.ERAS[era] if era else None,
+                      rival=rival / 100, marquee=None if marquee == au.MARQUEE_SIZE else marquee)
     rows = {}
     for policy in ("none", "passive", "greedy", "random"):
         rows[policy] = measure(deck, trials, seed, policy, mega, economy=e)
-    return job[:4], rows
+    return job[:7], rows
 
 
 def economy_grid(args) -> None:
     """[A334] Every combination, both formats, all four simulated humans. A combination is
     fit to offer only if no team is ever stranded or left without a legal twelve."""
     import multiprocessing as mp
-    jobs = [(p, s, o, mega, args.trials, args.seed, args.set)
-            for mega in (False, True)
-            for p in map(int, args.purses.split(",")) for s in map(int, args.squads.split(","))
-            for o in map(int, args.overseas.split(","))
+    ints = lambda v: [int(x) for x in v.split(",")]
+    jobs = [(p, s, o, era, rival, marquee, fmt == "mega", args.trials, args.seed, args.set)
+            for fmt in args.formats.split(",")
+            for p in ints(args.purses) for s in ints(args.squads) for o in ints(args.overseas)
+            for era in ints(args.eras) for rival in ints(args.rivals)
+            for marquee in ints(args.marquees)
             if 4 <= o <= s - 7]                 # four overseas fit in an eleven; seven Indians at least
     with mp.Pool(max(1, mp.cpu_count() - 1)) as pool:
-        for (p, s, o, mega), rows in pool.imap_unordered(_economy_cell, jobs):
+        for (p, s, o, era, rival, marquee, mega), rows in pool.imap_unordered(_economy_cell, jobs):
             fit = all(r["teams_stranded"].startswith("0/") and r["illegal_twelves"].startswith("0/")
                       for r in rows.values())
             base = rows["none"]
             print(f"{'mega' if mega else 'open'} purse={p // 100} squad={s} overseas={o} "
+                  f"era={era or 'all'} rival={rival}% marquee={marquee} "
                   f"{'FIT' if fit else 'NOT FIT'} :: "
                   + " ".join(f"{k}={base[k]}" for k in ECONOMY_KEYS)
                   + " :: humans " + " ".join(

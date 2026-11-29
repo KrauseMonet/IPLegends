@@ -17,6 +17,11 @@ auction is the real retained squads and purses, and trades and retentions do not
 and only in the combinations `tools.auction_calibration --economy` measured to work:** no
 team ever left stuck or without a legal twelve under any of four simulated humans, and in a
 mega auction a fill round of about two players or fewer. `economy_refusal` is that list.
+
+**Stage C [A335] changes who is in the auction and how hard the computer teams bid -- the
+era players are drawn from, rival bidding, the marquee's size -- each measured against the
+standard rules before it was offered. An era is played with the standard purse and squads
+only: an era has about half the players, and its combinations with stage B were not measured.
 """
 
 from __future__ import annotations
@@ -36,6 +41,7 @@ class Rule:
     default: int
     games: tuple[str, ...]          # the auction games it applies to
     unit: str = ""
+    labels: tuple[str, ...] = ()    # [A335] words for each choice, where a number says nothing
 
 
 # The standard value of each rule is the constant it stands in for (web/room_auction.py,
@@ -59,10 +65,19 @@ def _rules() -> tuple[Rule, ...]:
         Rule("squad_size", "Squad size", (18, 21), au.SQUAD_SIZE, ("auction", "mega")),
         Rule("overseas_cap", "Overseas places", (4, 5, 6, 7, 8), au.SQUAD_OVERSEAS_CAP,
              ("auction", "mega")),
+        # [A335] stage C: who is in the auction, and how hard the computer teams bid
+        Rule("era", "Seasons", (0, *au.ERAS), 0, ("auction", "mega"),
+             labels=("All seasons", *(f"{a}–{b}" for a, b in au.ERAS.values()))),
+        Rule("rival", "Rival bidding", (80, 100, 125), 100, ("auction", "mega"), "%",
+             labels=("Cautious", "Standard", "Fierce")),
+        Rule("marquee", "Marquee players", (0, 12, 24), au.MARQUEE_SIZE, ("auction", "mega")),
     )
 
 
 ECONOMY_KEYS = ("purse", "squad_size", "overseas_cap")
+# [A335] What the lobby's offered list is made of: the economy, and stage C's three rules,
+# each offered only with the standard economy -- that is all the calibration measured.
+OFFER_KEYS = (*ECONOMY_KEYS, "era", "rival", "marquee")
 
 # [A334] Measured (`tools.auction_calibration --economy`, 30 auctions a cell under four
 # simulated humans, then 200 in the borderline cells). Squads of 15 and 25 are NOT offered:
@@ -87,8 +102,18 @@ class HouseRuleError(ValueError):
     """Refused with a reason a host can act on."""
 
 
-def economy_refusal(game: str, purse: int, squad: int, overseas: int) -> str | None:
+def economy_refusal(game: str, purse: int, squad: int, overseas: int,
+                    era: int = 0, rival: int = 100,
+                    marquee: int | None = None) -> str | None:
     """Why this money-and-squad combination is not offered, or None if it is."""
+    standard = (purse, squad, overseas) == (au.PURSE, au.SQUAD_SIZE, au.SQUAD_OVERSEAS_CAP)
+    if not standard:
+        if era:
+            return "an era is played with the standard purse, squad size and overseas places"
+        if rival != 100:
+            return "rival bidding is played with the standard purse, squad size and overseas places"
+        if marquee is not None and marquee != au.MARQUEE_SIZE:
+            return "the marquee is changed only with the standard purse, squad size and overseas places"
     if overseas > squad - 7:
         return "a squad needs room for at least seven Indian players"
     if game == "mega" and (purse, squad) not in MEGA_OFFERED:
@@ -120,8 +145,7 @@ def parse(raw: dict, game: str) -> dict | None:
             out[key] = val
     if game in ("auction", "mega"):
         d = by_key()
-        purse, squad, overseas = (out.get(k, d[k].default) for k in ECONOMY_KEYS)
-        why = economy_refusal(game, purse, squad, overseas)
+        why = economy_refusal(game, *(out.get(k, d[k].default) for k in OFFER_KEYS))
         if why:
             raise HouseRuleError(why)
     return out or None
@@ -142,11 +166,20 @@ def value(room, key: str) -> int:
 
 
 def economy(room) -> "au.Economy | None":
-    """[A334] The room's purse and squad rules, or None for the standard auction."""
-    vals = [value(room, k) for k in ECONOMY_KEYS]
-    if vals == [by_key()[k].default for k in ECONOMY_KEYS]:
+    """[A334] The room's purse and squad rules, and [A335] its era, rival bidding and
+    marquee, or None for the standard auction. A rule at its standard value is left out of
+    the Economy entirely, so it is not in play at all."""
+    keys = (*ECONOMY_KEYS, "era", "rival", "marquee")
+    d = by_key()
+    if all(value(room, k) == d[k].default for k in keys):
         return None
-    return au.Economy.of(*vals)
+    era = value(room, "era")
+    rival = value(room, "rival")
+    marquee = value(room, "marquee")
+    return au.Economy.of(*(value(room, k) for k in ECONOMY_KEYS),
+                         era=au.ERAS[era] if era else None,
+                         rival=rival / 100 if rival != d["rival"].default else 1.0,
+                         marquee=marquee if marquee != d["marquee"].default else None)
 
 
 def changed(room) -> dict:
@@ -157,7 +190,7 @@ def changed(room) -> dict:
 def options(game: str) -> list[dict]:
     """The rules a host of this game may change, for the lobby."""
     return [{"key": r.key, "label": r.label, "choices": list(r.choices), "default": r.default,
-             "unit": r.unit} for r in _rules() if game in r.games]
+             "unit": r.unit, "labels": list(r.labels)} for r in _rules() if game in r.games]
 
 
 def offered_economies(game: str) -> list[list[int]]:
@@ -166,5 +199,7 @@ def offered_economies(game: str) -> list[list[int]]:
     if game not in ("auction", "mega"):
         return []
     d = by_key()
-    return [[p, s, o] for p in d["purse"].choices for s in d["squad_size"].choices
-            for o in d["overseas_cap"].choices if economy_refusal(game, p, s, o) is None]
+    return [[p, s, o, e, r, m] for p in d["purse"].choices for s in d["squad_size"].choices
+            for o in d["overseas_cap"].choices for e in d["era"].choices
+            for r in d["rival"].choices for m in d["marquee"].choices
+            if economy_refusal(game, p, s, o, e, r, m) is None]

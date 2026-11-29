@@ -473,7 +473,8 @@ def _reserve(deck: Deck) -> list[Card]:
     """Every card in the deck, built once per deck rather than once per replay."""
     key = id(deck)
     if key not in _RESERVE:
-        _RESERVE.clear()
+        if len(_RESERVE) > 4:           # [A335] the whole deck and an era's, side by side
+            _RESERVE.clear()
         _RESERVE[key] = au.reserve_of(deck)
     return _RESERVE[key]
 
@@ -512,6 +513,10 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         if pid in team_of:
             teams[team_of[pid]].legends = list(cards)
     pos = 0
+    # [A335] A Pro room's era: retentions, the catalogue, the register and the fill round's
+    # reserve come from its seasons, and the whole deck only as the very last resort.
+    whole = deck
+    deck = au.era_deck(deck, economy.era if economy is not None else None)
 
     kept: set[str] = set()
     lost: dict = {}
@@ -566,7 +571,8 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         listed = {lot.card.person_id for lot in lots} | kept
         register = [c for c in au.draw_seasons(deck, seed) if c.person_id not in listed]
         auction = au.Auction(seed, lots, teams, mega=mega, register=register,
-                             reserve=_reserve(deck))
+                             reserve=_reserve(deck),
+                             outside=_reserve(whole) if deck is not whole else [])
     if mega:
         auction.retention_lost = lost
     flags: dict[int, set] = {i: set() for i in human_idx}

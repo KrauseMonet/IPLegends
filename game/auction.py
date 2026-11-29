@@ -104,12 +104,18 @@ class Economy:
     purse: int = 0                   # lakh; 0 reads as PURSE (bound when built, see `of`)
     squad_size: int = 0
     overseas_cap: int = 0
+    # [A335] stage C. Each default is the standard auction's, and a default means the rule
+    # is not in play at all, so a room with none of them builds exactly the old auction.
+    era: tuple[int, int] | None = None   # (first, last season) players are drawn from
+    rival: float = 1.0                   # every computer team's view of a player, x this
+    marquee: int | None = None           # players in the marquee sets; None is MARQUEE_SIZE
 
     @staticmethod
     def of(purse: int | None = None, squad_size: int | None = None,
-           overseas_cap: int | None = None) -> "Economy":
+           overseas_cap: int | None = None, *, era: tuple[int, int] | None = None,
+           rival: float = 1.0, marquee: int | None = None) -> "Economy":
         return Economy(purse or PURSE, squad_size or SQUAD_SIZE,
-                       overseas_cap or SQUAD_OVERSEAS_CAP)
+                       overseas_cap or SQUAD_OVERSEAS_CAP, era, rival, marquee)
 
 
 def standard_economy() -> "Economy":
@@ -125,6 +131,34 @@ def retention_slabs(budget: int) -> tuple[int, ...]:
         return RETENTION_SLABS
     return tuple(max(MIN_PRICE, round(s * budget / PURSE / 25) * 25) for s in RETENTION_SLABS)
 RTM_PLACES = 6                  # retentions + RTM cards <= 6, as in 2025
+
+# [A335] The eras a Pro room may draw its players from, by first season. Measured by
+# `tools.auction_calibration --economy --eras` before each was offered; 2014-2019 was not,
+# since it has fewer Indian players (177) than a standard auction lists.
+ERAS = {2008: (2008, 2015), 2016: (2016, 2026), 2020: (2020, 2026)}
+# An era has about half the players the whole archive has, so listing the standard 192 and
+# 68 would put nearly all of them in the catalogue and leave the fill round nobody. Each
+# passport lists at most this share of the era's players instead; at the standard rules it
+# never binds (192 of ~440, 68 of ~355).
+ERA_LIST_SHARE = 0.8
+
+_ERA_DECKS: dict = {}
+
+
+def era_deck(deck: Deck, era: tuple[int, int] | None) -> Deck:
+    """[A335] The deck with only the seasons inside `era`; the deck itself for None. Cached
+    per deck and era, because a room replays its auction on every uncached poll."""
+    if era is None:
+        return deck
+    key = (id(deck), era)
+    if key not in _ERA_DECKS:
+        if len(_ERA_DECKS) > 16:
+            _ERA_DECKS.clear()
+        lo, hi = era
+        by_fs = {fs: cards for fs, cards in deck.cards_by_fs.items()
+                 if cards and lo <= (cards[0].season_year or 0) <= hi}
+        _ERA_DECKS[key] = (deck, Deck(by_fs, [fs for fs in deck.fs_ids if fs in by_fs]))
+    return _ERA_DECKS[key][1]
 
 # --- money helpers ----------------------------------------------------------------------
 
@@ -441,12 +475,19 @@ def build_catalogue(deck: Deck, seed: int, exclude: frozenset[str] = frozenset()
     retained. [A334] With a Pro room's squad rules the counts follow the places."""
     dom_lots, ovs_lots = catalogue_sizes(economy)
     drawn = [c for c in draw_seasons(deck, seed) if c.person_id not in exclude]
-    pool = (_listed([c for c in drawn if c.overseas is not True], dom_lots)
-            + _listed([c for c in drawn if c.overseas is True], ovs_lots))
+    dom = [c for c in drawn if c.overseas is not True]
+    ovs = [c for c in drawn if c.overseas is True]
+    if economy is not None and economy.era is not None:       # [A335] see ERA_LIST_SHARE
+        dom_lots = min(dom_lots, int(ERA_LIST_SHARE * len(dom)))
+        ovs_lots = min(ovs_lots, int(ERA_LIST_SHARE * len(ovs)))
+    pool = _listed(dom, dom_lots) + _listed(ovs, ovs_lots)
     pool.sort(key=lambda c: (-(c.display or 0), -c.rating, c.person_id))
 
-    marquee, rest = pool[:MARQUEE_SIZE], pool[MARQUEE_SIZE:]
-    sets: list[tuple[str, list[Card]]] = [("M1", marquee)]
+    # [A335] A Pro room's marquee may be 0, 12 or 24 players, in sets of SET_SIZE.
+    size = MARQUEE_SIZE if economy is None or economy.marquee is None else economy.marquee
+    marquee, rest = pool[:size], pool[size:]
+    sets: list[tuple[str, list[Card]]] = [
+        (f"M{i // SET_SIZE + 1}", marquee[i:i + SET_SIZE]) for i in range(0, len(marquee), SET_SIZE)]
     grouped = {cat: [c for c in rest if _category(c) == cat] for cat in _CATEGORY_ORDER}
     round_no = 1
     while any(grouped.values()):
@@ -493,6 +534,8 @@ class Team:
     # [A334] the purse this team began with, before retentions: what its money is measured
     # against. PURSE in every auction but a Pro room's with a different purse.
     budget: int = PURSE
+    # [A335] a Pro room's rival bidding: a computer team's every view of a player, times this
+    rival: float = 1.0
 
     @property
     def open_places(self) -> int:
@@ -538,7 +581,8 @@ def make_teams(seed: int, human_short: str | None = None,
         personality = PERSONALITIES[_mix(seed, i, 3) % len(PERSONALITIES)]
         teams.append(Team(i, short, name, human=(short == human_short or short in humans),
                           personality=personality, purse=e.purse, budget=e.purse,
-                          squad_size=e.squad_size, overseas_cap=e.overseas_cap))
+                          squad_size=e.squad_size, overseas_cap=e.overseas_cap,
+                          rival=e.rival))
     return teams
 
 
@@ -655,7 +699,7 @@ def cpu_ceiling(team: Team, lot: Lot, seed: int, round_no: int, mega: bool = Fal
     noise = 1.0 + NOISE * (2 * _unit(seed, team.index, lot.index, round_no, 4) - 1)
     value = (value_curve(card.display, mega) * need(team, card) * pressure
              * _personality(team, card) * _loyal(team, card) * noise
-             * economy_scale(team))
+             * economy_scale(team) * team.rival)
     ceiling = min(int(value), team.max_bid(), int(MAX_SHARE * team.budget))
     return ceiling if ceiling >= lot.base else 0
 
@@ -876,6 +920,11 @@ class Auction:
     # [A150] Every season in the deck: the fill round's last resort, used only for a team
     # the unsold lots and the register can no longer complete. See `fill_options`.
     reserve: list[Card] = field(default_factory=list)
+    # [A335] In an era auction `reserve` is the era's seasons and this is the whole deck:
+    # the last resort after the last resort, so a team is never stranded by an era alone.
+    # `outside_fills` counts every player it hands out, which the calibration reports.
+    outside: list[Card] = field(default_factory=list)
+    outside_fills: int = 0
     stranded: list[int] = field(default_factory=list)   # teams the fill round could not finish
     fills: int = 0                                      # players the fill round handed out
     # The lot being decided, while a Right to Match is asked about it -- so a paused
@@ -1017,13 +1066,16 @@ def run_auction(deck: Deck, seed: int, human_short: str | None = None,
                 on_sale: Callable[[Sale], None] | None = None,
                 mega: bool = False, economy: Economy | None = None) -> Auction:
     teams = make_teams(seed, human_short, economy=economy)
+    whole = deck
+    deck = era_deck(deck, economy.era if economy is not None else None)     # [A335]
     kept: set[str] = set()
     if mega:
         kept = _retentions(deck, seed, teams, human)
     lots = build_catalogue(deck, seed, frozenset(kept), economy)
     listed = {lot.card.person_id for lot in lots} | kept
     register = [c for c in draw_seasons(deck, seed) if c.person_id not in listed]
-    auction = Auction(seed, lots, teams, mega=mega, register=register, reserve=reserve_of(deck))
+    auction = Auction(seed, lots, teams, mega=mega, register=register, reserve=reserve_of(deck),
+                      outside=reserve_of(whole) if deck is not whole else [])
     for round_name in ROUNDS:
         lots = auction.lots if round_name == "main" else auction.unsold
         for lot in lots:
@@ -1095,6 +1147,8 @@ def fill_options(auction: Auction, team: Team) -> list[Card]:
     options = usable([lot.card for lot in auction.unsold] + auction.register)
     if not options and auction.reserve:
         options = usable(auction.reserve)
+    if not options and auction.outside:
+        options = usable(auction.outside)
     return options
 
 
@@ -1124,6 +1178,8 @@ def _fill(auction: Auction, human: Human | None) -> None:
         team.paid.append(MIN_PRICE)
         team.purse -= MIN_PRICE
         auction.fills += 1
+        if auction.outside and not any(c is card for c in auction.reserve):
+            auction.outside_fills += 1
         auction.sales.append(Sale(lot, "fill", team.index, MIN_PRICE,
                                   [Bid(team.index, MIN_PRICE)]))
 

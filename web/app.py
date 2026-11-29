@@ -4676,7 +4676,10 @@ def room_pro(code: str, body: RoomProIn, request: Request) -> RoomStateOut:
 
 class RoomRulesIn(BaseModel):
     player_id: str
-    rules: dict[str, int] = Field(default_factory=dict, max_length=12)
+    # A bound against a request of junk, not the count of rules: the lobby sends every
+    # rule at once, and parse refuses any key that is not one. [A335] It was 12, exactly
+    # the stage B count, so stage C's thirteenth rule made every lobby change a 422.
+    rules: dict[str, int] = Field(default_factory=dict, max_length=40)
 
 
 @app.post("/api/rooms/{code}/rules", response_model=RoomStateOut)

@@ -641,6 +641,11 @@ function renderRoomLobby(r){
          `₹${ruleOf(r, 'purse') / 100} crore each`];
   if (auction && r.game !== 'mini' && (ruleOf(r, 'squad_size') !== 18 || ruleOf(r, 'overseas_cap') !== 6))
     chips.push(`Squads of ${ruleOf(r, 'squad_size')} · ${ruleOf(r, 'overseas_cap')} overseas`);
+  if (auction && r.game !== 'mini'){                       // [A335]
+    const opt = k => (r.house_rule_options || []).find(o => o.key === k);
+    if (ruleOf(r, 'era')) chips.push(`Players from ${ruleText(opt('era'), ruleOf(r, 'era'))}`);
+    if (ruleOf(r, 'rival') !== 100) chips.push(`${ruleText(opt('rival'), ruleOf(r, 'rival'))} rival bidding`);
+  }
   if (r.is_open != null) chips.push(r.is_open ? 'Open room' : 'Private room');
   if (r.pro) chips.push('★ Pro room');
   if (Object.keys(r.house_rules || {}).length) chips.push('★ House rules');
@@ -817,18 +822,21 @@ function tradesEach(r){
   return set != null ? set : (r.pro ? 3 : 2);
 }
 function ruleText(o, v){
+  const i = (o.choices || []).indexOf(v);                 // [A335] era, rival bidding
+  if (o.labels && o.labels.length && i >= 0) return o.labels[i];
   if (o.unit === 'lakh') return `₹${v / 100} cr`;        // [A334] the purse
   return o.unit ? `${v}${o.unit}` : String(v);
 }
 // [A334] Purse, squad and overseas go together: only measured combinations are offered.
 // The server lists them (`house_economies`); an option that would make an unlisted
 // combination with the other two as they stand is shown but disabled.
-const ECONOMY_KEYS = ['purse', 'squad_size', 'overseas_cap'];
+// [A335] The era goes with them: it is offered with the standard economy only.
+const ECONOMY_KEYS = ['purse', 'squad_size', 'overseas_cap', 'era', 'rival', 'marquee'];
 function economyOffered(r, key, value){
   const list = r.house_economies || [];
   if (!list.length || !ECONOMY_KEYS.includes(key)) return true;
   const want = ECONOMY_KEYS.map(k => k === key ? value : ruleOf(r, k));
-  return list.some(e => e[0] === want[0] && e[1] === want[1] && e[2] === want[2]);
+  return list.some(e => want.every((w, i) => e[i] === w));
 }
 function renderLobbyRules(r){
   const el = $('#lobbyRules');
@@ -851,9 +859,9 @@ function renderLobbyRules(r){
   el.innerHTML = `<div class="hr-grid">${opts.map(o => `
       <label class="hr-rule"><span>${esc(o.label)}</span>
         <select class="room-input hr-select" data-rule="${esc(o.key)}" onchange="setHouseRules(this)">
-          ${o.choices.map(c => `<option value="${c}"${c === ruleOf(r, o.key) ? ' selected' : ''}${economyOffered(r, o.key, c) ? '' : ' disabled'}>${esc(ruleText(o, c))}${c === o.default ? ' (standard)' : ''}${economyOffered(r, o.key, c) ? '' : ' — not with these'}</option>`).join('')}
+          ${o.choices.map(c => `<option value="${c}"${c === ruleOf(r, o.key) ? ' selected' : ''}${economyOffered(r, o.key, c) ? '' : ' disabled'}>${esc(ruleText(o, c))}${c === o.default && ruleText(o, c) !== 'Standard' ? ' (standard)' : ''}${economyOffered(r, o.key, c) ? '' : ' — not with these'}</option>`).join('')}
         </select></label>`).join('')}</div>
-    <div class="note" style="margin-top:6px">Shown to everyone in the room, and locked when the auction starts. Purse, squad size and overseas places come only in combinations tested to leave every team a legal squad.${opts.some(o => o.key === 'trades') && !r.trades ? ' Trades per team only counts with the trade window on.' : ''}</div>`;
+    <div class="note" style="margin-top:6px">Shown to everyone in the room, and locked when the auction starts. Purse, squad size and overseas places come only in combinations tested to leave every team a legal squad, and an era, rival bidding or a changed marquee only with the standard ones.${opts.some(o => o.key === 'trades') && !r.trades ? ' Trades per team only counts with the trade window on.' : ''}</div>`;
 }
 async function setHouseRules(ctrl){
   if (!ROOM) return;

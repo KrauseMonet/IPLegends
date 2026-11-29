@@ -59,7 +59,8 @@ def test_the_standard_values_are_the_rules_rooms_have_always_played():
     std = {r.key: r.default for r in hr.rules()}
     assert std == {"lot_seconds": 15, "bid_window": 10, "fill_seconds": 20,
                    "twelve_seconds": 150, "trades": 3, "retentions": 5, "rtm_cards": 6,
-                   "purse": 12000, "squad_size": 18, "overseas_cap": 6}
+                   "purse": 12000, "squad_size": 18, "overseas_cap": 6,
+                   "era": 0, "rival": 100, "marquee": 12}
 
 
 def test_a_bid_window_is_never_under_eight_seconds():
@@ -351,9 +352,15 @@ def test_only_measured_money_and_squad_combinations_are_offered(game, purse, squ
 
 
 def test_the_offered_list_is_exactly_the_combinations_that_pass():
-    assert len(hr.offered_economies("auction")) == 40     # 4 purses x 2 squads x 5 overseas
-    assert len(hr.offered_economies("mega")) == 15        # 3 purse/squad pairs x 5
-    assert [12000, 18, 6] in hr.offered_economies("mega")
+    # [A335] stage C's rules only with the standard economy: the 39 other economies with
+    # standard stage C rules, plus the standard economy with 4 eras x 3 rivals x 3 marquees
+    assert len(hr.offered_economies("auction")) == 39 + 36   # 4 purses x 2 squads x 5 overseas
+    assert len(hr.offered_economies("mega")) == 14 + 36      # 3 purse/squad pairs x 5
+    assert [12000, 18, 6, 0, 100, 12] in hr.offered_economies("mega")
+    assert [12000, 18, 6, 2008, 125, 24] in hr.offered_economies("auction")
+    assert [15000, 18, 6, 2008, 100, 12] not in hr.offered_economies("auction")
+    assert [15000, 18, 6, 0, 125, 12] not in hr.offered_economies("auction")
+    assert [15000, 18, 6, 0, 100, 0] not in hr.offered_economies("auction")
     assert hr.offered_economies("mini") == [] and hr.offered_economies("draft") == []
 
 
@@ -465,3 +472,157 @@ def test_the_lobby_disables_combinations_that_are_not_offered():
     js = (ROOT / "web" / "static" / "room.js").read_text()
     assert "economyOffered(r, o.key, c) ? '' : ' disabled'" in js
     assert "r.house_economies" in js
+
+
+# --- stage C [A335]: the era, rival bidding and the marquee -------------------------------
+
+ERAS = {2008: (2008, 2015), 2016: (2016, 2026), 2020: (2020, 2026)}
+
+
+def test_the_eras_offered_are_the_measured_ones():
+    assert au.ERAS == ERAS
+    assert hr.by_key()["era"].choices == (0, 2008, 2016, 2020)
+    assert hr.by_key()["rival"].choices == (80, 100, 125)
+    assert hr.by_key()["marquee"].choices == (0, 12, 24)
+
+
+def test_an_era_is_offered_with_the_standard_economy_only():
+    assert hr.economy_refusal("auction", 12000, 18, 6, 2016) is None
+    assert hr.economy_refusal("mega", 12000, 18, 6, 2020) is None
+    for purse, squad, overseas in ((15000, 18, 6), (12000, 21, 6), (12000, 18, 7)):
+        assert "standard purse" in hr.economy_refusal("auction", purse, squad, overseas, 2008)
+    with pytest.raises(hr.HouseRuleError, match="standard purse"):
+        hr.parse({"era": 2008, "purse": 15000}, "auction")
+    with pytest.raises(hr.HouseRuleError, match="cannot change"):
+        hr.parse({"era": 2008}, "mini")
+
+
+def test_rival_bidding_and_the_marquee_need_the_standard_economy_too():
+    """Measured only against the standard purse and squads, so offered only there."""
+    assert hr.economy_refusal("auction", 12000, 18, 6, 0, 125, 24) is None
+    assert "rival bidding" in hr.economy_refusal("auction", 8000, 18, 4, 0, 125, 12)
+    assert "marquee" in hr.economy_refusal("mega", 15000, 21, 6, 0, 100, 0)
+    with pytest.raises(hr.HouseRuleError, match="rival bidding"):
+        hr.parse({"rival": 80, "squad_size": 21}, "auction")
+    with pytest.raises(hr.HouseRuleError, match="marquee"):
+        hr.parse({"marquee": 24, "purse": 15000}, "mega")
+
+
+def test_the_room_economy_carries_era_rival_and_marquee():
+    e = hr.economy(R(rules={"era": 2016, "rival": 125, "marquee": 24}))
+    assert (e.era, e.rival, e.marquee) == ((2016, 2026), 1.25, 24)
+    assert (e.purse, e.squad_size, e.overseas_cap) == (12000, 18, 6)
+    assert hr.economy(R(rules={"rival": 80})).rival == 0.8
+    assert hr.economy(R(rules={"marquee": 0})).marquee == 0
+    assert hr.economy(R(pro=False, rules={"era": 2016})) is None
+
+
+def test_an_era_auction_draws_every_player_from_inside_the_era(deck):
+    for era in ERAS.values():
+        e = au.Economy.of(era=era)
+        for mega in (False, True):
+            a = au.run_auction(deck, 5, mega=mega, economy=e)
+            lo, hi = era
+            assert all(lo <= lot.card.season_year <= hi for lot in a.lots)
+            assert all(lo <= c.season_year <= hi for c in a.register)
+            assert all(lo <= c.season_year <= hi for t in a.teams for c in t.squad
+                       if a.outside_fills == 0)
+            assert a.outside and len(a.reserve) < len(a.outside)
+
+
+def test_a_mega_era_auction_retains_only_seasons_of_that_era(deck):
+    a = au.run_auction(deck, 9, mega=True, economy=au.Economy.of(era=(2008, 2015)))
+    kept = [c for t in a.teams for c in t.squad[:t.retained]]
+    assert kept and all(2008 <= c.season_year <= 2015 for c in kept)
+    # Gujarat Titans and Lucknow did not exist before 2022: nobody to keep
+    assert all(t.retained == 0 for t in a.teams if t.short in ("GT", "LSG"))
+
+
+def test_an_era_lists_at_most_four_fifths_of_its_players(deck):
+    """It binds once retentions have taken players out of an era (a mega auction): 2008-2015
+    has 243 Indian players, so an open auction's 194 slots clear 192 by themselves."""
+    e = au.Economy.of(era=(2008, 2015))
+    edeck = au.era_deck(deck, e.era)
+    kept = frozenset([c.person_id for c in au.draw_seasons(edeck, 3)
+                      if c.overseas is not True][:40])
+    drawn = [c for c in au.draw_seasons(edeck, 3) if c.person_id not in kept]
+    dom = sum(c.overseas is not True for c in drawn)
+    ovs = sum(c.overseas is True for c in drawn)
+    lots = au.build_catalogue(edeck, 3, kept, economy=e)
+    assert sum(x.card.overseas is not True for x in lots) == min(192, int(0.8 * dom))
+    assert sum(x.card.overseas is True for x in lots) == min(68, int(0.8 * ovs))
+    assert int(0.8 * dom) < 192                 # it binds here
+
+
+def test_the_fill_round_leaves_the_era_only_when_the_era_has_nobody_left(deck):
+    a = au.run_auction(deck, 2, economy=au.Economy.of(era=(2020, 2026)))
+    team = a.teams[0]
+    team.squad = team.squad[:-1]
+    team.paid = team.paid[:-1]
+    team.purse += 30
+    assert all(2020 <= c.season_year <= 2026 for c in au.fill_options(a, team))
+    a.lots, a.register, a.reserve = [], [], []
+    wide = au.fill_options(a, team)
+    assert wide and any(c.season_year < 2020 for c in wide)
+
+
+def test_rival_bidding_scales_every_computer_teams_view(deck):
+    card = next(c for cs in deck.cards_by_fs.values() for c in cs
+                if c.overseas is not True and (c.display or 0) == 80)
+    lot = au.Lot(0, card, "BA1", 30)
+    base = au.cpu_ceiling(au.make_teams(1)[0], lot, 3, 0)
+    for rival in (0.8, 1.25):
+        team = au.make_teams(1, economy=au.Economy.of(rival=rival))[0]
+        assert team.rival == rival
+        assert au.cpu_ceiling(team, lot, 3, 0) == pytest.approx(base * rival, abs=1)
+
+
+def test_rival_bidding_never_lifts_the_per_player_cap(deck, monkeypatch):
+    monkeypatch.setattr(au, "value_curve", lambda display, mega=False, mini=False: 10 ** 7)
+    card = next(c for cs in deck.cards_by_fs.values() for c in cs if c.overseas is not True)
+    team = au.make_teams(1, economy=au.Economy.of(rival=1.25))[0]
+    assert au.cpu_ceiling(team, au.Lot(0, card, "M1", 200), 3, 0) == int(au.MAX_SHARE * au.PURSE)
+
+
+@pytest.mark.parametrize("size, sets", [(0, []), (12, ["M1"]), (24, ["M1", "M2"])])
+def test_the_marquee_is_the_strongest_players_in_sets_of_twelve(deck, size, sets):
+    lots = au.build_catalogue(deck, 4, economy=au.Economy.of(marquee=size))
+    marquee = [x for x in lots if x.set_code.startswith("M")]
+    assert sorted({x.set_code for x in marquee}) == sets
+    assert len(marquee) == size and all(
+        sum(x.set_code == code for x in marquee) == 12 for code in sets)
+    assert [x.set_code.startswith("M") for x in lots] == [True] * size + [False] * (len(lots) - size)
+    best = sorted(lots, key=lambda x: (-(x.card.display or 0), -x.card.rating, x.card.person_id))
+    assert {x.card.person_id for x in marquee} == {x.card.person_id for x in best[:size]}
+
+
+def test_an_era_room_completes_with_legal_twelves_from_its_seasons(deck, clock):
+    conn = FakeConn()
+    code, _, _ = _room(conn, deck, rules={"era": 2008, "rival": 125, "marquee": 24})
+    room = run_to_the_end(conn, code, deck, clock)
+    assert room.status == "complete", room.failure_reason
+    r = ra.replay(room, deck)
+    assert all(2008 <= lot.card.season_year <= 2015 for lot in r.auction.lots)
+    assert {t.rival for t in r.auction.teams} == {1.25}
+    for pid, player, order, impact in rooms.room_sides(room, deck):
+        team = next(t for t in r.auction.teams if t.short == player.franchise)
+        assert order_errors(order, impact, team.squad) == []
+
+
+def test_the_lobby_shows_words_for_era_and_rival_bidding():
+    opts = {o["key"]: o for o in hr.options("auction")}
+    assert opts["era"]["labels"] == ["All seasons", "2008–2015", "2016–2026", "2020–2026"]
+    assert opts["rival"]["labels"] == ["Cautious", "Standard", "Fierce"]
+    js = (ROOT / "web" / "static" / "room.js").read_text()
+    assert "if (o.labels && o.labels.length && i >= 0) return o.labels[i];" in js
+    assert "const ECONOMY_KEYS = ['purse', 'squad_size', 'overseas_cap', 'era', 'rival', 'marquee'];" in js
+
+
+def test_the_rules_route_accepts_every_rule_at_once():
+    """The lobby posts every rule together. The route's size limit sat at exactly stage B's
+    twelve, so stage C's thirteenth turned every lobby change into a 422 -- found in the
+    browser, since every other test calls the room functions, not the route."""
+    from web import app as A
+    every = {r.key: r.default for r in hr.rules()}
+    assert len(every) == 13
+    assert A.RoomRulesIn(player_id="x", rules=every).rules == every

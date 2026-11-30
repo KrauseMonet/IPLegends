@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=74e1525bb1">
+<link rel="stylesheet" href="/static/style.css?v=06ac08f923">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -45,7 +45,6 @@
       <a href="/career" data-match="/career">Career</a>
       <a href="/almanack" data-match="/almanack /seasons /teams /articles /records">Almanack</a>
       <a href="/ipl-auction-2027" data-match="/ipl-auction-2027">IPL Auction 2027</a>
-      <a href="/rooms" data-match="/rooms">Rooms</a>
       <a href="/puzzles" data-match="/puzzles /daily /bingo /guess /common /xi /trio /flashback /past-puzzles">Puzzles</a>
     </div>
     <div class="topnav-r">
@@ -67,14 +66,16 @@
         to play.</p>
     </div>
 
-    <!-- [A340] The ways to play come first: the three heroes, then Rooms and the daily,
-         straight under the headline, so a first visit sees what the site is before anything
-         else. The Draft card is a div with a stretched link rather than a link itself, as it
-         holds the Stat/Memory switch and a button may not sit inside a link. -->
+    <!-- [A340] The ways to play come first: the three heroes, then the daily, straight
+         under the headline, so a first visit sees what the site is before anything else.
+         [A341] Draft and Auction each ask who you are playing with -- Solo or With
+         friends -- instead of a separate Rooms card: a room is a draft or an auction with
+         people in it, so the question belongs after you choose what to play. Those two
+         cards are divs holding their own buttons, since a button may not sit in a link. -->
     <div class="modes heroes">
-      <div class="mode big mode-draft" data-hero="draft">
-        <span class="mode-tag">Solo · about ten minutes</span>
-        <h3><a class="mode-link" href="#" onclick="newDraft(null); return false;">Draft &amp; season</a></h3>
+      <div class="mode big mode-split" data-hero="draft">
+        <span class="mode-tag">About ten minutes</span>
+        <h3>Draft &amp; season</h3>
         <p>Twelve picks, one from each squad you're dealt, each into a batting spot he really
           played. Then fourteen league matches, a table and the playoffs.</p>
         <div class="home-mode">
@@ -86,17 +87,21 @@
               title="No rating, no stats -- just names, roles and where they've batted. Draft on what you remember.">Memory</button>
           </div>
         </div>
-        <span class="mode-go">Start a draft →</span>
-        <span class="mode-art" data-crests="RCB DCH RR"></span>
+        <div class="mode-who">
+          <button class="mode-btn lead" data-who="solo" onclick="newDraft(this)">Solo</button>
+          <a class="mode-btn" data-who="friends" id="draftFriends" href="/rooms?play=draft">With friends</a>
+        </div>
       </div>
-      <a class="mode big" data-hero="auction" href="/auction">
-        <span class="mode-tag">Solo or with friends</span>
+      <div class="mode big mode-split" data-hero="auction">
+        <span class="mode-tag">₹120 crore a team</span>
         <h3>Auction</h3>
-        <p>₹120 crore, nine rival franchises, retentions and Right to Match. Bid for a squad
-          against the room, then play the season with the twelve you buy.</p>
-        <span class="mode-go">Take a paddle →</span>
-        <span class="mode-art" data-crests="MI CSK KKR"></span>
-      </a>
+        <p>Nine rival franchises, retentions and Right to Match. Bid for a squad against the
+          room, then play the season with the twelve you buy.</p>
+        <div class="mode-who">
+          <a class="mode-btn lead" data-who="solo" href="/auction">Solo</a>
+          <a class="mode-btn" data-who="friends" href="/rooms?play=auction">With friends</a>
+        </div>
+      </div>
       <a class="mode big" data-hero="career" href="/career">
         <span class="mode-tag">Solo · new</span>
         <h3>Build a Career</h3>
@@ -106,14 +111,8 @@
         <span class="mode-art" data-crests="SRH RR GT"></span>
       </a>
     </div>
+    <p class="home-join">Got a room code from a friend? <a href="/rooms?join=1">Join their game →</a></p>
     <div class="modes more">
-      <a class="mode" href="/rooms">
-        <span class="mode-tag">Up to ten players</span>
-        <h3>Rooms</h3>
-        <p>Draft or bid against friends, then play it out as a league.</p>
-        <span class="mode-go">Open a room →</span>
-        <span class="mode-art" data-crests="KXIP DD"></span>
-      </a>
       <a class="mode" href="/daily">
         <span class="mode-tag">New every day</span>
         <h3>Daily challenge</h3>
@@ -242,6 +241,8 @@ function setDraftMode(mode){
   DRAFT_MODE = mode;
   document.querySelectorAll('#modeChoices .room-choice').forEach(b =>
     b.classList.toggle('sel', b.dataset.mode === mode));
+  // [A341] The friends button carries the choice too, so a room opens on the same mode.
+  $('#draftFriends').href = '/rooms?play=draft' + (mode === 'memory' ? '&mode=memory' : '');
 }
 async function boot(){
   loadMe();   // fire-and-forget -- nothing on this page waits on login state

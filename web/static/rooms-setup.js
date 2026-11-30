@@ -324,9 +324,30 @@ boot().then(() => {
   // A room.html redirect here (no matching localStorage session, or a verify failure)
   // carries the code it couldn't resolve so the join tab can be pre-filled instead of
   // making the visitor retype it.
-  const code = new URLSearchParams(location.search).get('code');
+  const q = new URLSearchParams(location.search);
+  const code = q.get('code');
   if (code){
     pickSetupTab('join');
     $('#joinCode').value = code.toUpperCase();
+    return;
   }
+  if (q.has('join')) { pickSetupTab('join'); return; }
+  applyPlay(q.get('play'), q.get('game'), q.get('mode'));
 });
+
+// [A341] Arriving from a Draft or Auction "With friends" button: show only that game's
+// formats, and for an auction open it straight away with the type already chosen. Any
+// other arrival shows every format, as before.
+const ROOM_GAMES = ['mini', 'mega', 'auction'];
+function applyPlay(play, game, mode){
+  if (play !== 'draft' && play !== 'auction') return;
+  document.querySelectorAll('#formatChoices .pick').forEach(b =>
+    b.classList.toggle('hide', (b.dataset.format === 'auction') !== (play === 'auction')));
+  $('#setupStripLeft').textContent = play === 'auction' ? 'Auction with friends' : 'Draft with friends';
+  markCurrentNav('/' + play);   // the top bar has no Rooms item since A341
+  $('#setupStripLeft').nextElementSibling.textContent = 'Open or private';
+  if (play === 'auction'){
+    if (ROOM_GAMES.includes(game)) pickAuctionGame(game);
+    pickFormat('auction');
+  } else if (mode === 'memory') pickRoomDraftMode('memory');
+}

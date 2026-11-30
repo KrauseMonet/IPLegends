@@ -88,10 +88,9 @@ def test_the_home_page_has_three_heroes_and_one_quiet_puzzle_strip():
     html = (STATIC / "index.html").read_text()
     heroes = html.split('class="modes heroes"', 1)[1].split('class="modes more"', 1)[0]
     assert re.findall(r'data-hero="([a-z]+)"', heroes) == ["draft", "auction", "career"]
-    assert 'onclick="newDraft(null)' in heroes
-    assert 'href="/auction"' in heroes and 'href="/career"' in heroes
+    assert 'href="/career"' in heroes
     second = html.split('class="modes more"')[1].split("puzzle-strip")[0]
-    assert sorted(re.findall(r'<a class="mode" href="([^"]+)"', second)) == ["/daily", "/rooms"]
+    assert re.findall(r'<a class="mode" href="([^"]+)"', second) == ["/daily"]   # [A341] no Rooms card
     assert 'class="puzzle-strip" href="/puzzles"' in html
     assert html.count('class="al-band" href="/almanack"') == 1                # [A315] one Almanack band
     assert not re.search(r'<a class="mode[^"]*" href="/(flashback|bingo|guess|common|xi)"', html)
@@ -199,6 +198,62 @@ def test_the_draft_switch_lives_in_the_draft_card():
     assert html.count('id="modeChoices"') == 1
     opening = html.split('data-hero="draft"', 1)[0].rsplit("<", 1)[1]
     assert opening.startswith("div ")
+
+
+def _who(card):
+    """The card's Solo and With friends controls, as {who: tag}."""
+    return {m.group(2): m.group(0) for m in
+            re.finditer(r'<(a|button)\b[^>]*data-who="(solo|friends)"[^>]*>', card)}
+
+
+def test_draft_and_auction_each_ask_solo_or_with_friends():
+    """[A341] Who you play with is chosen on the Draft and Auction cards, not on a Rooms card."""
+    html = (STATIC / "index.html").read_text()
+    draft = html.split('data-hero="draft"', 1)[1].split('data-hero="auction"', 1)[0]
+    auction = html.split('data-hero="auction"', 1)[1].split('data-hero="career"', 1)[0]
+    d, a = _who(draft), _who(auction)
+    assert 'onclick="newDraft(this)"' in d["solo"]
+    assert 'href="/rooms?play=draft"' in d["friends"]
+    assert 'href="/auction"' in a["solo"]
+    assert 'href="/rooms?play=auction"' in a["friends"]
+    assert "'/rooms?play=draft' + (mode === 'memory' ? '&mode=memory' : '')" in html  # mode carried
+    assert 'href="/rooms?join=1"' in html                                       # a code still has a way in
+
+
+def test_rooms_left_the_top_bar_and_still_light_a_hero():
+    """[A341] The bar has no Rooms item, so a room set up from Draft or Auction lights that."""
+    nav = (PARTIALS / "nav.html").read_text()
+    assert 'href="/rooms"' not in nav
+    js = (STATIC / "rooms-setup.js").read_text()
+    assert "markCurrentNav('/' + play)" in js
+
+
+def test_the_draft_page_asks_who_before_dealing():
+    """[A341] /draft with nothing to resume shows the start screen; it no longer deals a solo
+    draft straight away (A145), so the top bar's Draft reaches rooms too."""
+    html = (STATIC / "draft.html").read_text()
+    start = html.split('id="draftStart"', 1)[1].split('<section id="draft"', 1)[0]
+    w = _who(start)
+    assert 'onclick="startSoloDraft(this)"' in w["solo"]
+    assert 'href="/rooms?play=draft"' in w["friends"]
+    js = (STATIC / "draft.js").read_text()
+    no_hash = js.split("if (!h || !h.includes('-')){", 1)[1].split("return;", 1)[0]
+    assert "showDraftStart()" in no_hash and "/api/draft" not in no_hash
+
+
+def test_every_with_friends_link_is_one_the_rooms_page_reads():
+    """A link the rooms page does not understand would land on every format, silently."""
+    js = (STATIC / "rooms-setup.js").read_text()
+    games = re.search(r"const ROOM_GAMES = \[([^\]]*)\]", js).group(1)
+    games = re.findall(r"'([a-z]+)'", games)
+    assert "q.get('play')" in js and "q.get('game')" in js and "q.has('join')" in js
+    assert "play !== 'draft' && play !== 'auction'" in js
+    auc = (STATIC / "auction.js").read_text()
+    body = auc.split("function auctionWithFriends(){", 1)[1].split("}", 1)[0]
+    assert "play=auction&game=" in body and "FORMAT === 'open' ? 'auction' : FORMAT" in body
+    formats = re.findall(r'data-format="([a-z]+)"', (STATIC / "auction.html").read_text())
+    assert {"auction" if f == "open" else f for f in formats} <= set(games)
+    assert 'onclick="auctionWithFriends()"' in (STATIC / "auction.html").read_text()
 
 
 def test_records_stays_reachable_from_the_footer():

@@ -2198,15 +2198,23 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .home-mode{display:flex;align-items:center;gap:12px;margin-top:18px}
 .home-mode-label{font:600 10.5px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
 .home-mode .room-choices{margin:0}
-/* The Draft card holds the Stat/Memory switch, so it is a div whose title link is
-   stretched over the whole card; the switch sits above that layer and stays clickable. */
-.mode-draft{cursor:pointer}
-.mode-link{color:inherit;text-decoration:none}
-.mode-link::after{content:"";position:absolute;inset:0;z-index:1}
-.mode-link:focus-visible{outline:none}
-.mode-draft:has(.mode-link:focus-visible){outline:2px solid var(--gold);outline-offset:2px}
-.mode-draft .home-mode{position:relative;z-index:2;margin-top:16px}
-.mode-draft .home-mode .room-choice{padding:7px 14px}
+/* [A341] Draft and Auction end in two buttons -- Solo and With friends -- rather than
+   being one link, so who you play with is chosen where you choose what to play. */
+.mode-split:hover{transform:none}
+.mode-split .home-mode{margin-top:16px}
+.mode-split .home-mode .room-choice{padding:7px 14px}
+.mode-who{position:relative;z-index:2;display:flex;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:18px}
+.mode-btn{display:inline-flex;align-items:center;justify-content:center;min-width:118px;padding:11px 18px;
+  border-radius:10px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--ink);
+  font:750 14.5px var(--sans);text-decoration:none;cursor:pointer;transition:border-color .15s,background .15s}
+.mode-btn:hover{border-color:var(--gold)}
+.mode-btn.lead{background:var(--gold);border-color:var(--gold);color:#1a1204}
+.mode-btn.lead:hover{filter:brightness(1.08)}
+.mode-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.home-join{margin:14px 0 0;font-size:14.5px;color:var(--ink-2)}
+.home-join a{color:var(--gold);font-weight:750;text-decoration:none}
+.home-join a:hover{text-decoration:underline}
+.modes.more:has(> .mode:only-child){grid-template-columns:1fr}
 .mode-today{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13.5px;line-height:1.45;
   color:var(--ink-2);max-width:420px}
 .mode-today img{height:28px;width:32px;object-fit:contain;flex:none}
@@ -5592,3 +5600,21 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 #arTabs{flex-wrap:wrap}
 #arTabs .room-choice{white-space:nowrap}
 @media (max-width:560px){#arTabs .room-choice{padding:8px 12px;font-size:12px}}
+
+/* [A341] /draft's start screen and the Solo / With friends choice on the auction setup. */
+.draft-start{max-width:760px;margin:0 auto;padding:48px 0 40px}
+.draft-start .kicker{font:600 11px/1 var(--mono);letter-spacing:.28em;text-transform:uppercase;color:var(--gold)}
+.draft-start-title{font:400 clamp(36px,5vw,60px)/1 var(--display);text-transform:uppercase;margin:14px 0 12px}
+.draft-start-title em{font-style:normal;color:var(--gold)}
+.draft-start-lede{color:var(--ink-2);font-size:17px;line-height:1.55;margin:0}
+.draft-start-who{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:26px}
+.who-card{display:flex;flex-direction:column;gap:8px;text-align:left;padding:20px 22px;border-radius:16px;
+  border:1px solid var(--line-strong);background:linear-gradient(160deg,#16305f,#0a1633 70%);color:var(--ink);
+  font:inherit;text-decoration:none;cursor:pointer;transition:border-color .15s,transform .15s}
+.who-card:hover{border-color:var(--gold);transform:translateY(-2px)}
+.who-card:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.who-card b{font:400 30px/1 var(--display);text-transform:uppercase;letter-spacing:.01em}
+.who-card span{color:var(--ink-2);font-size:14.5px;line-height:1.5}
+.who-card[data-who="solo"] b{color:var(--gold)}
+@media (max-width:560px){ .draft-start-who{grid-template-columns:1fr} .draft-start{padding-top:30px} }
+.auc-who{margin:18px 0 6px}

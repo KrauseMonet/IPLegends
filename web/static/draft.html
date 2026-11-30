@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=74e1525bb1">
+<link rel="stylesheet" href="/static/style.css?v=06ac08f923">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -45,7 +45,6 @@
       <a href="/career" data-match="/career">Career</a>
       <a href="/almanack" data-match="/almanack /seasons /teams /articles /records">Almanack</a>
       <a href="/ipl-auction-2027" data-match="/ipl-auction-2027">IPL Auction 2027</a>
-      <a href="/rooms" data-match="/rooms">Rooms</a>
       <a href="/puzzles" data-match="/puzzles /daily /bingo /guess /common /xi /trio /flashback /past-puzzles">Puzzles</a>
     </div>
     <div class="topnav-r">
@@ -58,6 +57,35 @@
 <!-- /shell:nav -->
 <div class="sheet">
 
+
+  <!-- [A341] /draft with nothing to resume asks who you are playing with first, so the
+       top bar's Draft reaches rooms too. A draft link (a hash) skips this and resumes. -->
+  <section id="draftStart" class="hide">
+    <div class="draft-start">
+      <div class="kicker">Draft &amp; season</div>
+      <h1 class="draft-start-title">Who are you <em>playing with?</em></h1>
+      <p class="draft-start-lede">Twelve picks, one from each squad you're dealt, each into a
+        batting spot he really played. Then a season.</p>
+      <div class="home-mode">
+        <span class="home-mode-label">Draft by</span>
+        <div class="room-choices" id="startModeChoices">
+          <button class="room-choice sel" data-mode="stat" onclick="setStartMode('stat')"
+            title="Every card shows its rating, and you can click a name for his season stats.">Stat</button>
+          <button class="room-choice" data-mode="memory" onclick="setStartMode('memory')"
+            title="No rating, no stats -- just names, roles and where they've batted. Draft on what you remember.">Memory</button>
+        </div>
+      </div>
+      <div class="draft-start-who">
+        <button class="who-card" data-who="solo" onclick="startSoloDraft(this)">
+          <b>Solo</b><span>You draft, then play a fourteen-match league against nine real
+            sides from history.</span></button>
+        <a class="who-card" data-who="friends" id="startFriends" href="/rooms?play=draft">
+          <b>With friends</b><span>Draft against each other in a room of two, four or ten,
+            then play it out. Empty seats are filled by real sides.</span></a>
+      </div>
+      <p class="home-join">Got a room code from a friend? <a href="/rooms?join=1">Join their game →</a></p>
+    </div>
+  </section>
 
   <!-- ============ DRAFT ============ -->
   <section id="draft">
@@ -182,6 +210,6 @@
 
 <script src="/static/common.js?v=3347d98ea8"></script>
 <script src="/static/auth.js?v=993950aab3"></script>
-<script src="/static/draft.js?v=e365ee2a60"></script>
+<script src="/static/draft.js?v=a26bc2a142"></script>
 </body>
 </html>

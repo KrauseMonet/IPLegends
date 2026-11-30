@@ -128,6 +128,11 @@ function setFormat(format){
   if ($('#aucKicker')) { $('#aucKicker').textContent = intro[0]; $('#aucLede').textContent = intro[1]; }
 }
 
+// [A341] With friends: a room with the auction type chosen here ('open' is a room's 'auction').
+function auctionWithFriends(){
+  location.href = '/rooms?play=auction&game=' + (FORMAT === 'open' ? 'auction' : FORMAT);
+}
+
 function startAuction(ctrl){
   if (!CHOSEN_TEAM) return;
   busyClick(ctrl, 'Opening the room…', async () => {

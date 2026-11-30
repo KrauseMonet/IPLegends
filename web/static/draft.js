@@ -327,14 +327,36 @@ if (!window.DAILY_PAGE) boot().then(() => {
   const [h, query] = location.hash.slice(1).split('?');
   if (query === 'mode=memory') DRAFT_MODE = 'memory';
   if (!h || !h.includes('-')){
-    // No draft to resume, so this is somebody who asked for a draft -- the nav's own
-    // Draft link lands here. Deal one rather than bouncing them to the home page.
-    api('/api/draft', {method: 'POST', retry: true}).then(s => render(s))
-      .catch(e => { slip(e.message); location.href = '/'; });
+    // [A341] No draft to resume: the top bar's Draft lands here, so ask who they are
+    // playing with rather than dealing a solo draft straight away (A145 dealt one).
+    showDraftStart();
     return;
   }
   api('/api/draft/' + h).then(s => render(s)).catch(e => { slip(e.message); location.href = '/'; });
 });
+
+// [A341] The start screen: Stat or Memory, then Solo (deal here) or With friends (a room).
+function showDraftStart(){
+  $('#draft').classList.add('hide');
+  $('#draftStart').classList.remove('hide');
+  setStartMode(DRAFT_MODE);
+}
+function setStartMode(mode){
+  DRAFT_MODE = mode;
+  document.querySelectorAll('#startModeChoices .room-choice').forEach(b =>
+    b.classList.toggle('sel', b.dataset.mode === mode));
+  $('#startFriends').href = '/rooms?play=draft' + (mode === 'memory' ? '&mode=memory' : '');
+}
+async function startSoloDraft(ctrl){
+  await busyClick(ctrl, null, async () => {
+    try {
+      const s = await api('/api/draft', {method: 'POST', retry: true});
+      $('#draftStart').classList.add('hide');
+      $('#draft').classList.remove('hide');
+      render(s);
+    } catch(e){ slip(e.message); }
+  });
+}
 
 async function boot(){
   loadMe();   // fire-and-forget -- the auth control fills in whenever it resolves

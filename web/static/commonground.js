@@ -205,7 +205,7 @@ function cgRender(fresh){
   const chal = $('#cgChallenge');
   const shared = new URLSearchParams(location.search).get('seed');
   chal.classList.toggle('hide', !(shared && CG.mode === 'practice' && !started));
-  if (!chal.classList.contains('hide')) chal.innerHTML = `Somebody sent you <b>${esc(p.label)}</b>. Can you beat them to it?`;
+  if (!chal.classList.contains('hide')) chal.innerHTML = pzSentHtml(p, 'Can you beat them to it?');
   cgPaintStreak();
   if (!started) return;
 
@@ -333,6 +333,7 @@ function cgFinish(fresh){
     const days = cgStore().days || [];
     if (!days.includes(p.date)) cgSave({days: days.concat(p.date).sort().slice(-400)});
   }
+  pzAfterFinish(CG_KEY, p, CG.mode, fresh);
   if (sc.points > (cgStore().best || 0)) cgSave({best: sc.points});
   if (CG.mode === 'daily' && !CG.ranked) cgSave({anonDone: p.date});    // see cgLoad: no ranked second look
   $('#cgPlay').classList.add('hide');

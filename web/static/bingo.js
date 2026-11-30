@@ -137,7 +137,7 @@ function bgRender(){
   const chal = $('#bgChallenge');
   const shared = new URLSearchParams(location.search).get('seed');
   chal.classList.toggle('hide', !(shared && BG.mode === 'practice' && !st.finished && !BG.guesses.length));
-  if (!chal.classList.contains('hide')) chal.innerHTML = `Somebody sent you <b>${esc(g.label)}</b>. Can you fill it?`;
+  if (!chal.classList.contains('hide')) chal.innerHTML = pzSentHtml(g, 'Can you fill it?');
   bgPaintStreak();
 }
 
@@ -224,6 +224,7 @@ async function bgFinish(fresh){
     const days = bgStore().days || [];
     if (!days.includes(g.date)) bgSave({days: days.concat(g.date).sort().slice(-400)});
   }
+  pzAfterFinish(BG_KEY, g, BG.mode, fresh);
   $('#bgDoneLabel').textContent = `BINGO · ${g.label.toUpperCase()}`;
   $('#bgDoneTitle').textContent = bgTitle(st.placed.length);
   $('#bgFinal').textContent = st.score;

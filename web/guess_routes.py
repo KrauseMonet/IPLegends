@@ -14,7 +14,7 @@ import datetime
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from game import bingo, guess as game
+from game import bingo, guess as game, puzzle_number
 from web import bingo_routes, crests
 
 router = APIRouter()
@@ -85,7 +85,7 @@ def _label(seed: int) -> tuple[str, bool, datetime.date | None]:
             day = datetime.date.fromordinal(seed)
         except ValueError:
             raise HTTPException(status_code=400, detail="That is not a puzzle.") from None
-        return f"{day.day} {day.strftime('%b %Y')}", True, day
+        return puzzle_number.daily_label("guess", day), True, day
     return f"Puzzle {seed}", False, None
 
 
@@ -103,7 +103,7 @@ def _puzzle_out(seed: int) -> PuzzleOut:
 
 
 def _state_out(players, answer, state: game.State, seed: int) -> StateOut:
-    label, daily, _ = _label(seed)
+    label, _, _ = _label(seed)
     rows = [GuessRowOut(person_id=pid, name=players[pid].name,
                         tiles=_tiles(game.compare(players[pid], answer)))
             for pid in state.guesses]
@@ -112,7 +112,7 @@ def _state_out(players, answer, state: game.State, seed: int) -> StateOut:
         rows=rows, guesses_left=state.guesses_left, solved=state.solved, finished=over,
         answer=AnswerOut(person_id=answer.person_id, name=answer.name,
                          tiles=_tiles(game.compare(answer, answer))) if over else None,
-        share=game.share_text(players, answer, state, label, daily=daily, seed=seed)
+        share=game.share_text(players, answer, state, label, daily=bingo_routes.is_today(seed), seed=seed)
         if over else None)
 
 

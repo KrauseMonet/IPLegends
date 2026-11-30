@@ -330,7 +330,7 @@ def test_the_right_guess_finishes_and_reveals(client, players):
     st = r["state"]
     assert r["correct"] is True and st["solved"] and st["finished"]
     assert st["answer"]["name"] == answer.name
-    assert st["share"].startswith("Fine Leg XI · Guess the Player · 9 Oct 2026 · 1/8")
+    assert st["share"].startswith("Fine Leg XI · Guess the Player · #1 · 9 Oct 2026 · 1/8")
 
 
 def test_play_replays_the_guesses_so_far(client, players):

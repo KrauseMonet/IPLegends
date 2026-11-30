@@ -19,7 +19,7 @@ from functools import cache
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from game import bingo, puzzle_facts
+from game import bingo, puzzle_facts, puzzle_number
 from web import crests
 
 router = APIRouter()
@@ -117,8 +117,15 @@ def _axis(c: bingo.Criterion) -> AxisOut:
                    crest=crests.franchise_crest(c.label) if c.kind == "franchise" else None)
 
 
+def is_today(seed: int) -> bool:
+    """[A338] Whether a seed is TODAY's daily. A share line links bare (no seed) only for
+    today's puzzle, which is the one a reader can still play as the daily; a past day, opened
+    from the archive, links to itself, or the reader would land on a different puzzle."""
+    return seed == bingo.daily_seed(today())
+
+
 def _label(seed: int, daily: bool, date: datetime.date | None) -> str:
-    return f"{date.day} {date.strftime('%b %Y')}" if daily and date else f"Grid {seed}"
+    return puzzle_number.daily_label("bingo", date) if daily and date else f"Grid {seed}"
 
 
 def _grid_out(grid: bingo.Grid, *, date: datetime.date | None = None) -> GridOut:
@@ -138,7 +145,7 @@ def _state_out(grid: bingo.Grid, f: bingo.Facts, state: bingo.State) -> StateOut
         wrong=[WrongOut(cell=cell, person_id=pid, name=f.players[pid].name)
                for cell, pid in state.wrong],
         guesses_left=state.guesses_left, score=state.score, finished=state.finished,
-        share=bingo.share_text(grid, state, _label(grid.seed, daily, day), daily=daily)
+        share=bingo.share_text(grid, state, _label(grid.seed, daily, day), daily=is_today(grid.seed))
         if state.finished else None)
 
 

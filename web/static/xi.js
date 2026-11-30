@@ -124,7 +124,7 @@ function xiRender(){
   const chal = $('#xiChallenge');
   const shared = new URLSearchParams(location.search).get('seed');
   chal.classList.toggle('hide', !(shared && XI.mode === 'practice' && !st.finished && !XI.guesses.length));
-  if (!chal.classList.contains('hide')) chal.innerHTML = `Somebody sent you <b>${esc(XI.puzzle.label)}</b>. How many can you name?`;
+  if (!chal.classList.contains('hide')) chal.innerHTML = pzSentHtml(XI.puzzle, 'How many can you name?');
   xiPaintStreak();
 }
 
@@ -204,6 +204,7 @@ function xiFinish(fresh){
     const days = xiStore().days || [];
     if (!days.includes(p.date)) xiSave({days: days.concat(p.date).sort().slice(-400)});
   }
+  pzAfterFinish(XI_KEY, p, XI.mode, fresh);
   if (st.found > (xiStore().best || 0)) xiSave({best: st.found});
   $('#xiDoneLabel').textContent = `NAME THE XI · ${p.label.toUpperCase()}`;
   $('#xiDoneTitle').textContent = xiTitle(st.found, st.size);

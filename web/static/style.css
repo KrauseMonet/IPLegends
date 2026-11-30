@@ -5545,3 +5545,32 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 .sp-admin-form .actions,.sp-admin-form .room-note{grid-column:1/-1}
 .sp-admin-check{flex-direction:row!important;align-items:center}
 .sp-admin-msg{max-width:38ch;white-space:pre-wrap;color:var(--ink-2)}
+
+/* [A338] Past puzzles, and the one-time "try another daily" nudge. */
+.pz-archive-link{margin:-14px 0 24px}
+.pz-archive-link a{color:var(--gold);text-decoration:none;font-family:var(--mono);font-size:13px}
+.pz-archive-link a:hover{text-decoration:underline}
+.ar-count{font-family:var(--mono);font-size:12px;color:var(--ink-3);margin:6px 0 12px}
+.ar-list{display:grid;gap:6px;margin-bottom:22px}
+.ar-row{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:12px;padding:12px 16px;
+  border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);text-decoration:none}
+.ar-row:hover{border-color:var(--gold)}
+.ar-row.done{background:var(--panel-2);color:var(--ink-2)}
+.ar-n{font:400 22px/1 var(--display);color:var(--gold)}
+.ar-date{font-size:15px}
+.ar-go{font-family:var(--mono);font-size:12px;color:var(--gold);text-transform:uppercase;letter-spacing:.08em}
+.ar-done{font-family:var(--mono);font-size:12px;color:var(--mint)}
+.ar-done.later{color:var(--ink-3)}
+.pz-try{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;
+  padding:20px;background:rgba(3,7,18,.72);animation:pzTryIn .2s ease-out}
+.pz-try-box{max-width:420px;width:100%;padding:24px;border-radius:16px;border:1px solid var(--gold);
+  background:linear-gradient(160deg,var(--panel-2),var(--panel))}
+.pz-try-title{font:400 34px/1 var(--display);text-transform:uppercase;margin:8px 0 10px}
+.pz-try-box p{color:var(--ink-2);margin:0 0 18px;line-height:1.5}
+.pz-try .actions{display:flex;gap:10px;flex-wrap:wrap}
+@keyframes pzTryIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.pz-try{animation:none}}
+@media (max-width:560px){.ar-row{grid-template-columns:52px 1fr;}.ar-row>span:last-child{grid-column:2}}
+#arTabs{flex-wrap:wrap}
+#arTabs .room-choice{white-space:nowrap}
+@media (max-width:560px){#arTabs .room-choice{padding:8px 12px;font-size:12px}}

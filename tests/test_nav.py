@@ -20,7 +20,7 @@ STATIC = ROOT / "web" / "static"
 PARTIALS = ROOT / "web" / "partials"
 
 PUZZLE_PAGES = {"puzzles": "/puzzles", "bingo": "/bingo", "guess": "/guess", "commonground": "/common",
-                "xi": "/xi", "trio": "/trio", "flashback": "/flashback"}
+                "xi": "/xi", "trio": "/trio", "flashback": "/flashback", "past-puzzles": "/past-puzzles"}
 DAILY_KEYS = {"/bingo": ("bingo.js", "BG_KEY"), "/guess": ("guess.js", "GP_KEY"),
               "/common": ("commonground.js", "CG_KEY"), "/xi": ("xi.js", "XI_KEY"),
               "/trio": ("trio.js", "TR_KEY")}

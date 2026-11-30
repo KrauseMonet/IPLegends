@@ -319,3 +319,81 @@ async function pzReset(ctrl, game, seed){
   slip('Result discarded. It is yours to play again.');
   PZ_RESET.reload();
 }
+
+// --- the daily games, the archive, and the one-time nudge [A338] ---------------------------
+//
+// Every daily game, in hub order, by the storage key it keeps its progress under (the same
+// keys the hub reads). The archive page and the nudge below are the only readers here.
+const PZ_DAILIES = [
+  {key: 'iplegends_bingo_v1', game: 'bingo', name: 'Bingo', path: '/bingo',
+   blurb: 'Fill a 3×3 grid with players who fit both the row and the column. Nine guesses.'},
+  {key: 'iplegends_guess_v1', game: 'guess', name: 'Guess the Player', path: '/guess',
+   blurb: 'One mystery IPL player and eight guesses, each telling you how close you are.'},
+  {key: 'iplegends_cground_v1', game: 'common', name: 'Common Ground', path: '/common',
+   blurb: 'Two players, four minutes: name everyone who was a teammate of both.'},
+  {key: 'iplegends_xi_v1', game: 'xi', name: 'Name the XI', path: '/xi',
+   blurb: 'A famous match with the names blanked out. Name the side from the scorecard.'},
+  {key: 'iplegends_trio_v1', game: 'trio', name: 'Three to Make', path: '/trio',
+   blurb: 'One target, ninety seconds: three players whose figures add up to it.'},
+];
+
+// A daily seed opened outside today's tab (from the archive) is practice: it counts toward no
+// streak and no board. It is remembered in the game's own store as an archive day, so the
+// archive can show it played.
+function pzAfterFinish(key, puzzle, mode, fresh){
+  if (mode !== 'daily' && puzzle.daily && puzzle.date){
+    const done = pzStore(key).archive || [];
+    if (!done.includes(puzzle.date)) pzSave(key, {archive: done.concat(puzzle.date).sort().slice(-400)});
+  }
+  if (mode === 'daily' && fresh) setTimeout(pzOfferUntried, PZ_OFFER_DELAY_MS);
+}
+
+// The line above an unplayed puzzle that came from a link: a shared practice puzzle, or a past
+// daily from the archive.
+function pzSentHtml(puzzle, tail){
+  return puzzle.daily
+    ? `From the archive: <b>${esc(puzzle.label)}</b>. It counts toward no streak or board.`
+    : `Somebody sent you <b>${esc(puzzle.label)}</b>. ${tail}`;
+}
+
+// After a fresh daily finish, once per device per game: a game this browser has never opened.
+// "Never opened" is a game with nothing saved at all, since every game saves on load -- which
+// is also why the game just finished can never be offered: it has saved its own finish.
+const PZ_OFFERED_KEY = 'iplegends_try_offered_v1';
+const PZ_OFFER_DELAY_MS = 1800;
+
+function pzUntried(){
+  const offered = pzStore(PZ_OFFERED_KEY).keys || [];
+  return PZ_DAILIES.find(g => !offered.includes(g.key)
+                              && !Object.keys(pzStore(g.key)).length) || null;
+}
+
+function pzOfferUntried(){
+  const g = pzUntried();
+  if (!g || document.querySelector('.pz-try')) return null;
+  pzSave(PZ_OFFERED_KEY, {keys: (pzStore(PZ_OFFERED_KEY).keys || []).concat(g.key)});
+  const el = document.createElement('div');
+  el.className = 'pz-try';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-labelledby', 'pzTryTitle');
+  el.innerHTML = `<div class="pz-try-box">
+      <div class="over-line">Another daily puzzle</div>
+      <h2 class="pz-try-title" id="pzTryTitle">Try ${esc(g.name)}</h2>
+      <p>${esc(g.blurb)}</p>
+      <div class="actions"><a class="act lead" href="${g.path}">Play today's</a>
+        <button class="act" type="button" onclick="pzTryClose()">Not now</button></div>
+    </div>`;
+  el.addEventListener('click', e => { if (e.target === el) pzTryClose(); });
+  document.body.appendChild(el);
+  el.querySelector('.act.lead').focus();
+  return g.key;
+}
+
+function pzTryClose(){
+  const el = document.querySelector('.pz-try');
+  if (el) el.remove();
+}
+
+if (typeof document !== 'undefined')
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') pzTryClose(); });

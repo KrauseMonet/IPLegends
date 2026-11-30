@@ -113,7 +113,7 @@ function gpRender(){
   const chal = $('#gpChallenge');
   const shared = new URLSearchParams(location.search).get('seed');
   chal.classList.toggle('hide', !(shared && GP.mode === 'practice' && !st.finished && !GP.guesses.length));
-  if (!chal.classList.contains('hide')) chal.innerHTML = `Somebody sent you <b>${esc(GP.puzzle.label)}</b>. Can you find him?`;
+  if (!chal.classList.contains('hide')) chal.innerHTML = pzSentHtml(GP.puzzle, 'Can you find him?');
   $('#gpHint').textContent = st.finished || st.rows.length ? '' : 'Guess any player who has appeared in the IPL.';
   gpPaintStreak();
 }
@@ -179,6 +179,7 @@ function gpFinish(fresh){
     const days = gpStore().days || [];
     if (!days.includes(p.date)) gpSave({days: days.concat(p.date).sort().slice(-400)});
   }
+  pzAfterFinish(GP_KEY, p, GP.mode, fresh);
   const n = st.rows.length;
   $('#gpDoneLabel').textContent = `GUESS THE PLAYER · ${p.label.toUpperCase()}`;
   $('#gpDoneTitle').textContent = st.solved

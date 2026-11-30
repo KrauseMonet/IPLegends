@@ -102,14 +102,14 @@ def puzzle_out(seed: int) -> PuzzleOut:
 def result_out(seed: int, result: game.Result) -> ResultOut:
     g = trio()
     p = g.puzzle(seed)
-    label, daily, _ = game.label_for(seed)
+    label, _, _ = game.label_for(seed)
     return ResultOut(
         picks=[_pick(g, p.stat, pid) for pid in result.picks], total=result.total,
         distance=result.distance, exact=result.exact, verdict=game.verdict(result, p),
         score=game.score(p, result), elapsed_ms=result.t,
         example=[_pick(g, p.stat, pid) for pid in p.example],
         exact_count=_exact(id(g.players), p.stat.key, p.target),
-        share=game.share_text(p, result, label, daily=daily))
+        share=game.share_text(p, result, label, daily=bingo_routes.is_today(seed)))
 
 
 @router.get("/api/trio/today", response_model=PuzzleOut)

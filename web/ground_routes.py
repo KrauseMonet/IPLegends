@@ -147,7 +147,7 @@ def _reason(state: game.State) -> str | None:
 
 
 def _state_out(g: game.Ground, state: game.State, seed: int) -> StateOut:
-    label, daily, _ = game.label_for(seed)
+    label, _, _ = game.label_for(seed)
     sc = game.score(state)
     over = state.finished
     return StateOut(
@@ -159,7 +159,7 @@ def _state_out(g: game.Ground, state: game.State, seed: int) -> StateOut:
         finished=over, reason=_reason(state) if over else None,
         elapsed_ms=state.elapsed_ms if over else 0,
         unfound=[_answer(g, state, pid) for pid in game.unfound(g, state)] if over else [],
-        share=game.share_text(state, label, daily=daily, seed=seed) if over else None)
+        share=game.share_text(state, label, daily=bingo_routes.is_today(seed), seed=seed) if over else None)
 
 
 @router.get("/api/ground/today", response_model=PuzzleOut)

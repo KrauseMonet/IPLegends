@@ -381,6 +381,13 @@ def premium_page() -> FileResponse:
     return FileResponse(STATIC / "premium.html")
 
 
+@app.get("/past-puzzles", include_in_schema=False)
+def past_puzzles_page() -> FileResponse:
+    """[A338] Every daily puzzle so far, by number. Static; the days come from
+    /api/puzzles/archive."""
+    return FileResponse(STATIC / "past-puzzles.html")
+
+
 @app.get("/sponsor", include_in_schema=False)
 def sponsor_page() -> FileResponse:
     """[A337] What a sponsor gets, who we refuse, and the enquiry form. Static."""

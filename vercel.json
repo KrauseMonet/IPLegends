@@ -65,6 +65,7 @@
     { "src": "/records", "dest": "/web/static/records.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/flashback", "dest": "/web/static/flashback.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/puzzles", "dest": "/web/static/puzzles.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
+    { "src": "/past-puzzles", "dest": "/web/static/past-puzzles.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/bingo", "dest": "/web/static/bingo.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/common", "dest": "/web/static/commonground.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/trio", "dest": "/web/static/trio.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },

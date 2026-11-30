@@ -18,7 +18,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from game import badges, bingo, ground, guess as guess_game, puzzle_results as pr, rarity, trio as trio_game, xi as xi_game
+from game import badges, bingo, ground, guess as guess_game, puzzle_number, puzzle_results as pr, rarity, trio as trio_game, xi as xi_game
 from web import (admin as admin_lib, auth, bingo_routes, daily as daily_lib, db, ground_routes, puzzle_results,
                  trio_routes, xi_routes)
 
@@ -575,3 +575,32 @@ def my_record(request: Request, response: Response) -> PuzzleRecordOut:
                          progress=b.progress, earned=b.earned,
                          earned_on=b.earned_on.isoformat() if b.earned_on else None)
                 for b in badges.evaluate(results, rare)])
+
+
+# --- the past-puzzles archive [A338] --------------------------------------------------------
+
+class ArchiveGameOut(BaseModel):
+    key: str
+    name: str
+    path: str
+    first: str = Field(description="the game's first daily, ISO date (#1)")
+    first_seed: int = Field(description="its seed; day N's seed is first_seed + N - 1")
+
+
+class ArchiveOut(BaseModel):
+    today: str
+    today_seed: int
+    games: list[ArchiveGameOut]
+
+
+@router.get("/api/puzzles/archive", response_model=ArchiveOut)
+def puzzles_archive(response: Response) -> ArchiveOut:
+    """Which daily puzzles exist: each game's first day, and today. The page lists every day
+    between them; a day's puzzle is served by the game's own `?seed=` route, as a shared link
+    is, because a daily seed is just its date's ordinal."""
+    day = bingo_routes.today()
+    response.headers["Cache-Control"] = "public, max-age=300, s-maxage=300"
+    return ArchiveOut(today=day.isoformat(), today_seed=bingo.daily_seed(day),
+                      games=[ArchiveGameOut(key=g.key, name=g.name, path=g.path, first=g.first.isoformat(),
+                                            first_seed=bingo.daily_seed(g.first))
+                             for g in puzzle_number.GAMES])

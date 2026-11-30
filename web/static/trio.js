@@ -207,7 +207,7 @@ function trRender(){
   const chal = $('#trChallenge');
   const shared = new URLSearchParams(location.search).get('seed');
   chal.classList.toggle('hide', !(shared && TR.mode === 'practice' && !started));
-  if (!chal.classList.contains('hide')) chal.innerHTML = `Somebody sent you <b>${esc(p.label)}</b>. Can you get closer?`;
+  if (!chal.classList.contains('hide')) chal.innerHTML = pzSentHtml(p, 'Can you get closer?');
   trPaintStreak();
   if (!started || TR.result) return;
 
@@ -344,6 +344,7 @@ function trFinish(fresh){
     const days = trStore().days || [];
     if (!days.includes(p.date)) trSave({days: days.concat(p.date).sort().slice(-400)});
   }
+  pzAfterFinish(TR_KEY, p, TR.mode, fresh);
   const best = trStore().best;
   if (r.distance !== null && (best == null || r.distance < best)) trSave({best: r.distance});
   if (TR.mode === 'daily' && !TR.ranked) trSave({anonDone: p.date});

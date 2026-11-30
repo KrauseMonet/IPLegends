@@ -35,6 +35,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import cached_property
 
+from game import puzzle_number
 from game.bingo import PRACTICE_SEED_FLOOR, daily_seed, new_seed
 from game.guess import pool
 from game.puzzle_facts import PlayerFacts
@@ -333,5 +334,5 @@ def label_for(seed: int) -> tuple[str, bool, datetime.date | None]:
             day = datetime.date.fromordinal(seed)
         except ValueError:
             raise GroundError("That is not a puzzle.") from None
-        return f"{day.day} {day.strftime('%b %Y')}", True, day
+        return puzzle_number.daily_label("common", day), True, day
     return f"Practice {seed}", False, None

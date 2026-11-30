@@ -402,7 +402,7 @@ def test_the_finished_state_carries_the_share_text(client, facts):
     losers = [p for p in sorted(facts.players) if p not in g.cells[0]][:9]
     r = client.post("/api/bingo/play", json={"seed": 739898, "guesses": [[0, p] for p in losers[:8]],
                                              "guess": [0, losers[8]]}).json()
-    assert r["state"]["finished"] and r["state"]["share"].startswith("Fine Leg XI · Bingo · 9 Oct 2026")
+    assert r["state"]["finished"] and r["state"]["share"].startswith("Fine Leg XI · Bingo · #1 · 9 Oct 2026")
 
 
 def test_players_list_names_everybody_and_hints_at_nothing(client, facts):

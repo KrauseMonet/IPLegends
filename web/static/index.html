@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-adsense-account" content="ca-pub-2624074910535553">
-<title>Fine Leg XI · an all-time IPL draft</title>
-<meta name="description" content="Draft an all-time IPL XI from nineteen seasons of the real archive, then play out a season.">
+<title>Fine Leg XI · IPL draft, auction and career games</title>
+<meta name="description" content="IPL games built on every season since 2008: draft an all-time XI, bid in an auction, play a whole career, or take on friends and the daily puzzles.">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png?v=658f8f5eb0">
 <link rel="icon" type="image/png" sizes="512x512" href="/static/favicon-512.png?v=6734ff71dc">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/favicon-180.png?v=7cf719835b">
@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Fine Leg XI">
 <meta property="og:title" content="Fine Leg XI">
-<meta property="og:description" content="Draft an all-time IPL XI from nineteen seasons of the real archive, then play out a season.">
+<meta property="og:description" content="IPL games built on every season since 2008: draft an all-time XI, bid in an auction, play a whole career, or take on friends and the daily puzzles.">
 <meta property="og:image" content="https://fineleg.app/static/og-image.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=34a2a4be29">
+<link rel="stylesheet" href="/static/style.css?v=74e1525bb1">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -60,19 +60,23 @@
 
 
   <section id="home" class="home">
-    <div class="home-hero">
-      <div>
-        <div class="kicker">2008 – 2026 · every season · every squad</div>
-        <h1 class="home-title">Build the XI<br>the IPL <em>never</em><br>picked.</h1>
-        <p class="home-lede">Chennai 2010 gives up Dhoni. Kolkata 2012 gives up Narine.
-          Mumbai 2019 gives up Bumrah. Take <b>one player from each squad you're dealt</b>,
-          into a spot he really batted, then play a full season against the real sides of
-          history.</p>
-        <div class="home-cta">
-          <button class="btn primary" onclick="newDraft(this)">Start a draft</button>
-          <a class="btn ghost" href="/auction">Run an auction</a>
-          <a class="btn ghost" href="/career">Build a career</a>
-        </div>
+    <div class="home-top">
+      <div class="kicker">IPL games · 2008 – 2026 · every season · every squad</div>
+      <h1 class="home-title">Draft it. Bid for it. <em>Live it.</em></h1>
+      <p class="home-lede">Every IPL season since 2008, every squad and every ball. Pick a way
+        to play.</p>
+    </div>
+
+    <!-- [A340] The ways to play come first: the three heroes, then Rooms and the daily,
+         straight under the headline, so a first visit sees what the site is before anything
+         else. The Draft card is a div with a stretched link rather than a link itself, as it
+         holds the Stat/Memory switch and a button may not sit inside a link. -->
+    <div class="modes heroes">
+      <div class="mode big mode-draft" data-hero="draft">
+        <span class="mode-tag">Solo · about ten minutes</span>
+        <h3><a class="mode-link" href="#" onclick="newDraft(null); return false;">Draft &amp; season</a></h3>
+        <p>Twelve picks, one from each squad you're dealt, each into a batting spot he really
+          played. Then fourteen league matches, a table and the playoffs.</p>
         <div class="home-mode">
           <span class="home-mode-label">Draft by</span>
           <div class="room-choices" id="modeChoices">
@@ -82,29 +86,10 @@
               title="No rating, no stats -- just names, roles and where they've batted. Draft on what you remember.">Memory</button>
           </div>
         </div>
-        <a class="home-today home-auction" href="/ipl-auction-2027"><span class="home-auction-tag">16 Dec</span><span><b>The IPL 2027 auction.</b> Every team's purse, retained squad and gaps, and every player on the list.</span></a>
-        <a class="home-today hide" id="homeToday" href="/daily"></a>
-      </div>
-      <div class="home-fan" id="homeFan" aria-hidden="true"></div>
-    </div>
-  </section>
-
-  <div class="crest-marquee" aria-hidden="true"><div class="crest-track" id="crestTrack"></div></div>
-  <div class="home-stats" id="homeStats"></div>
-
-  <section class="home-modes">
-    <h2 class="home-h2">Pick a way to play</h2>
-    <p class="home-sub">Draft a side, bid for one, or play a whole career as one player.</p>
-    <div class="modes heroes">
-      <a class="mode big" href="#" onclick="newDraft(null); return false;">
-        <span class="mode-tag">Solo · about ten minutes</span>
-        <h3>Draft &amp; season</h3>
-        <p>Twelve picks, one from each squad you're dealt, each into a batting spot he really
-          played. Then fourteen league matches, a table and the playoffs.</p>
         <span class="mode-go">Start a draft →</span>
         <span class="mode-art" data-crests="RCB DCH RR"></span>
-      </a>
-      <a class="mode big" href="/auction">
+      </div>
+      <a class="mode big" data-hero="auction" href="/auction">
         <span class="mode-tag">Solo or with friends</span>
         <h3>Auction</h3>
         <p>₹120 crore, nine rival franchises, retentions and Right to Match. Bid for a squad
@@ -112,7 +97,7 @@
         <span class="mode-go">Take a paddle →</span>
         <span class="mode-art" data-crests="MI CSK KKR"></span>
       </a>
-      <a class="mode big" href="/career">
+      <a class="mode big" data-hero="career" href="/career">
         <span class="mode-tag">Solo · new</span>
         <h3>Build a Career</h3>
         <p>One player, real seasons with the real teams of each year. Spin your talent, pick
@@ -133,15 +118,43 @@
         <span class="mode-tag">New every day</span>
         <h3>Daily challenge</h3>
         <p>Everyone gets the same squads and the same opposition. One attempt.</p>
+        <span class="mode-today hide" id="homeToday"></span>
         <span class="mode-go">Play today →</span>
         <span class="mode-art" data-crests="SRH"></span>
       </a>
     </div>
+    <a class="home-today home-auction" href="/ipl-auction-2027"><span class="home-auction-tag">16 Dec</span><span><b>The IPL 2027 auction.</b> Every team's purse, retained squad and gaps, and every player on the list.</span></a>
     <a class="puzzle-strip" href="/puzzles">
       <span class="mode-tag">Five-minute puzzles · new every day</span>
       <b>Bingo · Guess the Player · Common Ground · Name the XI · Three to Make · Flashback</b>
       <span class="mode-go">See all puzzles →</span>
     </a>
+  </section>
+
+  <div class="crest-marquee" aria-hidden="true"><div class="crest-track" id="crestTrack"></div></div>
+  <div class="home-stats" id="homeStats"></div>
+
+  <section class="home-explain">
+    <div class="home-hero">
+      <div>
+        <div class="kicker">How a draft works</div>
+        <h2 class="home-h2">Build the XI the IPL <em>never</em> picked.</h2>
+        <p class="home-sub">Chennai 2010 gives up Dhoni. Kolkata 2012 gives up Narine.
+          Mumbai 2019 gives up Bumrah. Take <b>one player from each squad you're dealt</b>,
+          into a spot he really batted, then play a full season against the real sides of
+          history.</p>
+        <div class="home-how">
+          <div><b>Dealt a squad</b><span>Drawn evenly from all 166. Mumbai comes round nineteen
+            times; Kochi Tuskers Kerala once.</span></div>
+          <div><b>Take one player</b><span>For a batting spot he actually filled that season.
+            There are no imaginary teams here.</span></div>
+          <div><b>Play the season</b><span>Every ball priced from every delivery bowled in the
+            IPL since 2008.</span></div>
+        </div>
+      </div>
+      <div class="home-fan" id="homeFan" aria-hidden="true"></div>
+    </div>
+
     <a class="al-band" href="/almanack">
       <div>
         <span class="mode-tag">The Almanack · every ball since 2008</span>
@@ -158,15 +171,6 @@
         <li><b>Articles</b> · the best seasons, the death overs</li>
       </ul>
     </a>
-
-    <div class="home-how">
-      <div><b>Dealt a squad</b><span>Drawn evenly from all 166. Mumbai comes round nineteen
-        times; Kochi Tuskers Kerala once.</span></div>
-      <div><b>Take one player</b><span>For a batting spot he actually filled that season.
-        There are no imaginary teams here.</span></div>
-      <div><b>Play the season</b><span>Every ball priced from every delivery bowled in the
-        IPL since 2008.</span></div>
-    </div>
   </section>
 
   <!-- shell:auth -->
@@ -275,12 +279,13 @@ function renderHome(m){
 
 // The one line about today's challenge. Its own request, never awaited: a slow or failed
 // daily must not hold up the rest of the page, so on failure the line simply stays hidden.
+// [A340] It sits inside the Daily card now, so it is a span, never a link of its own.
 async function loadToday(){
   try {
     const t = await api('/api/daily/today');
     const el = $('#homeToday');
     el.innerHTML = `<span class="live-dot"></span>${t.crest ? `<img src="${t.crest}" alt="">` : ''}
-      <span><b>Today's challenge:</b> ${t.scenario}</span>`;
+      <span><b>Today:</b> ${esc(t.scenario)}</span>`;
     el.classList.remove('hide');
   } catch(e){ /* the tile below still links to it */ }
 }

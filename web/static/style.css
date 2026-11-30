@@ -2185,20 +2185,38 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   box-shadow:0 0 0 4px rgba(61,220,151,.15)}
 
 /* --- home --- */
-.home-hero{display:grid;grid-template-columns:1fr 1.08fr;gap:32px;align-items:center;padding:60px 0 36px}
-.home .kicker{font:600 11px/1 var(--mono);letter-spacing:.28em;text-transform:uppercase;color:var(--gold)}
-.home-title{font:400 clamp(46px,6.4vw,84px)/.94 var(--display);text-transform:uppercase;
-  margin:18px 0 20px;letter-spacing:.01em}
-.home-title em{font-style:normal;color:var(--gold)}
-.home-lede{font-size:18px;line-height:1.6;color:var(--ink-2);max-width:520px;margin:0 0 28px}
-.home-lede b{color:var(--ink)}
-.home-cta{display:flex;gap:12px;flex-wrap:wrap}
-/* [A201] Three heroes, three buttons: a little less side padding keeps them on one line at
-   1024 px (they needed 456 px of a 452 px column); narrower screens still wrap. */
-.home-cta .btn{padding-left:18px;padding-right:18px}
+/* [A340] The page opens on the choice: a one-line headline, then the ways to play. The
+   draft's own pitch and the fanned cards moved below the cards, into .home-explain. */
+.home-top{padding:44px 0 22px}
+.home .kicker,.home-explain .kicker{font:600 11px/1 var(--mono);letter-spacing:.28em;text-transform:uppercase;color:var(--gold)}
+.home-title{font:400 clamp(38px,5.2vw,68px)/.98 var(--display);text-transform:uppercase;
+  margin:14px 0 12px;letter-spacing:.01em}
+.home-title em,.home-h2 em{font-style:normal;color:var(--gold)}
+.home-lede{font-size:18px;line-height:1.55;color:var(--ink-2);max-width:620px;margin:0}
+.home-lede b,.home-sub b{color:var(--ink)}
+.home-hero{display:grid;grid-template-columns:1fr 1.08fr;gap:32px;align-items:center;padding:24px 0 36px}
 .home-mode{display:flex;align-items:center;gap:12px;margin-top:18px}
 .home-mode-label{font:600 10.5px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
 .home-mode .room-choices{margin:0}
+/* The Draft card holds the Stat/Memory switch, so it is a div whose title link is
+   stretched over the whole card; the switch sits above that layer and stays clickable. */
+.mode-draft{cursor:pointer}
+.mode-link{color:inherit;text-decoration:none}
+.mode-link::after{content:"";position:absolute;inset:0;z-index:1}
+.mode-link:focus-visible{outline:none}
+.mode-draft:has(.mode-link:focus-visible){outline:2px solid var(--gold);outline-offset:2px}
+.mode-draft .home-mode{position:relative;z-index:2;margin-top:16px}
+.mode-draft .home-mode .room-choice{padding:7px 14px}
+.mode-today{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13.5px;line-height:1.45;
+  color:var(--ink-2);max-width:420px}
+.mode-today img{height:28px;width:32px;object-fit:contain;flex:none}
+.mode-today b{color:var(--ink)}
+.mode-today.hide{display:none}
+.home-today.home-auction{max-width:none;margin-top:16px}
+.home-explain .home-h2{margin-top:14px;line-height:1.02}
+.home-explain .home-sub{font-size:17px;line-height:1.6;max-width:540px}
+.home-explain .home-how{grid-template-columns:1fr;gap:16px;margin-top:24px}
+.home-explain .al-band{margin-top:28px}
 .home-today{display:flex;align-items:center;gap:12px;margin-top:24px;padding:12px 14px;
   border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);max-width:520px;
   font-size:14px;line-height:1.45;color:var(--ink-2);text-decoration:none;transition:border-color .15s}

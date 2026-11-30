@@ -86,9 +86,10 @@ def test_the_puzzle_bar_lists_every_puzzle_once():
 def test_the_home_page_has_three_heroes_and_one_quiet_puzzle_strip():
     """Draft and Auction lead (A186); Build a Career is the third hero (A199)."""
     html = (STATIC / "index.html").read_text()
-    heroes = re.findall(r'<a class="mode big" href="([^"]+)"', html)
-    assert heroes == ["#", "/auction", "/career"]                            # Draft, Auction, Career
-    assert 'onclick="newDraft(null)' in html.split('class="modes more"')[0]
+    heroes = html.split('class="modes heroes"', 1)[1].split('class="modes more"', 1)[0]
+    assert re.findall(r'data-hero="([a-z]+)"', heroes) == ["draft", "auction", "career"]
+    assert 'onclick="newDraft(null)' in heroes
+    assert 'href="/auction"' in heroes and 'href="/career"' in heroes
     second = html.split('class="modes more"')[1].split("puzzle-strip")[0]
     assert sorted(re.findall(r'<a class="mode" href="([^"]+)"', second)) == ["/daily", "/rooms"]
     assert 'class="puzzle-strip" href="/puzzles"' in html
@@ -175,12 +176,31 @@ def test_a_path_that_merely_starts_with_a_pages_name_does_not_light_it():
     assert not nav_matches("/xi", "/xiaomi") and not nav_matches("/guess", "/guessing")
 
 
-def test_every_hero_is_one_click_from_the_top_of_the_home_page():
-    """A hero lower down the page is not enough on its own (A201): the user could not find
-    Build a Career from the top of the home page. Each hero has a button in the top section."""
+def test_the_ways_to_play_are_the_first_thing_on_the_home_page():
+    """A hero lower down the page is not enough on its own (A201), and since A340 the heroes
+    ARE the top: nothing but the kicker, the headline and one line of copy comes before
+    them -- no other link or button, no fanned cards, no crest strip."""
     html = (STATIC / "index.html").read_text()
-    cta = html.split('<div class="home-cta">', 1)[1].split("</div>", 1)[0]
-    assert 'onclick="newDraft(this)"' in cta
-    assert 'href="/auction"' in cta and 'href="/career"' in cta
+    body = html.split('<section id="home"', 1)[1]
+    before = body.split('class="modes heroes"', 1)[0]
+    assert "<h1" in before
+    assert not re.search(r"<a\b|<button\b", before)
+    for later in ("home-fan", "crest-marquee", "home-how", "al-band"):
+        assert body.index('class="modes heroes"') < body.index(later), later
+    assert body.index('class="modes heroes"') < body.index('class="modes more"')
+
+
+def test_the_draft_switch_lives_in_the_draft_card():
+    """[A340] Stat or Memory only means anything for a draft, so it sits in the Draft card;
+    the card is not a link itself, since a button may not sit inside one."""
+    html = (STATIC / "index.html").read_text()
+    draft = html.split('data-hero="draft"', 1)[1].split('data-hero="auction"', 1)[0]
+    assert 'id="modeChoices"' in draft and "setDraftMode('stat')" in draft
+    assert html.count('id="modeChoices"') == 1
+    opening = html.split('data-hero="draft"', 1)[0].rsplit("<", 1)[1]
+    assert opening.startswith("div ")
+
+
+def test_records_stays_reachable_from_the_footer():
     footer = (PARTIALS / "footer.html").read_text()
     assert 'href="/records"' in footer                                       # still reachable

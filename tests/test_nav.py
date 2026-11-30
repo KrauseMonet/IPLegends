@@ -90,9 +90,9 @@ def test_the_home_page_has_three_heroes_and_one_quiet_puzzle_strip():
     assert re.findall(r'data-hero="([a-z]+)"', heroes) == ["draft", "auction", "career"]
     assert 'href="/career"' in heroes
     second = html.split('class="modes more"')[1].split("puzzle-strip")[0]
-    assert re.findall(r'<a class="mode" href="([^"]+)"', second) == ["/daily"]   # [A341] no Rooms card
+    assert re.findall(r'<a class="mode[^"]*" href="([^"]+)"', second) == ["/daily", "/almanack"]  # [A341/A342]
     assert 'class="puzzle-strip" href="/puzzles"' in html
-    assert html.count('class="al-band" href="/almanack"') == 1                # [A315] one Almanack band
+    assert html.count('class="mode al-mode" href="/almanack"') == 1        # [A315] one Almanack card
     assert not re.search(r'<a class="mode[^"]*" href="/(flashback|bingo|guess|common|xi)"', html)
 
 
@@ -184,7 +184,7 @@ def test_the_ways_to_play_are_the_first_thing_on_the_home_page():
     before = body.split('class="modes heroes"', 1)[0]
     assert "<h1" in before
     assert not re.search(r"<a\b|<button\b", before)
-    for later in ("home-fan", "crest-marquee", "home-how", "al-band"):
+    for later in ("home-fan", "crest-marquee", "home-how", "al-mode"):
         assert body.index('class="modes heroes"') < body.index(later), later
     assert body.index('class="modes heroes"') < body.index('class="modes more"')
 

@@ -2215,6 +2215,11 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .home-join a{color:var(--gold);font-weight:750;text-decoration:none}
 .home-join a:hover{text-decoration:underline}
 .modes.more:has(> .mode:only-child){grid-template-columns:1fr}
+/* [A342] The Almanack as a card in the daily's row, in its own gold edge. */
+.al-mode{border-color:color-mix(in srgb,var(--gold) 55%,transparent)}
+.al-mode:hover{border-color:var(--gold)}
+.al-mode-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px;font-size:13.5px;color:var(--ink-2)}
+.al-mode-list b{color:var(--ink)}
 .mode-today{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13.5px;line-height:1.45;
   color:var(--ink-2);max-width:420px}
 .mode-today img{height:28px;width:32px;object-fit:contain;flex:none}
@@ -2224,7 +2229,6 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .home-explain .home-h2{margin-top:14px;line-height:1.02}
 .home-explain .home-sub{font-size:17px;line-height:1.6;max-width:540px}
 .home-explain .home-how{grid-template-columns:1fr;gap:16px;margin-top:24px}
-.home-explain .al-band{margin-top:28px}
 .home-today{display:flex;align-items:center;gap:12px;margin-top:24px;padding:12px 14px;
   border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);max-width:520px;
   font-size:14px;line-height:1.45;color:var(--ink-2);text-decoration:none;transition:border-color .15s}

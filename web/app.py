@@ -383,7 +383,7 @@ def premium_page() -> FileResponse:
 
 @app.get("/past-puzzles", include_in_schema=False)
 def past_puzzles_page() -> FileResponse:
-    """[A338] Every daily puzzle so far, by number. Static; the days come from
+    """[A339] Every daily puzzle so far, by number. Static; the days come from
     /api/puzzles/archive."""
     return FileResponse(STATIC / "past-puzzles.html")
 

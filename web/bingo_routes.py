@@ -118,7 +118,7 @@ def _axis(c: bingo.Criterion) -> AxisOut:
 
 
 def is_today(seed: int) -> bool:
-    """[A338] Whether a seed is TODAY's daily. A share line links bare (no seed) only for
+    """[A339] Whether a seed is TODAY's daily. A share line links bare (no seed) only for
     today's puzzle, which is the one a reader can still play as the daily; a past day, opened
     from the archive, links to itself, or the reader would land on a different puzzle."""
     return seed == bingo.daily_seed(today())

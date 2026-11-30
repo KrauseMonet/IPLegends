@@ -577,7 +577,7 @@ def my_record(request: Request, response: Response) -> PuzzleRecordOut:
                 for b in badges.evaluate(results, rare)])
 
 
-# --- the past-puzzles archive [A338] --------------------------------------------------------
+# --- the past-puzzles archive [A339] --------------------------------------------------------
 
 class ArchiveGameOut(BaseModel):
     key: str

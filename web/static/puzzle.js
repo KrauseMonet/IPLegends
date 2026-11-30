@@ -320,7 +320,7 @@ async function pzReset(ctrl, game, seed){
   PZ_RESET.reload();
 }
 
-// --- the daily games, the archive, and the one-time nudge [A338] ---------------------------
+// --- the daily games, the archive, and the one-time nudge [A339] ---------------------------
 //
 // Every daily game, in hub order, by the storage key it keeps its progress under (the same
 // keys the hub reads). The archive page and the nudge below are the only readers here.

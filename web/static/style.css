@@ -5546,7 +5546,7 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 .sp-admin-check{flex-direction:row!important;align-items:center}
 .sp-admin-msg{max-width:38ch;white-space:pre-wrap;color:var(--ink-2)}
 
-/* [A338] Past puzzles, and the one-time "try another daily" nudge. */
+/* [A339] Past puzzles, and the one-time "try another daily" nudge. */
 .pz-archive-link{margin:-14px 0 24px}
 .pz-archive-link a{color:var(--gold);text-decoration:none;font-family:var(--mono);font-size:13px}
 .pz-archive-link a:hover{text-decoration:underline}

@@ -1,4 +1,4 @@
-"""Daily puzzle numbers: "Bingo #22", counted from each game's first daily [A338].
+"""Daily puzzle numbers: "Bingo #22", counted from each game's first daily [A339].
 
 A daily puzzle is a pure function of its date (its seed is the date's ordinal), so its number
 is just how many days after the game's first daily it falls, plus one. Nothing is stored; a

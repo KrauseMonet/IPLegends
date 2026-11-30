@@ -1,4 +1,4 @@
-// Past puzzles [A338]: every daily puzzle since each game began, newest first.
+// Past puzzles [A339]: every daily puzzle since each game began, newest first.
 //
 // A daily puzzle's seed is its date's ordinal, and each game already serves any seed at
 // `/<game>?seed=`, so a past day needs no route of its own: this page only lists the days

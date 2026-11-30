@@ -1,5 +1,5 @@
 """Numbered dailies, the past-puzzles archive, and the one-time nudge toward an untried game
-[A338].
+[A339].
 
 The numbering and the archive's API run in Python; the page's own `arDays`, `pzAfterFinish`,
 `pzUntried` and `pzSentHtml` run under node (skipped without it), with the real `puzzle.js`

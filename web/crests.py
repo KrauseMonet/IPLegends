@@ -145,13 +145,37 @@ def crest_url(name: str | None, year: int | None = None) -> str | None:
     return f"/static/crests/{file}" if file else None
 
 
-def franchise_crest(name: str) -> str | None:
-    """A franchise's LATEST crest, by its canonical name -- for a header or a tile, where
-    there is no single season to ask about. For a defunct club that is the last crest it
-    wore; `crest_url` with no year only knows the clubs still playing. [A182]"""
+def _latest(name: str) -> Crest | None:
     best = None
     for c in CRESTS:
         if name in c.names and (best is None or (c.last or 9999) > (best.last or 9999)):
             best = c
+    return best
+
+
+def franchise_crest(name: str) -> str | None:
+    """A franchise's LATEST crest, by its canonical name -- for a header or a tile, where
+    there is no single season to ask about. For a defunct club that is the last crest it
+    wore; `crest_url` with no year only knows the clubs still playing. [A182]"""
+    best = _latest(name)
     file = _files().get(best.key) if best else None
     return f"/static/crests/{file}" if file else None
+
+
+def franchise_code(name: str) -> str | None:
+    """A franchise's short code -- the key of its latest crest, so Delhi reads DC and Punjab
+    PBKS whichever era a player was there. Printed under a small crest, because the crest
+    alone cannot be told apart at puzzle size and a hover title never shows on a phone. [A336]"""
+    best = _latest(name)
+    return best.key if best else None
+
+
+def club_tags(franchises) -> list[dict]:
+    """A player's clubs for a puzzle: crest, short code and full name for each one that has a
+    crest, in the order given. [A336]"""
+    out = []
+    for f in franchises:
+        crest = franchise_crest(f)
+        if crest:
+            out.append({"crest": crest, "code": franchise_code(f), "name": f})
+    return out

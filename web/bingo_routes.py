@@ -43,6 +43,13 @@ def facts() -> bingo.Facts:
     return f
 
 
+class ClubTagOut(BaseModel):
+    """One of a player's clubs in a puzzle: its crest, short code and name. [A336]"""
+    crest: str
+    code: str | None = None
+    name: str
+
+
 class AxisOut(BaseModel):
     key: str
     label: str

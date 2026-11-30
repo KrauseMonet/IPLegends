@@ -36,7 +36,8 @@ def ground() -> game.Ground:
 class PlayerOut(BaseModel):
     person_id: str
     name: str
-    crests: list[str] = []          # his clubs, as crests
+    crests: list[str] = []          # his clubs, as crests (kept for a page loaded before A336)
+    clubs: list[bingo_routes.ClubTagOut] = []   # crest, code and name [A336]
 
 
 class AnswerOut(PlayerOut):
@@ -106,19 +107,20 @@ class PlayOut(BaseModel):
     state: StateOut
 
 
-def _crests(p) -> list[str]:
-    return [c for c in (crests.franchise_crest(f) for f in p.franchises) if c]
+def _clubs(p) -> dict:
+    tags = crests.club_tags(p.franchises)
+    return {"crests": [t["crest"] for t in tags], "clubs": tags}
 
 
 def _player(g: game.Ground, pid: str) -> PlayerOut:
     p = g.players[pid]
-    return PlayerOut(person_id=pid, name=p.name, crests=_crests(p))
+    return PlayerOut(person_id=pid, name=p.name, **_clubs(p))
 
 
 def _answer(g: game.Ground, state: game.State, pid: str, t: int | None = None) -> AnswerOut:
     p = g.players[pid]
     with_a, with_b = game.answer_lines(g, state, pid)
-    return AnswerOut(person_id=pid, name=p.name, crests=_crests(p), with_a=with_a, with_b=with_b, t=t)
+    return AnswerOut(person_id=pid, name=p.name, **_clubs(p), with_a=with_a, with_b=with_b, t=t)
 
 
 def _puzzle(seed: int) -> tuple[game.Ground, game.Puzzle]:

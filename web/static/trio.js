@@ -331,12 +331,9 @@ function trTitle(r){
   return share <= .01 ? 'A whisker away' : share <= .05 ? 'Close' : share <= .15 ? 'In the area' : 'Wide of the mark';
 }
 
-function trCrests(urls){
-  return urls.map(u => `<img class="gp-club" src="${esc(u)}" alt="" width="20" height="20">`).join('');
-}
 
 function trRow(p){
-  return `<div class="tr-row"><span><b>${esc(p.name)}</b><span class="gp-clubs">${trCrests(p.crests)}</span></span>
+  return `<div class="tr-row"><span><b>${esc(p.name)}</b><span class="gp-clubs">${pzClubsHtml(p, 20)}</span></span>
     <em>${trNum(p.value)}</em></div>`;
 }
 

@@ -3613,14 +3613,19 @@ html{scroll-padding-top:80px}
 .gp-clubs{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
 .gp-club{height:26px;width:auto;opacity:.45;filter:grayscale(1)}
 .gp-club.shared{opacity:1;filter:none;filter:drop-shadow(0 0 5px rgba(61,220,151,.7))}
-span.gp-club{display:inline-grid;place-items:center;min-width:26px;font:700 9px var(--mono)}
+/* A club as crest + short code [A336]: the code is what makes the club readable at this size. */
+.gp-tag{display:inline-flex;flex-direction:column;align-items:center;gap:2px;line-height:1}
+.gp-clubs .gp-tag b{font:700 9px/1 var(--mono);letter-spacing:.04em;color:var(--ink-2)}
+.gp-tile .gp-tag b{color:var(--ink-3)}
+.gp-tile .gp-tag.shared b{color:var(--ink)}
+.gp-clubs{gap:4px 5px}
 .gp-tile.fresh{animation:gpFlip .5s ease both;animation-delay:calc(var(--i) * 90ms)}
 @keyframes gpFlip{0%{transform:rotateX(90deg);opacity:0}100%{transform:rotateX(0);opacity:1}}
 .gp-answer{margin:14px 0}
 .gp-answer .gp-tiles{max-width:520px}
 @media (max-width:560px){
   .gp-tile{min-height:58px}.gp-tile b{font-size:12px}
-  .gp-club{height:20px}span.gp-club{min-width:20px}
+  .gp-club{height:20px}
 }
 @media (prefers-reduced-motion:reduce){.gp-tile.fresh{animation:none}}
 

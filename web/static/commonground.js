@@ -180,12 +180,9 @@ async function cgEnd(){
 
 // --- rendering ----------------------------------------------------------------------------
 
-function cgCrests(urls){
-  return urls.map(u => `<img class="gp-club" src="${esc(u)}" alt="" width="22" height="22">`).join('');
-}
 
 function cgPlayerHtml(p){
-  return `<b>${esc(p.name)}</b><span class="gp-clubs">${cgCrests(p.crests)}</span>`;
+  return `<b>${esc(p.name)}</b><span class="gp-clubs">${pzClubsHtml(p, 22)}</span>`;
 }
 
 function cgRender(fresh){
@@ -224,7 +221,7 @@ function cgRender(fresh){
   // The newest find first, so it sits just under the box that made it.
   $('#cgFoundList').innerHTML = found.slice().reverse().map((a, k) => `
     <div class="cg-hit${fresh && k === 0 ? ' fresh' : ''}">
-      <div class="cg-hit-name"><b>${esc(a.name)}</b><span class="gp-clubs">${cgCrests(a.crests)}</span></div>
+      <div class="cg-hit-name"><b>${esc(a.name)}</b><span class="gp-clubs">${pzClubsHtml(a, 22)}</span></div>
       <div class="cg-hit-with"><i>${esc(p.a.name)}</i> ${a.with_a.map(esc).join(' · ')}</div>
       <div class="cg-hit-with"><i>${esc(p.b.name)}</i> ${a.with_b.map(esc).join(' · ')}</div>
     </div>`).join('');
@@ -387,7 +384,7 @@ document.addEventListener('signedin', () => { if (CG.puzzle) cgMode(CG.mode); })
 
 function cgRevealRow(a, got){
   return `<div class="cg-hit ${got ? 'got' : 'missed'}">
-    <div class="cg-hit-name"><b>${esc(a.name)}</b><span class="gp-clubs">${cgCrests(a.crests)}</span></div>
+    <div class="cg-hit-name"><b>${esc(a.name)}</b><span class="gp-clubs">${pzClubsHtml(a, 22)}</span></div>
     <div class="cg-hit-with"><i>${esc(CG.puzzle.a.name)}</i> ${a.with_a.map(esc).join(' · ')}</div>
     <div class="cg-hit-with"><i>${esc(CG.puzzle.b.name)}</i> ${a.with_b.map(esc).join(' · ')}</div></div>`;
 }

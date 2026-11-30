@@ -80,10 +80,7 @@ async function gpStart(puzzle, fresh){
 // --- rendering ----------------------------------------------------------------------------
 
 function gpClub(c){
-  const name = esc(c.franchise);
-  return c.crest
-    ? `<img class="gp-club ${c.shared ? 'shared' : ''}" src="${esc(c.crest)}" alt="${name}" title="${name}" width="26" height="26">`
-    : `<span class="gp-club ${c.shared ? 'shared' : ''}" title="${name}">${name.slice(0, 3)}</span>`;
+  return pzClubHtml({crest: c.crest, code: c.code, name: c.franchise}, 26, c.shared ? 'shared' : '');
 }
 
 function gpTile(t, n, fresh){

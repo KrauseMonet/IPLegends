@@ -58,7 +58,8 @@ class PickOut(BaseModel):
     person_id: str
     name: str
     value: int                      # his figure for the day's stat -- only ever in a finished result
-    crests: list[str] = []
+    crests: list[str] = []          # kept for a page loaded before A336
+    clubs: list[bingo_routes.ClubTagOut] = []
 
 
 class ResultOut(BaseModel):
@@ -82,8 +83,9 @@ class PlayIn(BaseModel):
 
 def _pick(g: game.Trio, stat: game.Stat, pid: str) -> PickOut:
     p = g.players[pid]
+    tags = crests.club_tags(p.franchises)
     return PickOut(person_id=pid, name=p.name, value=g.value(stat, pid),
-                   crests=[c for c in (crests.franchise_crest(f) for f in p.franchises) if c])
+                   crests=[t["crest"] for t in tags], clubs=tags)
 
 
 def puzzle_out(seed: int) -> PuzzleOut:

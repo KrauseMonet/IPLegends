@@ -76,6 +76,25 @@ async function pzPlayers(){
 // ("on the grid", "tried here"), or '' -- those are listed but disabled, so the player can
 // see WHY a name will not go in rather than wondering where it went. `active` is the first
 // choosable one.
+// One of a player's clubs: its crest with the short code printed under it, because the
+// crests cannot be told apart at puzzle size and a hover title never shows on a phone.
+// `c` is {crest, code, name}; `extra` adds a class (Guess the Player's "shared"). [A336]
+function pzClubHtml(c, size, extra){
+  const cls = extra ? ' ' + extra : '';
+  const name = esc(c.name || c.code || '');
+  const code = esc(c.code || (c.name || '').slice(0, 3));
+  const img = c.crest
+    ? `<img class="gp-club${cls}" src="${esc(c.crest)}" alt="" width="${size}" height="${size}">` : '';
+  return `<span class="gp-tag${cls}" title="${name}">${img}<b>${code}</b></span>`;
+}
+
+// A player's clubs from a puzzle response. `clubs` carries the codes; a response from before
+// A336 has only crest URLs, which still draw, without a code.
+function pzClubsHtml(p, size){
+  const clubs = p.clubs && p.clubs.length ? p.clubs : (p.crests || []).map(u => ({crest: u}));
+  return clubs.map(c => pzClubHtml(c, size)).join('');
+}
+
 function pzMatches(query, whyNot){
   const q = pzNorm(query);
   if (!q || !PZ_PLAYERS) return {list: [], active: 0};

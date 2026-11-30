@@ -26,6 +26,7 @@ class ClubOut(BaseModel):
     franchise: str
     shared: bool
     crest: str | None = None
+    code: str | None = None         # printed under the crest [A336]
 
 
 class TileOut(BaseModel):
@@ -90,7 +91,8 @@ def _label(seed: int) -> tuple[str, bool, datetime.date | None]:
 
 def _tiles(tiles: list[game.Tile]) -> list[TileOut]:
     return [TileOut(key=t.key, label=t.label, value=t.value, status=t.status, arrow=t.arrow,
-                    clubs=[ClubOut(franchise=f, shared=s, crest=crests.franchise_crest(f))
+                    clubs=[ClubOut(franchise=f, shared=s, crest=crests.franchise_crest(f),
+                                   code=crests.franchise_code(f))
                            for f, s in t.clubs]) for t in tiles]
 
 

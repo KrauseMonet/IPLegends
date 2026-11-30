@@ -34,6 +34,7 @@ import sys
 from game import puzzle_results as pz_rules
 from web import accounts, auth
 from web import daily as daily_lib
+from web import premium as premium_lib
 from web import puzzle_results as puzzle_lib
 
 ADMIN_ACCOUNT_IDS = "ADMIN_ACCOUNT_IDS"
@@ -202,7 +203,7 @@ def list_accounts(conn, q: str = "", offset: int = 0,
         for r in rows]
 
 
-def account_detail(conn, account_id: int) -> dict:
+def account_detail(conn, account_id: int, today: datetime.date | None = None) -> dict:
     """One account's card for the console: its career figures (the player's own profile
     query, reused rather than copied) and its most recent saved games and dailies."""
     row = conn.execute(
@@ -249,7 +250,52 @@ def account_detail(conn, account_id: int) -> dict:
         "top_batters": [{"name": b.name, "total": b.total} for b in stats.top_batters],
         "top_bowlers": [{"name": b.name, "total": b.total} for b in stats.top_bowlers],
         "recent_games": games, "recent_dailies": dailies, "recent_puzzles": puzzles,
+        "passes": _passes_out(conn, account_id, today or _utc_today()),
+        # what may be given, read from the one table of passes so the console cannot offer
+        # a kind the server does not know
+        "pass_kinds": [{"kind": p.kind, "name": p.name,
+                        "ends_on": p.ends_on.isoformat() if p.ends_on else None}
+                       for p in premium_lib.PASSES.values()],
     }
+
+
+def _utc_today() -> datetime.date:
+    return datetime.datetime.now(datetime.timezone.utc).date()
+
+
+def _passes_out(conn, account_id: int, today: datetime.date) -> list[dict]:
+    """Every pass the account has ordered, been sold or been given [A338], newest first,
+    with which one is covering it today. Unpaid orders are left out: they are not a pass."""
+    active = premium_lib.active_pass(conn, account_id, today)
+    out = []
+    for row in premium_lib.passes_of(conn, account_id):
+        if row.status == "pending" and row.utr is None:
+            continue
+        out.append({
+            "pass_id": row.pass_id, "kind": row.kind,
+            "name": premium_lib.PASSES[row.kind].name if row.kind in premium_lib.PASSES
+            else row.kind,
+            "status": row.status, "granted": premium_lib.is_granted(row),
+            "starts_on": row.starts_on.isoformat() if row.starts_on else None,
+            "ends_on": row.ends_on.isoformat() if row.ends_on else None,
+            "note": row.note,
+            "active": active is not None and active.pass_id == row.pass_id})
+    return out
+
+
+def grant_pass(conn, actor: int, target: int, kind: str, today: datetime.date,
+               note: str = "") -> dict:
+    """Give an account a pass without a payment [A338]. Guarded like every other account
+    action: never another admin's account (an admin may give their own)."""
+    _guard_target(actor, target, allow_self=True)
+    _require_account(conn, target)
+    try:
+        row = premium_lib.grant(conn, actor, target, kind, today, note)
+    except premium_lib.PremiumError as exc:
+        raise AdminError(str(exc)) from exc
+    _log(actor, "granted a pass to", f"account {target} ({kind}, pass {row.pass_id})")
+    return {"pass_id": row.pass_id, "kind": row.kind,
+            "ends_on": row.ends_on.isoformat() if row.ends_on else None}
 
 
 def rename_account(conn, actor: int, target: int, username: str) -> str:

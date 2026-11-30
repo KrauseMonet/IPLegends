@@ -187,6 +187,14 @@ function renderAccount(a){
       <td>${esc(PZ_LABELS[p.game] || p.game)}</td>
       <td>${p.finished_at ? fmtNum(p.score) : '<span class="adm-dim">running</span>'}</td>
       <td>${p.solved ? 'solved' : '–'}</td></tr>`).join('');
+  // [A338] the account's passes, and a way to turn one on without a payment
+  const passRows = (a.passes || []).map(p => `<tr>
+      <td>${esc(p.name)}${p.active ? ' <span class="adm-tag">active</span>' : ''}</td>
+      <td>${p.granted ? 'granted' : 'paid'} · ${esc(p.status)}</td>
+      <td>${p.starts_on ? esc(p.starts_on) : '–'} → ${p.ends_on ? esc(p.ends_on) : 'never ends'}${p.note ? `<div class="adm-dim">${esc(p.note)}</div>` : ''}</td>
+      <td>${p.status === 'approved' && !locked ? `<button class="act minor" onclick="adminRevokePass(this, ${a.account_id}, ${p.pass_id}, '${esc(a.username)}')">Revoke</button>` : ''}</td></tr>`).join('');
+  const passKinds = (a.pass_kinds || []).map(k =>
+      `<option value="${esc(k.kind)}">${esc(k.name)}${k.ends_on ? ` (to ${esc(k.ends_on)})` : ' (never ends)'}</option>`).join('');
   const leaders = (rows, unit) => rows.length
     ? rows.map(r => `${esc(r.name)} <span class="adm-dim">${r.total} ${unit}</span>`).join('<br>')
     : '<span class="adm-dim">–</span>';
@@ -211,6 +219,14 @@ function renderAccount(a){
       ${dailies ? `<div class="adm-scroll"><table class="adm-table"><thead><tr><th>Day</th><th>Objective</th><th>Margin</th><th>Bonus</th></tr></thead><tbody>${dailies}</tbody></table></div>` : '<p class="adm-empty">None played.</p>'}</div>
     <div class="adm-card"><div class="adm-card-head">Recent puzzles</div>
       ${puzzles ? `<div class="adm-scroll"><table class="adm-table"><thead><tr><th>Day</th><th>Puzzle</th><th>Score</th><th>Solved</th></tr></thead><tbody>${puzzles}</tbody></table></div>` : '<p class="adm-empty">None played signed in.</p>'}</div>
+    <div class="adm-card"><div class="adm-card-head">Passes</div>
+      ${passRows ? `<div class="adm-scroll"><table class="adm-table"><thead><tr><th>Pass</th><th>How</th><th>Dates</th><th></th></tr></thead><tbody>${passRows}</tbody></table></div>` : '<p class="adm-empty">No pass.</p>'}
+      ${locked ? '' : `<label class="room-label">Turn on a pass</label>
+      <div class="adm-row"><select id="admGrantKind" class="room-input">${passKinds}</select>
+        <input id="admGrantNote" class="room-input" maxlength="180" placeholder="Note (optional)" autocomplete="off">
+        <button class="act lead" onclick="adminGrantPass(this, ${a.account_id}, '${esc(a.username)}')">Grant</button></div>
+      <p class="room-note">Starts today with no payment behind it, and shows as granted. Revoke ends it.</p>`}
+    </div>
     ${locked ? '<p class="room-note">This is another admin\'s account, so it can only be viewed here.</p>' : `
     <div class="adm-card adm-actions">
       <div class="adm-card-head">Manage</div>
@@ -268,6 +284,25 @@ async function adminClearKit(ctrl, id){
   if (!confirm('Remove this account\'s team kit (name, monogram and colour)?')) return;
   if (await adminPost(ctrl, `/api/admin/accounts/${id}/clear-kit`)){
     slip('Kit removed.');
+    refreshAfterChange(id);
+  }
+}
+
+async function adminGrantPass(ctrl, id, username){
+  const sel = $('#admGrantKind');
+  const kind = sel.value, name = sel.options[sel.selectedIndex].text;
+  if (!confirm(`Turn on ${name} for @${username}, starting today, with no payment?`)) return;
+  if (await adminPost(ctrl, `/api/admin/accounts/${id}/pass`, {kind, note: $('#admGrantNote').value})){
+    slip('Pass granted to @' + username);
+    refreshAfterChange(id);
+  }
+}
+
+async function adminRevokePass(ctrl, id, passId, username){
+  const note = prompt(`Revoke this pass for @${username}? It ends today. A short note they will see:`, '');
+  if (note === null) return;
+  if (await adminPost(ctrl, `/api/admin/payments/${passId}/revoke`, {note})){
+    slip('Pass revoked.');
     refreshAfterChange(id);
   }
 }

@@ -293,3 +293,50 @@ def revoke(conn, actor: int, pass_id: int, note: str = "") -> PassRow:
         ((note or "").strip()[:200] or None, actor, pass_id)).fetchone()
     _log(actor, "revoked", f"pass {pass_id} ({row.kind})")
     return _row(r)
+
+
+def is_granted(row: PassRow) -> bool:
+    """A pass an admin gave rather than one somebody paid for [A338]. `approve` refuses a
+    row with no UTR, so an approved or revoked row without one can only have come from
+    `grant`; that is the whole marker, and no column was needed for it."""
+    return row.utr is None and row.status in ("approved", "revoked")
+
+
+def grant(conn, actor: int, account_id: int, kind: str, today: datetime.date,
+          note: str = "") -> PassRow:
+    """Start a pass for an account with no payment behind it [A338]: a gift, a friend, a
+    refund made good. The same rules a sale obeys still hold -- a season pass that has
+    ended cannot start, a limited pass cannot pass its limit, and an account already
+    covered at least as long gains nothing -- because a grant is a pass like any other once
+    it exists. `amount_rupees` holds the list price (058 requires it positive); it says what
+    the pass is, never that money arrived, which only a UTR says."""
+    p = PASSES.get(kind)
+    if p is None:
+        raise PremiumError(f"unknown pass {kind!r}")
+    if p.ends_on is not None and today > p.ends_on:
+        raise PremiumError(f"the {p.name} has ended")
+    if p.limit is not None:
+        (n,), = conn.execute("select count(*) from premium_passes where kind = %s "
+                             "and status = 'approved'", (kind,))
+        if n >= p.limit:
+            raise PremiumError(f"all {p.limit} {p.name}es are taken already")
+    held = active_pass(conn, account_id, today)
+    if held is not None and (held.ends_on is None
+                             or (p.ends_on is not None and held.ends_on >= p.ends_on)):
+        raise PremiumError("that account already has a pass that lasts at least as long")
+    text = "Granted by admin" + (f": {note.strip()[:180]}" if (note or "").strip() else "")
+    for _ in range(8):
+        try:
+            with conn.transaction():
+                r = conn.execute(
+                    f"insert into premium_passes (account_id, kind, amount_rupees, reference, "
+                    f"status, decided_at, decided_by, starts_on, ends_on, note) "
+                    f"values (%s, %s, %s, %s, 'approved', now(), %s, %s, %s, %s) "
+                    f"returning {_COLUMNS}",
+                    (account_id, kind, p.rupees, _new_reference(), actor, today, p.ends_on,
+                     text)).fetchone()
+            _log(actor, "granted", f"pass {r[0]} ({kind}) to account {account_id}")
+            return _row(r)
+        except psycopg.errors.UniqueViolation:
+            continue
+    raise PremiumError("could not make a pass reference; try again")

@@ -3296,6 +3296,13 @@ class AdminPasswordIn(BaseModel):
     password: str
 
 
+class AdminGrantIn(BaseModel):
+    """[A338] A pass to give. Optional fields, so a stranger's empty request reaches the
+    admin check and gets its 404 rather than a 422 that says the route exists."""
+    kind: str = ""
+    note: str = Field(default="", max_length=200)
+
+
 def _admin(request: Request, response: Response) -> int:
     account_id = _current_account_id(request)
     if not admin_lib.is_admin(account_id):
@@ -3345,7 +3352,7 @@ def admin_account(account_id: int, request: Request, response: Response) -> dict
     _admin(request, response)
     with _db() as conn:
         try:
-            return admin_lib.account_detail(conn, account_id)
+            return admin_lib.account_detail(conn, account_id, _today())
         except admin_lib.AdminError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -3375,6 +3382,17 @@ def admin_clear_kit(account_id: int, request: Request, response: Response) -> di
     with _db() as conn:
         _admin_action(admin_lib.clear_kit, conn, actor, account_id)
     return {"ok": True}
+
+
+@app.post("/api/admin/accounts/{account_id}/pass")
+def admin_grant_pass(account_id: int, request: Request, response: Response,
+                     body: AdminGrantIn | None = None) -> dict:
+    """[A338] Turn a pass on for an account, with no payment behind it."""
+    actor = _admin(request, response)
+    body = body or AdminGrantIn()
+    with db.connection() as conn:
+        return _admin_action(admin_lib.grant_pass, conn, actor, account_id, body.kind,
+                             _today(), body.note)
 
 
 @app.delete("/api/admin/accounts/{account_id}")

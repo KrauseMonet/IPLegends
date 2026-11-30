@@ -62,14 +62,15 @@ class FakeConn:
             identifier, _identifier_again = params
             for _, (aid, u, e, ph) in self.rows.items():
                 if u.lower() == identifier.lower() or e.lower() == identifier.lower():
-                    return FakeCursor([(aid, u, e, ph)])
+                    # [A343] email_verified_at is not null: a new account is unverified
+                    return FakeCursor([(aid, u, e, ph, False)])
             return FakeCursor([])
 
         if sql_norm.startswith("select account_id, username, email, kit_name"):
             (account_id,) = params
             row = self.rows.get(account_id)
             kit = self.kits.get(account_id, (None, None, None))
-            return FakeCursor([(row[0], row[1], row[2], *kit)] if row else [])
+            return FakeCursor([(row[0], row[1], row[2], *kit, False, row[3])] if row else [])
 
         if sql_norm.startswith("update accounts set kit_name"):
             name, monogram, colour, account_id = params

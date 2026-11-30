@@ -64,30 +64,54 @@ def _sign(payload: str) -> str:
     return hmac.new(_session_secret().encode(), payload.encode(), hashlib.sha256).hexdigest()
 
 
-def make_session_cookie(account_id: int) -> str:
-    """`<account_id>.<expiry_epoch>.<hmac_sha256_hex>` -- signed over the first two
-    fields. No server-side session-store table: verifying is pure computation from the
-    cookie plus SESSION_SECRET, same reasoning A62 gives for the (unsigned) draft/season
-    state string, except this one IS signed -- unlike a draft's state, an account_id is
-    not itself re-validated against anything the server can replay, so there is real
-    privilege here (which account you act as) worth protecting from forgery."""
+# [A343] The cookie's format version. Raising it signs everyone out once, which is how
+# "verify to sign in" reached accounts that were already signed in when it shipped: a
+# version-1 cookie (`<id>.<expiry>.<sig>`) no longer verifies.
+COOKIE_VERSION = "2"
+
+
+def make_session_cookie(account_id: int, fingerprint: str = "") -> str:
+    """`2.<account_id>.<fingerprint>.<expiry_epoch>.<hmac_sha256_hex>`, signed over all but
+    the signature. No server-side session-store table: verifying is pure computation from
+    the cookie plus SESSION_SECRET (A62's reasoning), and it is signed because an
+    account_id is real privilege.
+
+    `fingerprint` [A343] is `accounts.password_fingerprint` of the password at sign-in. It
+    is not checked here (that would need the database on every route); GET /api/auth/me,
+    which every page calls, compares it and signs out a browser whose password has since
+    changed. An empty fingerprint is never checked; the sign-in routes always set one."""
+    if any(c not in "0123456789abcdef" for c in fingerprint):
+        raise ValueError("fingerprint must be lowercase hex")
     expiry = int(time.time()) + SESSION_MAX_AGE_S
-    payload = f"{account_id}.{expiry}"
+    payload = f"{COOKIE_VERSION}.{account_id}.{fingerprint}.{expiry}"
     return f"{payload}.{_sign(payload)}"
 
 
-def verify_session_cookie(token: str) -> int | None:
-    """`None` for anything malformed, tampered, or expired -- callers treat that
-    identically to "no cookie at all" (GET /api/auth/me never 401s)."""
+def _parts(token: str) -> tuple[int, str] | None:
     parts = token.split(".")
-    if len(parts) != 3:
+    if len(parts) != 5:
         return None
-    account_id_s, expiry_s, sig = parts
-    if not account_id_s.isdigit() or not expiry_s.isdigit():
+    version, account_id_s, fingerprint, expiry_s, sig = parts
+    if version != COOKIE_VERSION or not account_id_s.isdigit() or not expiry_s.isdigit():
         return None
-    payload = f"{account_id_s}.{expiry_s}"
+    if any(c not in "0123456789abcdef" for c in fingerprint):
+        return None
+    payload = f"{version}.{account_id_s}.{fingerprint}.{expiry_s}"
     if not hmac.compare_digest(_sign(payload), sig):
         return None
     if int(expiry_s) < int(time.time()):
         return None
-    return int(account_id_s)
+    return int(account_id_s), fingerprint
+
+
+def verify_session_cookie(token: str) -> int | None:
+    """`None` for anything malformed, tampered, expired or from an older format -- callers
+    treat that identically to "no cookie at all" (GET /api/auth/me never 401s)."""
+    parsed = _parts(token)
+    return parsed[0] if parsed else None
+
+
+def session_fingerprint(token: str) -> str | None:
+    """The password fingerprint a VALID cookie carries ("" if none), else None."""
+    parsed = _parts(token)
+    return parsed[1] if parsed else None

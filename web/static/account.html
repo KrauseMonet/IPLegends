@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-adsense-account" content="ca-pub-2624074910535553">
+<title>Your account · Fine Leg XI</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png?v=658f8f5eb0">
+<link rel="icon" type="image/png" sizes="512x512" href="/static/favicon-512.png?v=6734ff71dc">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/favicon-180.png?v=7cf719835b">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#050b1a">
+<!-- iOS has no manifest support for standalone display and no install prompt of its own:
+     it reads these two, and the user adds the app through Share > Add to Home Screen. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fine Leg XI">
+<meta property="og:title" content="Fine Leg XI">
+<meta property="og:description" content="Draft an all-time IPL XI from nineteen seasons of the real archive, then play out a season.">
+<meta property="og:image" content="https://fineleg.app/static/og-image.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://fineleg.app/static/og-image.png">
+<!-- Same-origin, so no preconnect and no second host to resolve. Preloaded because both
+     are needed by the first paint (masthead + headline) and would otherwise not be
+     discovered until the stylesheet had parsed. -->
+<link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
+<link rel="stylesheet" href="/static/style.css?v=9bb5752062">
+<link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
+</head>
+<body>
+<!-- shell:nav -->
+<nav class="topnav" aria-label="Main">
+  <div class="topnav-in">
+    <a class="brand" href="/" data-home>
+      <img src="/static/logo-emblem.webp?v=6a1d0cc41c" alt="" width="34" height="36">
+      <span>Fine Leg <b>XI</b></span>
+    </a>
+    <div class="topnav-links">
+      <a href="/draft" data-match="/draft /season">Draft</a>
+      <a href="/auction" data-match="/auction">Auction</a>
+      <a href="/career" data-match="/career">Career</a>
+      <a href="/almanack" data-match="/almanack /seasons /teams /articles /records">Almanack</a>
+      <a href="/ipl-auction-2027" data-match="/ipl-auction-2027">IPL Auction 2027</a>
+      <a href="/puzzles" data-match="/puzzles /daily /bingo /guess /common /xi /trio /flashback /past-puzzles">Puzzles</a>
+    </div>
+    <div class="topnav-r">
+      <button class="install-pill hide" data-install onclick="installApp(this)"
+        title="Add Fine Leg XI to your home screen.">Install app</button>
+      <div id="authArea"></div>
+    </div>
+  </div>
+</nav>
+<!-- /shell:nav -->
+<div class="sheet">
+  <section class="prose-page acct-page" id="acctPage">
+    <div class="report">
+      <div class="over-line">Fine Leg XI</div>
+      <div class="call" id="acctTitle">Your account</div>
+    </div>
+    <div class="acct-card" id="acctBody"><p class="adm-empty">Loading…</p></div>
+  </section>
+
+  <!-- shell:auth -->
+  <div id="authOverlay" class="card-overlay hide" onclick="closeAuthModal(event)">
+    <div class="scorecard-shell auth-frame">
+      <div class="scorecard-frame">
+        <div class="room-choices" id="authTabs" style="margin-bottom:20px">
+          <button class="room-choice sel" data-tab="login" onclick="pickAuthTab('login')">Sign in</button>
+          <button class="room-choice" data-tab="register" onclick="pickAuthTab('register')">Register</button>
+        </div>
+        <div id="authLoginPanel">
+          <label class="room-label">Username or email</label>
+          <input id="authLoginIdentifier" class="room-input" placeholder="Username or email">
+          <label class="room-label" style="margin-top:14px">Password</label>
+          <input id="authLoginPassword" type="password" class="room-input" placeholder="Password">
+          <div class="actions" style="margin-top:18px">
+            <button class="act lead" onclick="submitLogin(this)">Sign in</button>
+            <button class="act minor" onclick="showForgot()">Forgot password?</button>
+          </div>
+        </div>
+        <div id="authRegisterPanel" class="hide">
+          <label class="room-label">Username</label>
+          <input id="authRegisterUsername" class="room-input" placeholder="3-24 characters" maxlength="24">
+          <label class="room-label" style="margin-top:14px">Email</label>
+          <input id="authRegisterEmail" class="room-input" placeholder="you@example.com">
+          <label class="room-label" style="margin-top:14px">Password</label>
+          <input id="authRegisterPassword" type="password" class="room-input" placeholder="At least 8 characters">
+          <p class="room-note">We'll email you a link to confirm your address before you can sign in.</p>
+          <div class="actions" style="margin-top:18px">
+            <button class="act lead" onclick="submitRegister(this)">Create account</button>
+          </div>
+        </div>
+        <div id="authInboxPanel" class="hide">
+          <p class="auth-inbox-lead" id="authInboxLead"></p>
+          <p class="room-note">No email? Check spam or promotions, or send it again.</p>
+          <div class="actions" style="margin-top:14px">
+            <button class="act" onclick="submitResend(this)">Send again</button>
+            <button class="act minor" onclick="toggleFixEmail()">Wrong address?</button>
+          </div>
+          <div id="authFixEmail" class="hide" style="margin-top:14px">
+            <label class="room-label">Correct email</label>
+            <input id="authFixEmailInput" class="room-input" placeholder="you@example.com" autocomplete="email">
+            <div class="actions" style="margin-top:12px">
+              <button class="act lead" onclick="submitFixEmail(this)">Send to this address</button>
+            </div>
+          </div>
+        </div>
+        <div id="authForgotPanel" class="hide">
+          <label class="room-label">Username or email</label>
+          <input id="authForgotIdentifier" class="room-input" placeholder="Username or email" autocomplete="username">
+          <div class="actions" style="margin-top:18px">
+            <button class="act lead" onclick="submitForgot(this)">Email me a reset link</button>
+            <button class="act minor" onclick="pickAuthTab('login')">Back</button>
+          </div>
+          <p class="room-note" id="authForgotNote"></p>
+        </div>
+        <div class="auth-error" id="authError"></div>
+      </div>
+      <div class="scorecard-close">
+        <button class="act" onclick="closeAuthModal()">Close</button>
+      </div>
+    </div>
+  </div>
+<!-- /shell:auth -->
+
+  <!-- shell:footer -->
+<footer class="imprint">
+  <div class="imprint-links">
+    <a href="/seasons">Seasons</a><a href="/teams">Teams</a><a href="/records">Records</a>
+    <a href="/articles">Articles</a><a href="/guides">Guides</a><a href="/puzzles">Puzzles</a><a href="/premium">Pass</a><a href="/about">About</a>
+    <a href="/faq">FAQ</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a>
+  </div>
+  <div id="footStats"></div>
+  <p class="imprint-fine">An unofficial fan project, not affiliated with or endorsed by the
+    BCCI, the IPL or any franchise. Team names belong to their owners and appear only to
+    identify the teams; the crests are this site's own artwork, not the official logos. Ball-by-ball data from
+    <a href="https://cricsheet.org/" rel="noopener">Cricsheet</a> (ODbL).</p>
+</footer>
+<!-- /shell:footer -->
+</div>
+
+<script src="/static/common.js?v=3347d98ea8"></script>
+<script src="/static/auth.js?v=f69dfa3d27"></script>
+<script src="/static/account.js?v=875c742e85"></script>
+</body>
+</html>

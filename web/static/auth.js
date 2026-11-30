@@ -62,7 +62,13 @@ function renderAuthArea(){
 const AUTH_COPY = {
   login: ['Welcome back', 'Your card, your caps and every game you have saved.'],
   register: ['Save your career', 'Runs, wickets, titles and both caps -- kept across every game you play.'],
+  inbox: ['Check your inbox', 'Confirm your email to finish signing in.'],
+  forgot: ['Forgot your password?', "We'll email you a link to choose a new one."],
 };
+
+// [A343] The details typed into Sign in or Register, kept so "Send again" and "Wrong
+// address?" can prove they know the password without asking for it twice.
+let AUTH_PENDING = null;
 
 function ensureAuthChrome(){
   const frame = document.querySelector('#authOverlay .scorecard-frame');
@@ -110,10 +116,79 @@ function closeAuthModal(e){
 function pickAuthTab(tab){
   document.querySelectorAll('#authTabs .room-choice')
     .forEach(b => b.classList.toggle('sel', b.dataset.tab === tab));
+  $('#authTabs').classList.toggle('hide', tab === 'inbox' || tab === 'forgot');
   $('#authLoginPanel').classList.toggle('hide', tab !== 'login');
   $('#authRegisterPanel').classList.toggle('hide', tab !== 'register');
+  const inbox = $('#authInboxPanel'), forgot = $('#authForgotPanel');
+  if (inbox) inbox.classList.toggle('hide', tab !== 'inbox');
+  if (forgot) forgot.classList.toggle('hide', tab !== 'forgot');
+  const perks = document.querySelector('#authOverlay .auth-perks');   // a reason to sign up,
+  if (perks) perks.classList.toggle('hide', tab === 'inbox' || tab === 'forgot');   // not to reset
   $('#authError').textContent = '';
   setAuthCopy(tab);
+}
+
+// [A343] An email went out; say where, and offer to send it again or fix the address.
+function showInbox(message, identifier, password){
+  AUTH_PENDING = {identifier, password};
+  $('#authInboxLead').textContent = message;
+  $('#authFixEmail').classList.add('hide');
+  pickAuthTab('inbox');
+}
+
+function showForgot(){
+  const typed = $('#authLoginIdentifier').value.trim();
+  $('#authForgotIdentifier').value = typed;
+  $('#authForgotNote').textContent = '';
+  pickAuthTab('forgot');
+}
+
+function toggleFixEmail(){
+  $('#authFixEmail').classList.toggle('hide');
+  $('#authFixEmailInput').focus();
+}
+
+async function submitResend(ctrl){
+  if (!AUTH_PENDING) return;
+  await busyClick(ctrl, 'Sending…', async () => {
+    try {
+      const r = await api('/api/auth/resend', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(AUTH_PENDING)});
+      $('#authError').textContent = '';
+      $('#authInboxLead').textContent = `Sent again to ${r.email}. Follow the link in it to sign in.`;
+    } catch(e){ $('#authError').textContent = e.message; }
+  });
+}
+
+async function submitFixEmail(ctrl){
+  if (!AUTH_PENDING) return;
+  const email = $('#authFixEmailInput').value.trim();
+  if (!email){ $('#authError').textContent = 'Enter your email.'; return; }
+  await busyClick(ctrl, 'Sending…', async () => {
+    try {
+      const r = await api('/api/auth/email', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({...AUTH_PENDING, email})});
+      // The address changed, so signing in by the old one no longer would.
+      if (AUTH_PENDING.identifier.includes('@')) AUTH_PENDING.identifier = email;
+      $('#authError').textContent = '';
+      $('#authFixEmail').classList.add('hide');
+      $('#authInboxLead').textContent = `Sent to ${r.email}. Follow the link in it to sign in.`;
+    } catch(e){ $('#authError').textContent = e.message; }
+  });
+}
+
+async function submitForgot(ctrl){
+  const identifier = $('#authForgotIdentifier').value.trim();
+  if (!identifier){ $('#authError').textContent = 'Enter your username or email.'; return; }
+  await busyClick(ctrl, 'Sending…', async () => {
+    try {
+      await api('/api/auth/forgot', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({identifier})});
+      $('#authError').textContent = '';
+      // Worded the same whether or not the account exists: the server will not say.
+      $('#authForgotNote').textContent = "If that matches an account, a reset link is on its way. It works for an hour.";
+    } catch(e){ $('#authError').textContent = e.message; }
+  });
 }
 
 async function submitLogin(ctrl){
@@ -132,7 +207,11 @@ async function submitLogin(ctrl){
       document.dispatchEvent(new Event('kitchange'));
       document.dispatchEvent(new Event('signedin'));     // a page that was waiting on who you are
       $('#authOverlay').classList.add('hide');
-    } catch(e){ $('#authError').textContent = e.message; }
+    } catch(e){
+      // [A343] Right password, unconfirmed email: the server has sent a link and says where.
+      if (e.status === 403) showInbox(e.message, identifier, password);
+      else $('#authError').textContent = e.message;
+    }
   });
 }
 
@@ -145,13 +224,11 @@ async function submitRegister(ctrl){
   }
   await busyClick(ctrl, 'Creating account…', async () => {
     try {
-      ME = await api('/api/auth/register', {method:'POST', headers:{'Content-Type':'application/json'},
+      // [A343] Registering signs nobody in: it emails a link, and following it does.
+      const r = await api('/api/auth/register', {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({username, email, password})});
-      renderAuthArea();
-      syncKitToAccount();
-      document.dispatchEvent(new Event('kitchange'));
-      document.dispatchEvent(new Event('signedin'));     // a page that was waiting on who you are
-      $('#authOverlay').classList.add('hide');
+      showInbox(`We've sent a link to ${r.email}. Follow it to confirm your email and sign in.`,
+                username, password);
     } catch(e){ $('#authError').textContent = e.message; }
   });
 }
@@ -164,3 +241,19 @@ async function submitLogout(ctrl){
     document.dispatchEvent(new Event('kitchange'));
   });
 }
+
+// [A343] The confirmation link usually opens in a new tab and signs THAT tab in. When the
+// player comes back to this one, notice the shared cookie and carry on where they were --
+// close the dialog and tell the page, exactly as signing in here would have.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !AUTH_PENDING) return;
+  try {
+    await loadMe();
+    if (ME && ME.account_id){
+      AUTH_PENDING = null;
+      document.dispatchEvent(new Event('signedin'));
+      const overlay = $('#authOverlay');
+      if (overlay) overlay.classList.add('hide');
+    }
+  } catch(e){ /* still signed out; the dialog stays */ }
+});

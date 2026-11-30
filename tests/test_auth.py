@@ -68,8 +68,8 @@ def test_a_cookie_for_a_different_account_is_rejected():
     # Not just "any 42 works" -- swapping the account_id field must break the signature,
     # since the signature covers the payload including account_id.
     token = auth.make_session_cookie(42)
-    _, expiry, sig = token.split(".")
-    forged = f"99.{expiry}.{sig}"
+    version, _, fingerprint, expiry, sig = token.split(".")   # [A343] version 2
+    forged = f"{version}.99.{fingerprint}.{expiry}.{sig}"
     assert auth.verify_session_cookie(forged) is None
 
 
@@ -84,6 +84,8 @@ def test_an_expired_cookie_is_rejected(monkeypatch):
     "not-three-parts",
     "42.not-a-number.deadbeef",
     "not-a-number.99999999999.deadbeef",
+    "2.42..not-a-number.deadbeef",
+    "2.x..99999999999.deadbeef",
     "",
     "42.99999999999",   # missing the signature entirely
 ])

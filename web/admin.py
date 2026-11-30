@@ -207,7 +207,8 @@ def account_detail(conn, account_id: int, today: datetime.date | None = None) ->
     """One account's card for the console: its career figures (the player's own profile
     query, reused rather than copied) and its most recent saved games and dailies."""
     row = conn.execute(
-        "select username, email, created_at, kit_name, kit_monogram, kit_colour "
+        "select username, email, created_at, kit_name, kit_monogram, kit_colour, "
+        "       email_verified_at "
         "from accounts where account_id = %s", (account_id,)).fetchone()
     if row is None:
         raise AdminError(f"no account {account_id}")
@@ -242,6 +243,7 @@ def account_detail(conn, account_id: int, today: datetime.date | None = None) ->
     return {
         "account_id": account_id, "username": row[0], "email": row[1],
         "created_at": row[2].isoformat(),
+        "email_verified_at": row[6].isoformat() if row[6] else None,   # [A343]
         "kit": ({"name": row[3], "monogram": row[4], "colour": row[5]}
                 if row[3] is not None else None),
         "is_admin": is_admin(account_id),
@@ -317,10 +319,9 @@ def rename_account(conn, actor: int, target: int, username: str) -> str:
 
 
 def set_password(conn, actor: int, target: int, password: str) -> None:
-    """Sets a new password outright. The site has no reset-by-email flow (no mail
-    service, A102), so this is how a locked-out player gets back in: the admin sets a
-    temporary one and tells them. Existing sign-ins stay valid until they expire, since a
-    session is a signed cookie with nothing server-side to revoke."""
+    """Sets a new password outright. Since A343 a player can reset by email; this stays for
+    one who cannot reach their inbox. Other browsers are signed out on their next page
+    load, because the session cookie carries a fingerprint of the password (A343)."""
     _guard_target(actor, target, allow_self=True)
     try:
         accounts.validate_password(password)
@@ -330,6 +331,40 @@ def set_password(conn, actor: int, target: int, password: str) -> None:
     conn.execute("update accounts set password_hash = %s where account_id = %s",
                  (auth.hash_password(password), target))
     _log(actor, "set the password of", f"account {target}")
+
+
+def mark_verified(conn, actor: int, target: int) -> None:
+    """[A343] Confirms an account's email by hand, for a player whose emails never arrive.
+    Use only once you are sure the address is theirs: signing in depends on it."""
+    _guard_target(actor, target, allow_self=True)
+    _require_account(conn, target)
+    conn.execute("update accounts set email_verified_at = coalesce(email_verified_at, now()) "
+                 "where account_id = %s", (target,))
+    _log(actor, "marked verified", f"account {target}")
+
+
+def change_email(conn, actor: int, target: int, email: str, *, verified: bool) -> str:
+    """[A343] Corrects an account's address (a typo at sign-up locks a player out, since
+    signing in needs a confirmed email). `verified` says whether the admin vouches for the
+    new address; otherwise the account must confirm it, and links sent to the old address
+    stop working (email_auth.consume)."""
+    _guard_target(actor, target, allow_self=True)
+    try:
+        email = accounts.validate_email(email)
+    except accounts.AccountError as exc:
+        raise AdminError(str(exc)) from exc
+    _require_account(conn, target)
+    taken = conn.execute(
+        "select 1 from accounts where lower(email) = lower(%s) and account_id <> %s",
+        (email, target)).fetchone()
+    if taken is not None:
+        raise AdminError("that email is already registered")
+    conn.execute(
+        "update accounts set email = %s, "
+        "       email_verified_at = case when %s then coalesce(email_verified_at, now()) end "
+        " where account_id = %s", (email, verified, target))
+    _log(actor, "changed the email of", f"account {target}")
+    return email
 
 
 def clear_kit(conn, actor: int, target: int) -> None:

@@ -202,7 +202,7 @@ function renderAccount(a){
     <div class="adm-acct-head">
       <div class="adm-dim">Account #${a.account_id}${a.is_admin ? ' · <span class="adm-tag">admin</span>' : ''}</div>
       <div class="adm-acct-name">@${esc(a.username)}</div>
-      <div class="adm-dim">${esc(a.email)} · joined ${esc(new Date(a.created_at).toLocaleString())}</div>
+      <div class="adm-dim">${esc(a.email)} · ${a.email_verified_at ? '<span class="adm-tag">verified</span>' : '<span class="adm-tag adm-warn">not verified</span>'} · joined ${esc(new Date(a.created_at).toLocaleString())}</div>
       ${a.kit ? `<div class="adm-dim">Kit: ${esc(a.kit.name)} (${esc(a.kit.monogram)}, ${esc(a.kit.colour)})</div>` : ''}
     </div>
     <div class="career-grid adm-stats">
@@ -236,7 +236,13 @@ function renderAccount(a){
       <label class="room-label">Set a new password</label>
       <div class="adm-row"><input id="admPassword" class="room-input" type="text" placeholder="At least 8 characters" autocomplete="off">
         <button class="act" onclick="adminPassword(this, ${a.account_id})">Set password</button></div>
-      <p class="room-note">There is no password-reset email, so this is how a locked-out player gets back in: set one and tell them. Their existing sign-ins stay valid until they expire.</p>
+      <p class="room-note">Players can reset by email; this is for one who can't reach their inbox. Other devices are signed out on their next page load.</p>
+      <label class="room-label">Email</label>
+      <div class="adm-row"><input id="admEmail" class="room-input" value="${esc(a.email)}" maxlength="254" autocomplete="off">
+        <button class="act" onclick="adminEmail(this, ${a.account_id}, false)">Change</button>
+        <button class="act" onclick="adminEmail(this, ${a.account_id}, true)">Change and verify</button></div>
+      ${a.email_verified_at ? '' : `<div class="adm-row"><button class="act" onclick="adminVerify(this, ${a.account_id})">Mark email verified</button></div>`}
+      <p class="room-note">Signing in needs a confirmed email. Verify by hand only when you're sure the address is theirs.</p>
       <div class="adm-row adm-danger">
         ${a.kit ? `<button class="act minor" onclick="adminClearKit(this, ${a.account_id})">Remove team kit</button>` : ''}
         ${self ? '' : `<button class="act minor adm-del" onclick="adminDelete(this, ${a.account_id}, '${esc(a.username)}')">Delete account</button>`}
@@ -277,6 +283,22 @@ async function adminPassword(ctrl, id){
   if (await adminPost(ctrl, `/api/admin/accounts/${id}/password`, {password})){
     $('#admPassword').value = '';
     slip('Password set.');
+  }
+}
+
+async function adminVerify(ctrl, id){
+  if (!confirm('Mark this email as verified? Only if you are sure it belongs to this player.')) return;
+  if (await adminPost(ctrl, `/api/admin/accounts/${id}/verify`)){
+    slip('Email marked verified.');
+    refreshAfterChange(id);
+  }
+}
+
+async function adminEmail(ctrl, id, verified){
+  const email = $('#admEmail').value.trim();
+  if (await adminPost(ctrl, `/api/admin/accounts/${id}/email`, {email, verified})){
+    slip(verified ? 'Email changed and verified.' : 'Email changed; the player must confirm it.');
+    refreshAfterChange(id);
   }
 }
 

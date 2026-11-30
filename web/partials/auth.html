@@ -12,6 +12,7 @@
           <input id="authLoginPassword" type="password" class="room-input" placeholder="Password">
           <div class="actions" style="margin-top:18px">
             <button class="act lead" onclick="submitLogin(this)">Sign in</button>
+            <button class="act minor" onclick="showForgot()">Forgot password?</button>
           </div>
         </div>
         <div id="authRegisterPanel" class="hide">
@@ -21,10 +22,34 @@
           <input id="authRegisterEmail" class="room-input" placeholder="you@example.com">
           <label class="room-label" style="margin-top:14px">Password</label>
           <input id="authRegisterPassword" type="password" class="room-input" placeholder="At least 8 characters">
-          <p class="room-note">No email verification or password reset yet -- pick a password you'll remember.</p>
+          <p class="room-note">We'll email you a link to confirm your address before you can sign in.</p>
           <div class="actions" style="margin-top:18px">
             <button class="act lead" onclick="submitRegister(this)">Create account</button>
           </div>
+        </div>
+        <div id="authInboxPanel" class="hide">
+          <p class="auth-inbox-lead" id="authInboxLead"></p>
+          <p class="room-note">No email? Check spam or promotions, or send it again.</p>
+          <div class="actions" style="margin-top:14px">
+            <button class="act" onclick="submitResend(this)">Send again</button>
+            <button class="act minor" onclick="toggleFixEmail()">Wrong address?</button>
+          </div>
+          <div id="authFixEmail" class="hide" style="margin-top:14px">
+            <label class="room-label">Correct email</label>
+            <input id="authFixEmailInput" class="room-input" placeholder="you@example.com" autocomplete="email">
+            <div class="actions" style="margin-top:12px">
+              <button class="act lead" onclick="submitFixEmail(this)">Send to this address</button>
+            </div>
+          </div>
+        </div>
+        <div id="authForgotPanel" class="hide">
+          <label class="room-label">Username or email</label>
+          <input id="authForgotIdentifier" class="room-input" placeholder="Username or email" autocomplete="username">
+          <div class="actions" style="margin-top:18px">
+            <button class="act lead" onclick="submitForgot(this)">Email me a reset link</button>
+            <button class="act minor" onclick="pickAuthTab('login')">Back</button>
+          </div>
+          <p class="room-note" id="authForgotNote"></p>
         </div>
         <div class="auth-error" id="authError"></div>
       </div>

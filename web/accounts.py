@@ -10,6 +10,7 @@ to sign in or register, never as a gate in front of ordinary play.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 
@@ -29,6 +30,10 @@ class Account:
     username: str
     email: str
     kit: Kit | None = None     # migration 036 [A151] -- read by get_account only
+    email_verified: bool = False   # migration 065 [A343]
+    # [A343] A short fingerprint of the password hash, carried in the session cookie, so a
+    # changed password signs other devices out on their next page load (see GET /api/auth/me).
+    fingerprint: str = ""
 
 
 def validate_username(username: str) -> str:
@@ -42,6 +47,19 @@ def validate_username(username: str) -> str:
     return username
 
 
+def validate_email(email: str) -> str:
+    email = email.strip()
+    if "@" not in email or len(email) < 3 or len(email) > 254 or any(c.isspace() for c in email):
+        raise AccountError("enter a valid email address")
+    return email
+
+
+def password_fingerprint(password_hash: str) -> str:
+    """[A343] Twelve hex characters of the hash's hash: changes whenever the password does,
+    and reveals nothing usable about it."""
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:12]
+
+
 def validate_password(password: str) -> str:
     if len(password) < 8:
         raise AccountError("password must be at least 8 characters")
@@ -50,9 +68,7 @@ def validate_password(password: str) -> str:
 
 def create_account(conn, username: str, email: str, password: str) -> Account:
     username = validate_username(username)
-    email = email.strip()
-    if "@" not in email or len(email) < 3:
-        raise AccountError("enter a valid email address")
+    email = validate_email(email)
     validate_password(password)
 
     # Checked in Python, not left to the database's own unique index, so a conflict
@@ -79,37 +95,42 @@ def create_account(conn, username: str, email: str, password: str) -> Account:
         "returning account_id",
         (username, email, password_hash),
     ).fetchone()
-    return Account(account_id=account_id, username=username, email=email)
+    return Account(account_id=account_id, username=username, email=email,
+                   fingerprint=password_fingerprint(password_hash))
 
 
 def authenticate(conn, identifier: str, password: str) -> Account | None:
     """`identifier` is a username or an email -- the sign-in form doesn't ask which."""
+    identifier = identifier.strip()
     row = conn.execute(
-        "select account_id, username, email, password_hash from accounts "
-        "where lower(username) = lower(%s) or lower(email) = lower(%s)",
+        "select account_id, username, email, password_hash, email_verified_at is not null "
+        "from accounts where lower(username) = lower(%s) or lower(email) = lower(%s)",
         (identifier, identifier),
     ).fetchone()
     if row is None:
         return None
-    account_id, username, email, password_hash = row
+    account_id, username, email, password_hash, verified = row
     if not auth.verify_password(password, password_hash):
         return None
-    return Account(account_id=account_id, username=username, email=email)
+    return Account(account_id=account_id, username=username, email=email,
+                   email_verified=verified, fingerprint=password_fingerprint(password_hash))
 
 
 def get_account(conn, account_id: int) -> Account | None:
     row = conn.execute(
-        "select account_id, username, email, kit_name, kit_monogram, kit_colour"
+        "select account_id, username, email, kit_name, kit_monogram, kit_colour,"
+        "       email_verified_at is not null, password_hash"
         "  from accounts where account_id = %s",
         (account_id,),
     ).fetchone()
     if row is None:
         return None
-    account_id, username, email, name, monogram, colour = row
+    account_id, username, email, name, monogram, colour, verified, password_hash = row
     # Migration 036's CHECK makes the three columns null together, so testing one is
     # testing all three.
     kit = Kit(name, monogram, colour) if name is not None else None
-    return Account(account_id, username, email, kit)
+    return Account(account_id, username, email, kit, verified,
+                   password_fingerprint(password_hash))
 
 
 def set_kit(conn, account_id: int, kit: Kit) -> None:

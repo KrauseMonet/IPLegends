@@ -1428,6 +1428,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .adm-tag{font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;
   color:var(--gold);border:1px solid rgba(245,184,61,.45);border-radius:4px;padding:1px 5px;
   vertical-align:middle}
+.adm-tag.adm-warn{color:#ff8a7a;border-color:rgba(255,138,122,.5)}
 .adm-search{display:flex;gap:10px;margin-bottom:14px}
 .adm-search .room-input{flex:1;min-width:0}
 .adm-toolbar{display:flex;gap:10px;justify-content:flex-end;margin:12px 0}
@@ -5622,3 +5623,10 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 .who-card[data-who="solo"] b{color:var(--gold)}
 @media (max-width:560px){ .draft-start-who{grid-template-columns:1fr} .draft-start{padding-top:30px} }
 .auc-who{margin:18px 0 6px}
+
+/* [A343] The sign-in dialog's "check your inbox" step and the page an emailed link opens. */
+.auth-inbox-lead{font-size:15px;line-height:1.5;margin:0 0 6px}
+.acct-page{max-width:520px;margin:0 auto}
+.acct-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  border-radius:14px;padding:22px;margin-top:18px}
+.acct-card p{line-height:1.5}

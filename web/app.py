@@ -16,6 +16,7 @@ import datetime
 import os
 import pathlib
 import re
+import sys
 import time
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
@@ -33,6 +34,7 @@ from etl.feasibility import (BOWLERS_IN_TWELVE, OVERSEAS_CAP, REROLL_KINDS, TWEL
                              XI_SIZE, Card, reads_as_keeper, team_rating)
 from game import analysis, auction, auction_report, phase_skill, quiz, records
 from game import skills as skill_book
+from game.site import SITE_ORIGIN  # [A343] where an emailed link points
 from game.__main__ import overseas_status
 from game.season import (
     MATCHES_EACH, TEAMS, ImpactPick, JourneyAccumulator, Side, TossElect, tournament_leaders,
@@ -41,6 +43,7 @@ from game.simulator import load_model
 from game.site import SITE_NAME
 from web import house_rules  # [A331]
 from web import accounts
+from web import email_auth, mail  # [A343]
 from web import admin as admin_lib
 from web.crests import all_crests, crest_url, unambiguous_crest
 from web import auction_session
@@ -372,6 +375,13 @@ def hall_page() -> FileResponse:
     """Every saved career, the profile's Hall of Fame shown in full. Client-side sign-in
     check, as /profile."""
     return FileResponse(STATIC / "hall.html")
+
+
+@app.get("/verify", include_in_schema=False)
+@app.get("/reset", include_in_schema=False)
+def account_email_page() -> FileResponse:
+    """[A343] Where an emailed link lands; account.js reads the secret from the #fragment."""
+    return FileResponse(STATIC / "account.html")
 
 
 @app.get("/premium", include_in_schema=False)
@@ -1327,6 +1337,30 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     identifier: str = Field(description="a username or an email -- the form doesn't ask which")
     password: str
+
+
+class PendingOut(BaseModel):
+    """[A343] An email was sent and the player must follow its link."""
+    email: str = Field(description="the address it went to, masked: k•••@gmail.com")
+
+
+class FixEmailIn(BaseModel):
+    identifier: str
+    password: str
+    email: str
+
+
+class TokenIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
+
+class ForgotIn(BaseModel):
+    identifier: str = Field(min_length=1, max_length=254)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    password: str = Field(min_length=8)
 
 
 class AccountOut(BaseModel):
@@ -2465,12 +2499,13 @@ def _current_account_id(request: Request) -> int | None:
     return auth.verify_session_cookie(token)
 
 
-def _set_session_cookie(request: Request, response: Response, account_id: int) -> None:
+def _set_session_cookie(request: Request, response: Response, account_id: int,
+                        fingerprint: str = "") -> None:
     # `secure` from the REQUEST's own scheme, not hardcoded -- local `uvicorn` over
     # plain HTTP still gets a cookie the browser will send back; Vercel (always HTTPS)
     # gets a secure one automatically, no separate env flag needed.
     response.set_cookie(
-        auth.COOKIE_NAME, auth.make_session_cookie(account_id),
+        auth.COOKIE_NAME, auth.make_session_cookie(account_id, fingerprint),
         max_age=auth.SESSION_MAX_AGE_S, httponly=True, samesite="lax",
         secure=(request.url.scheme == "https"), path="/",
     )
@@ -3167,15 +3202,18 @@ def auction_rtm(state: str, body: AuctionRtmIn) -> AuctionOut:
 
 
 
-@app.post("/api/auth/register", response_model=AccountOut)
-def register(body: RegisterIn, request: Request, response: Response) -> AccountOut:
+@app.post("/api/auth/register", response_model=PendingOut)
+def register(body: RegisterIn, request: Request) -> PendingOut:
+    """[A343] Creates the account and emails a link; it signs nobody in, because a verified
+    email is required to sign in. If the email cannot be sent the account is not created
+    (the transaction rolls back), so a failed send never leaves a half-made account."""
     with _db() as conn:
         try:
             account = accounts.create_account(conn, body.username, body.email, body.password)
         except accounts.AccountError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        _set_session_cookie(request, response, account.account_id)
-        return AccountOut(account_id=account.account_id, username=account.username)
+        _send_verify(conn, request, account.account_id, account.username, account.email)
+    return PendingOut(email=email_auth.mask_email(account.email))
 
 
 @app.post("/api/auth/login", response_model=AccountOut)
@@ -3184,10 +3222,62 @@ def login(body: LoginIn, request: Request, response: Response) -> AccountOut:
         account = accounts.authenticate(conn, body.identifier, body.password)
         if account is None:
             raise HTTPException(status_code=401, detail="wrong username/email or password")
-        _set_session_cookie(request, response, account.account_id)
-        full = accounts.get_account(conn, account.account_id)
-        return AccountOut(account_id=account.account_id, username=account.username,
-                          kit=_kit_out(full.kit if full else None))
+        if account.email_verified:
+            _set_session_cookie(request, response, account.account_id, account.fingerprint)
+            full = accounts.get_account(conn, account.account_id)
+            return AccountOut(account_id=account.account_id, username=account.username,
+                              kit=_kit_out(full.kit if full else None))
+        # [A343] Right password, unconfirmed email. Only someone who knows the password
+        # learns that, and a fresh link goes out unless one did a moment ago.
+        if not email_auth.sent_recently(conn, account.account_id, "verify",
+                                        email_auth.SIGNIN_RESEND_GAP):
+            try:
+                _send_verify(conn, request, account.account_id, account.username,
+                             account.email)
+            except HTTPException:
+                pass   # the 403 still says what to do, and "Send again" can retry
+    # Raised only after the block commits, so the link just sent stays valid.
+    raise HTTPException(status_code=403, detail=(
+        "Confirm your email before signing in. Look for our link at "
+        f"{email_auth.mask_email(account.email)}, or send it again."))
+
+
+def _link_base(request: Request) -> str:
+    """Where an emailed link points: the real site, except when the request came to this
+    machine (local testing), so a developer's link opens their own server."""
+    host = request.url.hostname or ""
+    if host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost"):
+        return str(request.base_url).rstrip("/")
+    return SITE_ORIGIN
+
+
+def _send(conn, request: Request, account_id: int, purpose: str, message) -> None:
+    try:
+        secret = email_auth.issue(conn, account_id, purpose, message.to)
+    except email_auth.RateLimited as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    path = "verify" if purpose == "verify" else "reset"
+    link = f"{_link_base(request)}/{path}#t={secret}"
+    try:
+        mail.send(message(link))
+    except mail.MailError as exc:
+        raise HTTPException(status_code=503, detail=(
+            "We couldn't send the email just now. Try again in a minute.")) from exc
+
+
+def _send_verify(conn, request: Request, account_id: int, username: str, email: str) -> None:
+    _send(conn, request, account_id, "verify",
+          _Compose(email, lambda link: email_auth.verify_message(username, email, link)))
+
+
+class _Compose:
+    """A message waiting for its link: the token (and so the link) is made only once the
+    rate limit has passed, and the address is needed before that to record it."""
+    def __init__(self, to: str, build):
+        self.to, self._build = to, build
+
+    def __call__(self, link: str):
+        return self._build(link)
 
 
 @app.post("/api/auth/logout")
@@ -3196,14 +3286,97 @@ def logout(response: Response) -> dict:
     return {"ok": True}
 
 
+@app.post("/api/auth/resend", response_model=PendingOut)
+def resend_verify(body: LoginIn, request: Request) -> PendingOut:
+    """[A343] Another verify link. Needs the password, so nobody can fill a stranger's inbox."""
+    with _db() as conn:
+        account = accounts.authenticate(conn, body.identifier, body.password)
+        if account is None:
+            raise HTTPException(status_code=401, detail="wrong username/email or password")
+        if account.email_verified:
+            raise HTTPException(status_code=400, detail="this email is already confirmed -- sign in")
+        _send_verify(conn, request, account.account_id, account.username, account.email)
+    return PendingOut(email=email_auth.mask_email(account.email))
+
+
+@app.post("/api/auth/email", response_model=PendingOut)
+def fix_email(body: FixEmailIn, request: Request) -> PendingOut:
+    """[A343] Corrects a mistyped address on an account that has not verified, and sends the
+    link to the new one. Needs the password."""
+    with _db() as conn:
+        account = accounts.authenticate(conn, body.identifier, body.password)
+        if account is None:
+            raise HTTPException(status_code=401, detail="wrong username/email or password")
+        try:
+            email = email_auth.change_unverified_email(conn, account.account_id, body.email)
+        except accounts.AccountError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _send_verify(conn, request, account.account_id, account.username, email)
+    return PendingOut(email=email_auth.mask_email(email))
+
+
+@app.post("/api/auth/verify", response_model=AccountOut)
+def verify_email(body: TokenIn, request: Request, response: Response) -> AccountOut:
+    """[A343] Following a verify link confirms the email and signs this browser in."""
+    with _db() as conn:
+        try:
+            account_id = email_auth.verify(conn, body.token)
+        except accounts.AccountError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        account = accounts.get_account(conn, account_id)
+    _set_session_cookie(request, response, account.account_id, account.fingerprint)
+    return AccountOut(account_id=account.account_id, username=account.username,
+                      kit=_kit_out(account.kit))
+
+
+@app.post("/api/auth/forgot")
+def forgot_password(body: ForgotIn, request: Request) -> dict:
+    """[A343] Emails a reset link. Always answers the same way, whether or not the account
+    exists, was rate-limited, or the send failed -- so this cannot be used to learn which
+    addresses have accounts. A failure goes to the function log instead."""
+    with _db() as conn:
+        found = email_auth.find_for_reset(conn, body.identifier)
+        if found is not None:
+            account_id, username, email = found
+            try:
+                _send(conn, request, account_id, "reset",
+                      _Compose(email, lambda link: email_auth.reset_message(username, email, link)))
+            except HTTPException as exc:
+                print(f"[auth] reset email for account {account_id} not sent: {exc.detail}",
+                      file=sys.stderr)
+    return {"ok": True}
+
+
+@app.post("/api/auth/reset", response_model=AccountOut)
+def reset_password(body: ResetIn, request: Request, response: Response) -> AccountOut:
+    """[A343] A new password from a reset link. Verifies the email, signs this browser in,
+    and -- because the password fingerprint changes -- other browsers are signed out on
+    their next page load."""
+    with _db() as conn:
+        try:
+            account_id = email_auth.reset(conn, body.token, body.password)
+        except accounts.AccountError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        account = accounts.get_account(conn, account_id)
+    _set_session_cookie(request, response, account.account_id, account.fingerprint)
+    return AccountOut(account_id=account.account_id, username=account.username,
+                      kit=_kit_out(account.kit))
+
+
 @app.get("/api/auth/me", response_model=MeOut)
-def me(request: Request) -> MeOut:
+def me(request: Request, response: Response) -> MeOut:
     account_id = _current_account_id(request)
     if account_id is None:
         return MeOut(account_id=None, username=None)
     with _db() as conn:
         account = accounts.get_account(conn, account_id)
         active = premium_lib.active_pass(conn, account_id, _today()) if account else None
+    # [A343] A browser signed in with a password that has since changed (a reset) is signed
+    # out here -- every page calls this on load, so other devices drop off on their next one.
+    carried = auth.session_fingerprint(request.cookies.get(auth.COOKIE_NAME, ""))
+    if account is not None and carried and carried != account.fingerprint:
+        response.delete_cookie(auth.COOKIE_NAME, path="/")
+        return MeOut(account_id=None, username=None)
     if account is None:
         # A cookie that verifies (signature/expiry both fine) for an account that no
         # longer exists -- not possible today (nothing ever deletes an account), but
@@ -3299,6 +3472,11 @@ class AdminUsernameIn(BaseModel):
     username: str
 
 
+class AdminEmailIn(BaseModel):
+    email: str
+    verified: bool = False
+
+
 class AdminPasswordIn(BaseModel):
     password: str
 
@@ -3327,9 +3505,9 @@ def _admin_date(value: str | None) -> datetime.date:
         raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD") from exc
 
 
-def _admin_action(fn, *args):
+def _admin_action(fn, *args, **kwargs):
     try:
-        return fn(*args)
+        return fn(*args, **kwargs)
     except admin_lib.AdminError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -3381,6 +3559,24 @@ def admin_password(account_id: int, body: AdminPasswordIn, request: Request,
     with _db() as conn:
         _admin_action(admin_lib.set_password, conn, actor, account_id, body.password)
     return {"ok": True}
+
+
+@app.post("/api/admin/accounts/{account_id}/verify")
+def admin_mark_verified(account_id: int, request: Request, response: Response) -> dict:
+    actor = _admin(request, response)
+    with _db() as conn:
+        _admin_action(admin_lib.mark_verified, conn, actor, account_id)
+    return {"ok": True}
+
+
+@app.post("/api/admin/accounts/{account_id}/email")
+def admin_change_email(account_id: int, body: AdminEmailIn, request: Request,
+                       response: Response) -> dict:
+    actor = _admin(request, response)
+    with _db() as conn:
+        email = _admin_action(admin_lib.change_email, conn, actor, account_id, body.email,
+                              verified=body.verified)
+    return {"ok": True, "email": email}
 
 
 @app.post("/api/admin/accounts/{account_id}/clear-kit")

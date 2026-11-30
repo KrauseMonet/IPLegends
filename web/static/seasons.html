@@ -24,7 +24,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=cb36fc273e">
+<link rel="stylesheet" href="/static/style.css?v=9bb5752062">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -87,6 +87,7 @@
           <input id="authLoginPassword" type="password" class="room-input" placeholder="Password">
           <div class="actions" style="margin-top:18px">
             <button class="act lead" onclick="submitLogin(this)">Sign in</button>
+            <button class="act minor" onclick="showForgot()">Forgot password?</button>
           </div>
         </div>
         <div id="authRegisterPanel" class="hide">
@@ -96,10 +97,34 @@
           <input id="authRegisterEmail" class="room-input" placeholder="you@example.com">
           <label class="room-label" style="margin-top:14px">Password</label>
           <input id="authRegisterPassword" type="password" class="room-input" placeholder="At least 8 characters">
-          <p class="room-note">No email verification or password reset yet -- pick a password you'll remember.</p>
+          <p class="room-note">We'll email you a link to confirm your address before you can sign in.</p>
           <div class="actions" style="margin-top:18px">
             <button class="act lead" onclick="submitRegister(this)">Create account</button>
           </div>
+        </div>
+        <div id="authInboxPanel" class="hide">
+          <p class="auth-inbox-lead" id="authInboxLead"></p>
+          <p class="room-note">No email? Check spam or promotions, or send it again.</p>
+          <div class="actions" style="margin-top:14px">
+            <button class="act" onclick="submitResend(this)">Send again</button>
+            <button class="act minor" onclick="toggleFixEmail()">Wrong address?</button>
+          </div>
+          <div id="authFixEmail" class="hide" style="margin-top:14px">
+            <label class="room-label">Correct email</label>
+            <input id="authFixEmailInput" class="room-input" placeholder="you@example.com" autocomplete="email">
+            <div class="actions" style="margin-top:12px">
+              <button class="act lead" onclick="submitFixEmail(this)">Send to this address</button>
+            </div>
+          </div>
+        </div>
+        <div id="authForgotPanel" class="hide">
+          <label class="room-label">Username or email</label>
+          <input id="authForgotIdentifier" class="room-input" placeholder="Username or email" autocomplete="username">
+          <div class="actions" style="margin-top:18px">
+            <button class="act lead" onclick="submitForgot(this)">Email me a reset link</button>
+            <button class="act minor" onclick="pickAuthTab('login')">Back</button>
+          </div>
+          <p class="room-note" id="authForgotNote"></p>
         </div>
         <div class="auth-error" id="authError"></div>
       </div>
@@ -127,7 +152,7 @@
 </div>
 
 <script src="/static/common.js?v=3347d98ea8"></script>
-<script src="/static/auth.js?v=993950aab3"></script>
+<script src="/static/auth.js?v=f69dfa3d27"></script>
 <script src="/static/info.js?v=29305b2217"></script>
 </body>
 </html>

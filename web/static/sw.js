@@ -58,6 +58,10 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;   // never touch a third party
   if (url.pathname.startsWith('/api/')) return;      // rule 1: live data, always network
+  // [A337] A sponsor click: counted by the server, then sent to the sponsor's own site. A
+  // worker in the way would follow the redirect itself and show the offline card when the
+  // sponsor's site is slow, so it is left to the browser.
+  if (url.pathname.startsWith('/go/')) return;
 
   if (isStaticAsset(url)){
     // Rule 3. Cache-first: these URLs carry a content hash, so a hit is by definition the

@@ -5502,3 +5502,46 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 .home-auction-tag{flex:none;font:400 18px/1 var(--display);color:var(--gold);border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);
   border-radius:8px;padding:7px 8px 6px;letter-spacing:.02em}
 .auc-hub-link{margin-top:10px!important}
+
+/* [A337] The sponsor slot: a line under each daily puzzle's title, a card on its result
+   screen, and the /sponsor form. Always labelled "Sponsor". The sponsor's colours arrive as
+   --sp / --sp-deep / --sp-ink, worked out on the server so the text keeps its contrast. */
+.sp-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:-2px 0 18px;
+  font-family:var(--mono);font-size:12px;color:var(--ink-3);min-height:22px}
+.sp-tag{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--ink-3);border:1px solid var(--line-strong);
+  border-radius:4px;padding:2px 6px;line-height:1.3}
+.sp-name{display:inline-flex;align-items:center;gap:7px;color:var(--sp-ink,var(--gold));
+  text-decoration:none;font-family:var(--sans);font-size:14px}
+.sp-name:hover b{text-decoration:underline}
+.sp-logo{border-radius:5px;object-fit:contain;background:#fff;flex:none}
+.sp-house{color:var(--ink-3);text-decoration:none;border-bottom:1px dotted var(--line-strong)}
+.sp-house:hover{color:var(--gold)}
+.sp-slot{margin:14px 0 6px}
+.sp-card{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:14px 18px;padding:16px 18px;border-radius:14px;border:1px solid var(--sp);
+  background:linear-gradient(135deg,var(--sp-deep),var(--panel))}
+.sp-card .sp-tag{position:absolute;top:8px;right:10px;font-size:9px}
+.sp-card-body{display:flex;align-items:center;gap:14px;min-width:0}
+.sp-card-name{font-family:var(--display);font-size:22px;letter-spacing:.02em;color:var(--sp-ink)}
+.sp-card-line{color:var(--ink-2);font-size:14px;margin-top:2px;max-width:42ch}
+.sp-cta{display:inline-block;padding:10px 16px;border-radius:999px;background:var(--sp);
+  color:var(--sp-on,#0b0f1c);font-weight:700;text-decoration:none;white-space:nowrap}
+.sp-cta:hover{filter:brightness(1.08)}
+.sp-card-house{font-family:var(--mono);font-size:12px;text-align:center;padding:4px 0}
+.sp-form{max-width:520px}
+.sp-msg{resize:vertical;min-height:96px;font-family:var(--sans)}
+.sp-trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.sp-sent{color:var(--mint)}
+@media (max-width:560px){
+  .sp-card{padding:14px}
+  .sp-card-name{font-size:19px}
+  .sp-cta{width:100%;text-align:center}
+}
+.adm-h{font-family:var(--display);font-size:20px;letter-spacing:.02em;margin:26px 0 10px}
+.sp-admin-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 16px;
+  border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:16px}
+.sp-admin-form .room-label{display:flex;flex-direction:column;gap:6px;margin:0}
+.sp-admin-form .actions,.sp-admin-form .room-note{grid-column:1/-1}
+.sp-admin-check{flex-direction:row!important;align-items:center}
+.sp-admin-msg{max-width:38ch;white-space:pre-wrap;color:var(--ink-2)}

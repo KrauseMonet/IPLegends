@@ -37,6 +37,7 @@ function adminTab(tab){
   if (tab === 'puzzles') loadPuzzles();
   if (tab === 'rooms') loadRooms();
   if (tab === 'payments') loadPayments();
+  if (tab === 'sponsors') loadSponsors();
 }
 
 // --- overview ------------------------------------------------------------------------
@@ -472,3 +473,128 @@ async function boot(){
 }
 
 boot();
+
+// --- sponsors [A337] ---------------------------------------------------------------------
+//
+// Bookings, their numbers and the enquiries from /sponsor. Times are entered in this
+// browser's own time and sent as UTC; the server decides what is running.
+
+const SP_ADM = {bookings: []};
+
+function spLocal(iso){            // an ISO time as a datetime-local value in this browser's zone
+  const d = new Date(iso), pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function spWhen(iso){ return esc(new Date(iso).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})); }
+
+async function loadSponsors(){
+  const el = $('#adminSponsors'), enq = $('#adminEnquiries');
+  el.innerHTML = '<p class="adm-empty">Loading…</p>';
+  try {
+    const d = await api('/api/admin/sponsors');
+    SP_ADM.bookings = d.bookings;
+    el.innerHTML = !d.bookings.length ? '<p class="adm-empty">No bookings yet.</p>' :
+      `<div class="adm-scroll"><table class="adm-table">
+      <thead><tr><th>Sponsor</th><th>Runs</th><th>Views</th><th>Clicks</th><th></th></tr></thead>
+      <tbody>${d.bookings.map(b => {
+        const state = b.cancelled ? 'cancelled' : b.booking_id === d.running ? 'running now'
+          : new Date(b.ends_at) < new Date() ? 'ended' : 'booked';
+        return `<tr>
+          <td><b>${esc(b.name)}</b><div class="adm-dim">${esc(state)} · #${b.booking_id}</div></td>
+          <td>${spWhen(b.starts_at)}<div class="adm-dim">to ${spWhen(b.ends_at)}</div></td>
+          <td>${b.views}</td><td>${b.clicks}</td>
+          <td><button class="act minor" onclick="spReport(this, ${b.booking_id})">Report</button>
+            ${b.cancelled ? '' : `<button class="act minor" onclick="spEdit(${b.booking_id})">Edit</button>
+            <button class="act minor" onclick="spCancel(this, ${b.booking_id}, '${esc(b.name)}')">Cancel</button>`}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+    enq.innerHTML = !d.enquiries.length ? '<p class="adm-empty">None yet.</p>' :
+      `<div class="adm-scroll"><table class="adm-table">
+      <thead><tr><th>From</th><th>Message</th><th>When</th><th></th></tr></thead>
+      <tbody>${d.enquiries.map(q => `<tr${q.handled ? ' class="adm-dim"' : ''}>
+        <td><b>${esc(q.brand)}</b><div class="adm-dim">${esc(q.name)} · <a href="mailto:${esc(q.email)}">${esc(q.email)}</a></div>
+          ${q.website ? `<div class="adm-dim">${esc(q.website)}</div>` : ''}</td>
+        <td class="sp-admin-msg">${esc(q.message) || '–'}</td>
+        <td>${when(q.created_at)}</td>
+        <td><button class="act minor" onclick="spHandled(this, ${q.enquiry_id}, ${!q.handled})">${q.handled ? 'Reopen' : 'Done'}</button></td></tr>`).join('')}
+      </tbody></table></div>`;
+  } catch(e){ el.innerHTML = `<p class="adm-empty">${esc(e.message)}</p>`; }
+}
+
+function spResetForm(){
+  $('#spAdminForm').reset();
+  $('#spEditId').value = '';
+  $('#spADropRow').classList.add('hide');
+  $('#spFormTitle').textContent = 'New booking';
+}
+
+function spEdit(id){
+  const b = SP_ADM.bookings.find(x => x.booking_id === id);
+  if (!b) return;
+  $('#spEditId').value = id;
+  $('#spAName').value = b.name; $('#spAUrl').value = b.url;
+  $('#spATagline').value = b.tagline; $('#spACta').value = b.cta;
+  $('#spAColour').value = b.colour;
+  $('#spAStart').value = spLocal(b.starts_at); $('#spAEnd').value = spLocal(b.ends_at);
+  $('#spALogo').value = ''; $('#spADrop').checked = false;
+  $('#spADropRow').classList.toggle('hide', !b.logo_version);
+  $('#spFormTitle').textContent = `Edit booking #${id}`;
+  $('#spAdminForm').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+function spFileB64(file){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] || '');
+    r.onerror = () => rej(new Error('That logo could not be read'));
+    r.readAsDataURL(file);
+  });
+}
+
+async function spSave(ev){
+  ev.preventDefault();
+  const id = $('#spEditId').value, file = $('#spALogo').files[0];
+  let logo = null;
+  try { if (file) logo = await spFileB64(file); } catch(e){ slip(e.message); return; }
+  const body = {
+    name: $('#spAName').value, url: $('#spAUrl').value.trim(),
+    tagline: $('#spATagline').value, cta: $('#spACta').value, colour: $('#spAColour').value,
+    starts_at: new Date($('#spAStart').value).toISOString(),
+    ends_at: new Date($('#spAEnd').value).toISOString(),
+    logo, drop_logo: $('#spADrop').checked,
+  };
+  if (await adminPost($('#spASave'), id ? `/api/admin/sponsors/${id}` : '/api/admin/sponsors', body)){
+    slip(id ? 'Booking changed' : 'Booking saved');
+    spResetForm();
+    loadSponsors();
+  }
+}
+
+async function spCancel(ctrl, id, name){
+  if (!confirm(`Cancel the booking for ${name}? It stops showing within a minute.`)) return;
+  if (await adminPost(ctrl, `/api/admin/sponsors/${id}/cancel`)) loadSponsors();
+}
+
+async function spHandled(ctrl, id, handled){
+  if (await adminPost(ctrl, `/api/admin/sponsor-enquiries/${id}`, {handled})) loadSponsors();
+}
+
+async function spReport(ctrl, id){
+  const el = $('#adminSponsorReport');
+  el.innerHTML = '<p class="adm-empty">Loading…</p>';
+  try {
+    const r = await api(`/api/admin/sponsors/${id}/report`);
+    const pages = ['puzzles', 'bingo', 'guess', 'common', 'xi', 'trio'];
+    el.innerHTML = `<h3 class="adm-h">${esc(r.booking.name)}: ${r.views} views, ${r.clicks} clicks</h3>
+      ${!r.days.length ? '<p class="adm-empty">Nothing counted yet.</p>' : `<div class="adm-scroll"><table class="adm-table">
+      <thead><tr><th>Day (UTC)</th><th>Views</th><th>Clicks</th>${pages.map(p => `<th>${p}</th>`).join('')}<th>Finished a puzzle</th></tr></thead>
+      <tbody>${r.days.map(d => `<tr><td>${esc(d.day)}</td><td>${d.views}</td><td>${d.clicks}</td>
+        ${pages.map(p => { const x = d.pages[p]; return `<td>${x ? `${x.views} / ${x.clicks}` : '–'}</td>`; }).join('')}
+        <td>${d.finishers}</td></tr>`).join('')}</tbody></table></div>`}
+      <p class="room-note">A view is a browser that saw the slot that day on that page, reported by
+        the browser itself, so a script could inflate it. "Finished a puzzle" counts signed-in
+        results and signed-out rarity picks; a signed-out Guess the Player finish is recorded
+        nowhere, so it is a floor.</p>`;
+    el.scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch(e){ el.innerHTML = `<p class="adm-empty">${esc(e.message)}</p>`; }
+}

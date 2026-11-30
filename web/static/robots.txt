@@ -3,5 +3,6 @@ Allow: /
 Disallow: /admin
 Disallow: /profile
 Disallow: /hall
+Disallow: /go/
 
 Sitemap: https://fineleg.app/sitemap.xml

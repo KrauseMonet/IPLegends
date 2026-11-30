@@ -49,7 +49,7 @@ from web import auth
 from web import career_results
 from web import bingo_routes
 from web import career_routes, ground_routes, puzzle_routes, trio_routes
-from web import premium as premium_lib, premium_routes, replay_routes
+from web import premium as premium_lib, premium_routes, replay_routes, sponsor_routes
 from web import guess_routes
 from web import xi_routes
 from web import client_failures
@@ -187,6 +187,7 @@ app.include_router(trio_routes.router)
 app.include_router(career_routes.router)
 app.include_router(premium_routes.router)
 app.include_router(replay_routes.router)
+app.include_router(sponsor_routes.router)
 
 STATIC = pathlib.Path(__file__).parent / "static"
 class _CachedStatic(StaticFiles):
@@ -378,6 +379,12 @@ def premium_page() -> FileResponse:
     """[A305] The passes and how to pay. Static; the offer and your orders come from
     /api/premium."""
     return FileResponse(STATIC / "premium.html")
+
+
+@app.get("/sponsor", include_in_schema=False)
+def sponsor_page() -> FileResponse:
+    """[A337] What a sponsor gets, who we refuse, and the enquiry form. Static."""
+    return FileResponse(STATIC / "sponsor.html")
 
 
 @app.get("/admin", include_in_schema=False)

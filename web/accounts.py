@@ -275,7 +275,8 @@ def profile_stats(conn, account_id: int) -> ProfileStats:
 
 
 def save_game_result(conn, account_id: int, source: str, natural_key: str,
-                      champion: bool, squad, matches_played=None, matches_won=None) -> bool:
+                      champion: bool, squad, matches_played=None, matches_won=None,
+                      finish: int | None = None) -> bool:
     """True if this call newly saved the game; False if `(account_id, source,
     natural_key)` already existed (idempotent no-op, not an error -- see migration 027's
     own header for why each source's natural_key is what it is).
@@ -289,12 +290,12 @@ def save_game_result(conn, account_id: int, source: str, natural_key: str,
     row = conn.execute(
         """
         insert into game_results
-            (account_id, source, natural_key, champion, matches_played, matches_won)
-        values (%s, %s, %s, %s, %s, %s)
+            (account_id, source, natural_key, champion, matches_played, matches_won, finish)
+        values (%s, %s, %s, %s, %s, %s, %s)
         on conflict (account_id, source, natural_key) do nothing
         returning game_result_id
         """,
-        (account_id, source, natural_key, champion, matches_played, matches_won),
+        (account_id, source, natural_key, champion, matches_played, matches_won, finish),
     ).fetchone()
     if row is None:
         return False

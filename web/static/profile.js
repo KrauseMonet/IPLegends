@@ -163,6 +163,62 @@ async function boot(){
   if (careers) renderHall(careers);
   const record = await puzzles;
   if (record) renderPuzzles(record);
+  loadSocial();
+}
+
+// --- People [A344] -------------------------------------------------------------------------
+
+async function loadSocial(){
+  const own = $('#profileOwnPage');
+  if (own && ME && ME.username) own.href = playerHref(ME.username);
+  let lists;
+  try { lists = await api('/api/me/social'); } catch(e){ return; }   // the rest of the page stands
+  const follow = p => `<button class="act minor sp-btn" onclick="socialListFollow(this, '${esc(p.username)}', true)">Follow back</button>`;
+  const unfollow = p => `<button class="act minor sp-btn" onclick="socialListFollow(this, '${esc(p.username)}', false)">Unfollow</button>`;
+  $('#socialFollowingN').textContent = lists.following.length || '';
+  $('#socialFollowersN').textContent = lists.followers.length || '';
+  $('#socialFollowing').innerHTML = lists.following.length
+    ? lists.following.map(p => socialPersonHtml(p, unfollow(p))).join('')
+    : '<p class="adm-empty">Nobody yet. Find players above.</p>';
+  $('#socialFollowers').innerHTML = lists.followers.length
+    ? lists.followers.map(p => socialPersonHtml({...p, mutual: false}, p.mutual ? '' : follow(p))).join('')
+    : '<p class="adm-empty">Nobody yet.</p>';
+  $('#socialBlocked').innerHTML = lists.blocked.length
+    ? lists.blocked.map(u => socialPersonHtml({username: u, kit: null},
+        `<button class="act minor sp-btn" onclick="socialListUnblock(this, '${esc(u)}')">Unblock</button>`)).join('')
+    : '<p class="adm-empty">Nobody.</p>';
+}
+
+let SOCIAL_SEARCH_TIMER = null;
+function socialSearchTyped(){
+  clearTimeout(SOCIAL_SEARCH_TIMER);
+  SOCIAL_SEARCH_TIMER = setTimeout(socialSearch, 250);
+}
+
+async function socialSearch(){
+  const q = $('#socialSearch').value.trim();
+  const out = $('#socialResults');
+  if (q.length < 2){ out.innerHTML = ''; return; }
+  try {
+    const found = await api('/api/players?q=' + encodeURIComponent(q));
+    out.innerHTML = found.length ? found.map(p => socialPersonHtml(p, p.you_follow
+        ? '<span class="sp-done">Following</span>'
+        : `<button class="act minor sp-btn" onclick="socialListFollow(this, '${esc(p.username)}', true)">Follow</button>`)).join('')
+      : '<p class="adm-empty">No player by that name.</p>';
+  } catch(e){ out.innerHTML = ''; }
+}
+
+async function socialListFollow(ctrl, username, on){
+  await busyClick(ctrl, null, async () => {
+    try { await socialFollow(username, on); await loadSocial(); if ($('#socialSearch').value) socialSearch(); }
+    catch(e){ slip(e.message); }
+  });
+}
+
+async function socialListUnblock(ctrl, username){
+  await busyClick(ctrl, null, async () => {
+    try { await socialBlock(username, false); await loadSocial(); } catch(e){ slip(e.message); }
+  });
 }
 
 boot();

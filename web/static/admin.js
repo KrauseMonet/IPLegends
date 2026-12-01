@@ -38,6 +38,7 @@ function adminTab(tab){
   if (tab === 'rooms') loadRooms();
   if (tab === 'payments') loadPayments();
   if (tab === 'sponsors') loadSponsors();
+  if (tab === 'reports') loadReports();
 }
 
 // --- overview ------------------------------------------------------------------------
@@ -79,7 +80,7 @@ async function loadOverview(){
       ${statTile(o.puzzles_today, 'Puzzles finished today')}
       ${statTile(o.puzzle_players_today, 'Puzzle players today')}
       ${statTile(liveRooms, 'Live rooms')}
-      ${statTile(o.payments_waiting, 'Payments to check')}
+      ${statTile(o.payments_waiting, 'Payments to check')}${statTile(o.reports_open, 'Reports to read')}
     </div>
     <div class="adm-two">
       ${bars(o.signups_by_day, 'New accounts')}
@@ -526,7 +527,7 @@ async function boot(){
   ADM.loaded.overview = true;
   $('#adminBody').classList.remove('hide');
   const tab = location.hash.slice(1);
-  if (['accounts', 'daily', 'puzzles', 'rooms', 'payments'].includes(tab)) adminTab(tab);
+  if (['accounts', 'daily', 'puzzles', 'rooms', 'payments', 'reports'].includes(tab)) adminTab(tab);
 }
 
 boot();
@@ -654,4 +655,33 @@ async function spReport(ctrl, id){
         nowhere, so it is a floor.</p>`;
     el.scrollIntoView({behavior: 'smooth', block: 'start'});
   } catch(e){ el.innerHTML = `<p class="adm-empty">${esc(e.message)}</p>`; }
+}
+
+// --- player reports [A344] -----------------------------------------------------------
+
+const REPORT_LABELS = {name: 'Offensive username', kit: 'Offensive team kit', cheating: 'Cheating', other: 'Something else'};
+
+async function loadReports(){
+  const el = $('#adminReports');
+  const handled = $('#admReportsHandled').checked;
+  let rows;
+  try { rows = await api('/api/admin/reports' + (handled ? '?handled=true' : '')); }
+  catch(e){ el.innerHTML = `<p class="adm-empty">${esc(e.message)}</p>`; return; }
+  if (!rows.length){ el.innerHTML = `<p class="adm-empty">${handled ? 'No closed reports.' : 'No open reports.'}</p>`; return; }
+  el.innerHTML = `<div class="adm-scroll"><table class="adm-table"><thead><tr><th>When</th><th>Player</th><th>Reason</th><th>Note</th><th>From</th><th></th></tr></thead><tbody>${
+    rows.map(r => `<tr>
+      <td>${esc(new Date(r.created_at).toLocaleString())}</td>
+      <td><a href="#" onclick="openAccount(${r.reported_id});return false">@${esc(r.reported)}</a></td>
+      <td>${esc(REPORT_LABELS[r.reason] || r.reason)}</td>
+      <td>${esc(r.note || '–')}</td>
+      <td>@${esc(r.reporter)}</td>
+      <td>${r.handled_at ? 'Closed' : `<button class="act minor" onclick="adminHandleReport(this, ${r.report_id})">Close</button>`}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+async function adminHandleReport(ctrl, id){
+  if (await adminPost(ctrl, `/api/admin/reports/${id}/handle`)){
+    slip('Report closed.');
+    loadReports();
+  }
 }

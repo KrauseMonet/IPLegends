@@ -135,7 +135,7 @@ class FakeConn:
         if sql_norm.startswith("insert into game_results"):
             # 028 widened this insert; the fake mirrors the real column list so a row
             # carries its match record and the aggregate below has something to sum.
-            account_id, source, natural_key, champion, m_played, m_won = params
+            account_id, source, natural_key, champion, m_played, m_won, _finish = params  # [A344]
             conflict = any(
                 r[1] == account_id and r[2] == source and r[3] == natural_key
                 for r in self.game_results.values()

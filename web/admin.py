@@ -129,7 +129,8 @@ def overview(conn, today: datetime.date) -> dict:
               where day = %(today)s and finished_at is not null),
             (select count(distinct account_id) from puzzle_results
               where day = %(today)s and finished_at is not null),
-            (select count(*) from premium_passes where status = 'pending' and utr is not null)
+            (select count(*) from premium_passes where status = 'pending' and utr is not null),
+            (select count(*) from player_reports where handled_at is null)
         """, {"today": today}).fetchone()
     rooms_by_status = {s: n for s, n in conn.execute(
         "select status, count(*) from rooms group by status order by status")}
@@ -142,6 +143,7 @@ def overview(conn, today: datetime.date) -> dict:
         "open_lobbies": row[8], "rooms_by_status": rooms_by_status,
         "puzzles_today": row[9], "puzzle_players_today": row[10],
         "payments_waiting": row[11],
+        "reports_open": row[12],      # [A344]
         "signups_by_day": signups, "games_by_day": games,
     }
 
@@ -331,6 +333,34 @@ def set_password(conn, actor: int, target: int, password: str) -> None:
     conn.execute("update accounts set password_hash = %s where account_id = %s",
                  (auth.hash_password(password), target))
     _log(actor, "set the password of", f"account {target}")
+
+
+def reports(conn, handled: bool = False) -> list[dict]:
+    """[A344] Player reports, newest first, with both usernames."""
+    rows = conn.execute(
+        """
+        select r.report_id, r.reason, r.note, r.created_at, r.handled_at,
+               r.reporter_id, a.username, r.reported_id, b.username
+          from player_reports r
+          join accounts a on a.account_id = r.reporter_id
+          join accounts b on b.account_id = r.reported_id
+         where (r.handled_at is not null) = %s
+         order by r.created_at desc limit 200
+        """, (handled,)).fetchall()
+    return [{"report_id": i, "reason": reason, "note": note, "created_at": at.isoformat(),
+             "handled_at": h.isoformat() if h else None,
+             "reporter_id": rid, "reporter": ru, "reported_id": pid, "reported": pu}
+            for i, reason, note, at, h, rid, ru, pid, pu in rows]
+
+
+def handle_report(conn, actor: int, report_id: int) -> None:
+    row = conn.execute(
+        "update player_reports set handled_at = now(), handled_by = %s "
+        "where report_id = %s and handled_at is null returning report_id",
+        (actor, report_id)).fetchone()
+    if row is None:
+        raise AdminError("no open report with that number")
+    _log(actor, "closed", f"report {report_id}")
 
 
 def mark_verified(conn, actor: int, target: int) -> None:

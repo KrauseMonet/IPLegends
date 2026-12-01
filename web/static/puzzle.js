@@ -182,32 +182,49 @@ function pzBoardRowHtml(r, game){
     : `${r.elapsed_ms != null ? pzFmtTime(r.elapsed_ms) : ''}${r.bonus ? ' · rarity ' + r.bonus : ''}`;
   return `<div class="pzb-row${r.you ? ' you' : ''}${r.rank <= 3 ? ' top' : ''}">
     <span class="pzb-rank">${r.rank}</span>${sideBadge(side, 'pzb-badge')}
-    <span class="pzb-name">${esc(r.username)}${r.you ? ' <em>you</em>' : ''}</span>
+    <span class="pzb-name">${playerLink(r.username)}${r.you ? ' <em>you</em>' : ''}</span>
     <span class="pzb-note">${esc(note)}</span><b class="pzb-pts">${game === 'trio'
       ? (r.distance == null ? '–' : r.distance === 0 ? 'exact' : '±' + Number(r.distance).toLocaleString('en-IN'))
       : r.points}</b></div>`;
 }
 
-function pzBoardHtml(data, signedIn){
+function pzBoardHtml(data, signedIn, scope){
   const game = data.game;
+  const following = scope === 'following';
+  // [A344] Signed in, a board can show just you and the players you follow.
+  const tabs = signedIn ? boardScopeTabs(scope, 'pzPickScope') : '';
   const head = `<div class="pzb-head"><span>${esc(data.label)} · today</span>
-    <em>${data.finished ? data.finished + ' finished' : ''}</em></div>`;
+    <em>${data.finished ? data.finished + (following ? ' you follow' : ' finished') : ''}</em></div>${tabs}`;
   if (!data.rows.length)
-    return head + `<div class="pzb-empty">Nobody has finished ${game === 'overall' ? 'a puzzle' : 'this one'} today yet.
-      ${signedIn ? 'Yours could be the first name here.' : 'Sign in and yours could be the first.'}</div>`;
+    return head + `<div class="pzb-empty">${following
+      ? 'Nobody you follow has finished this today. Find players to follow from your <a href="/profile">profile</a>.'
+      : `Nobody has finished ${game === 'overall' ? 'a puzzle' : 'this one'} today yet.
+      ${signedIn ? 'Yours could be the first name here.' : 'Sign in and yours could be the first.'}`}</div>`;
   const rows = data.rows.map(r => pzBoardRowHtml(r, game)).join('');
   const me = data.me ? `<div class="pzb-gap">⋯</div>${pzBoardRowHtml(data.me, game)}` : '';
   return head + rows + me;
 }
 
+let PZ_BOARD_LAST = null;     // the last board drawn, so a tab can redraw it [A344]
+
 async function pzLoadBoard(game, targetSel, date){
   const el = $(targetSel);
   if (!el) return null;
+  PZ_BOARD_LAST = {game, targetSel, date};
+  const signedIn = await pzSignedIn();
+  const scope = signedIn ? boardScope() : 'everyone';
+  const params = [date ? 'date=' + date : '', scope === 'following' ? 'scope=following' : '']
+    .filter(Boolean).join('&');
   try {
-    const data = await api(`/api/puzzles/board/${game}${date ? '?date=' + date : ''}`);
-    el.innerHTML = pzBoardHtml(data, await pzSignedIn());
+    const data = await api(`/api/puzzles/board/${game}${params ? '?' + params : ''}`);
+    el.innerHTML = pzBoardHtml(data, signedIn, scope);
     return data;
   } catch(e){ el.innerHTML = ''; return null; }       // a board that will not load must not hide the result
+}
+
+function pzPickScope(scope){
+  setBoardScope(scope);
+  if (PZ_BOARD_LAST) pzLoadBoard(PZ_BOARD_LAST.game, PZ_BOARD_LAST.targetSel, PZ_BOARD_LAST.date);
 }
 
 // After a daily is finished: record it if signed in, say how it ranked, and show the board.

@@ -61,6 +61,7 @@
     { "src": "/hall", "dest": "/web/static/hall.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/premium", "dest": "/web/static/premium.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/(verify|reset)", "dest": "/web/static/account.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
+    { "src": "/u/[^/]+", "dest": "/web/static/user.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/sponsor", "dest": "/web/static/sponsor.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/admin", "dest": "/web/static/admin.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/records", "dest": "/web/static/records.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },

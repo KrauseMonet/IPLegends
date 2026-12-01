@@ -94,7 +94,8 @@ OPERATIONAL_TABLES = {"rooms", "room_players",
                       "puzzle_results", "puzzle_picks", "career_results",
                       "premium_passes", "career_slots", "dynasties", "dynasty_careers",
                       "sponsor_bookings", "sponsor_counts", "sponsor_enquiries",
-                      "email_tokens"}  # [A343]
+                      "email_tokens",  # [A343]
+                      "follows", "blocks", "player_reports"}  # [A344]
 
 # Who the bowler gets a wicket for. Check 8 asserts these two sets between them account
 # for every kind in the archive, so a kind added later cannot fall silently between them.

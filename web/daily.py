@@ -1013,19 +1013,22 @@ def reset_attempt(conn, challenge_date, account_id: int) -> bool:
 _BOARD_ORDER = "objective_met desc, margin desc, bonus_points desc, completed_at asc"
 
 
-def leaderboard(conn, challenge_date, limit: int = 50) -> list[dict]:
+def leaderboard(conn, challenge_date, limit: int = 50, only: set[int] | None = None) -> list[dict]:
     """Today's board, best first. `completed_at` breaks a full tie so the order is total
     and stable -- without it two identical scores could swap places between requests, which
-    reads as the board being wrong."""
+    reads as the board being wrong. `only` [A344] keeps just those accounts (a Following
+    board); the order is the same, so their ranks are among themselves."""
     rows = conn.execute(
         f"""
         select a.username, r.objective_met, r.margin, r.bonus_points, r.bonuses,
                a.kit_name, a.kit_monogram, a.kit_colour
           from daily_results r join accounts a using (account_id)
          where r.challenge_date = %s
+           and (%s::int[] is null or r.account_id = any(%s::int[]))
          order by {_BOARD_ORDER}
          limit %s
-        """, (challenge_date, limit)).fetchall()
+        """, (challenge_date, sorted(only) if only is not None else None,
+              sorted(only) if only is not None else None, limit)).fetchall()
     return [{"username": u, "objective_met": met, "margin": m,
              "bonus_points": bp, "bonuses": list(bs or []),
              "kit": {"name": kn, "monogram": km, "colour": kc} if kn is not None else None}

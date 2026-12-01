@@ -936,6 +936,35 @@ def room_journey(room: Room, replay: RoomMatchReplay, pid: str) -> RoomJourney |
     )
 
 
+# [A344] Where a knockout exit puts a player. A Qualifier 1 loser is not here: they get a
+# second life in Qualifier 2 (A82), so their tournament never ends on Qualifier 1.
+EXIT_PLACE = {"Final": 2, "Qualifier 2": 3, "Semi-final 1": 3, "Semi-final 2": 3,
+              "Eliminator": 4}
+
+
+def room_finish(replay: RoomMatchReplay, pid: str) -> int | None:
+    """Where `pid` finished, once their tournament is over: 1 the champion, 2 the beaten
+    finalist, 3 a Qualifier 2 or semi-final loser (both semi losers share 3rd), 4 the
+    Eliminator loser, and in a league a side that missed the top four takes its table
+    position. None while still alive. Read off the elimination and the table the replay
+    already decided, never re-simulated."""
+    if pid == replay.champion_pid:
+        return 1
+    if pid not in replay.eliminated_pids:
+        return None
+    last = None
+    for e in replay.results:
+        if pid in (e.home_pid, e.away_pid):
+            last = e.stage      # "league" is no exit place, so a side out after it reads the table
+    if last in EXIT_PLACE:
+        return EXIT_PLACE[last]
+    if replay.table:
+        for place, row in enumerate(replay.table, 1):
+            if row.pid == pid:
+                return place
+    return None
+
+
 def room_match_state(conn, code: str, deck, model) -> tuple[Room, RoomMatchReplay]:
     """Poll: reuses `rooms.room_state`'s own loader (a no-op resolve once the draft is
     complete) and replays the match phase on top -- then, if this room has been sitting

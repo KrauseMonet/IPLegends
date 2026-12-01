@@ -44,6 +44,7 @@ from game.site import SITE_NAME
 from web import house_rules  # [A331]
 from web import accounts
 from web import email_auth, mail  # [A343]
+from web import social, social_routes  # [A344]
 from web import admin as admin_lib
 from web.crests import all_crests, crest_url, unambiguous_crest
 from web import auction_session
@@ -191,6 +192,7 @@ app.include_router(career_routes.router)
 app.include_router(premium_routes.router)
 app.include_router(replay_routes.router)
 app.include_router(sponsor_routes.router)
+app.include_router(social_routes.router)  # [A344]
 
 STATIC = pathlib.Path(__file__).parent / "static"
 class _CachedStatic(StaticFiles):
@@ -375,6 +377,12 @@ def hall_page() -> FileResponse:
     """Every saved career, the profile's Hall of Fame shown in full. Client-side sign-in
     check, as /profile."""
     return FileResponse(STATIC / "hall.html")
+
+
+@app.get("/u/{username}", include_in_schema=False)
+def player_page(username: str) -> FileResponse:
+    """[A344] A player's page; user.js reads the name from the path and asks /api/players."""
+    return FileResponse(STATIC / "user.html")
 
 
 @app.get("/verify", include_in_schema=False)
@@ -3561,6 +3569,22 @@ def admin_password(account_id: int, body: AdminPasswordIn, request: Request,
     return {"ok": True}
 
 
+@app.get("/api/admin/reports")
+def admin_reports(request: Request, response: Response, handled: bool = False) -> list[dict]:
+    """[A344] Player reports, newest first: open ones by default."""
+    _admin(request, response)
+    with _db() as conn:
+        return admin_lib.reports(conn, handled)
+
+
+@app.post("/api/admin/reports/{report_id}/handle")
+def admin_handle_report(report_id: int, request: Request, response: Response) -> dict:
+    actor = _admin(request, response)
+    with _db() as conn:
+        _admin_action(admin_lib.handle_report, conn, actor, report_id)
+    return {"ok": True}
+
+
 @app.post("/api/admin/accounts/{account_id}/verify")
 def admin_mark_verified(account_id: int, request: Request, response: Response) -> dict:
     actor = _admin(request, response)
@@ -4495,13 +4519,25 @@ def daily_reset(request: Request) -> DailyOut:
 
 
 @app.get("/api/daily/leaderboard", response_model=list[DailyBoardRow])
-def daily_board(limit: int = 50) -> list[DailyBoardRow]:
+def daily_board(request: Request, response: Response, limit: int = 50,
+                scope: Literal["everyone", "following"] = "everyone") -> list[DailyBoardRow]:
     """Public to everyone, signed in or not. Not gated on having played: seeing what today
     asked and who is doing well is most of the reason to come back tomorrow, and for a
-    signed-out visitor it is most of the reason to make an account."""
+    signed-out visitor it is most of the reason to make an account.
+
+    `scope=following` [A344] keeps the caller and the players they follow, ranked among
+    themselves; it depends on who is asking, so it is never cached."""
+    only = None
+    if scope == "following":
+        response.headers["Cache-Control"] = "no-store"
+        me = _current_account_id(request)
+        if me is None:
+            raise HTTPException(status_code=401, detail="sign in to see the people you follow")
     with _db() as conn:
         day = daily_lib.ensure_day(conn, _today(), STATE["deck"], STATE["model"])
-        rows = daily_lib.leaderboard(conn, day.challenge_date, limit)
+        if scope == "following":
+            only = social.following_ids(conn, me) | {me}
+        rows = daily_lib.leaderboard(conn, day.challenge_date, limit, only=only)
     return [DailyBoardRow(rank=i, margin_words=daily_lib.outcome_words(
                               day.scenario, r["objective_met"], r["margin"]), **r)
             for i, r in enumerate(rows, 1)]
@@ -5395,7 +5431,8 @@ def room_save(code: str, body: SaveResultIn, request: Request) -> SaveResultOut:
         natural_key = f"{code}:{room.seed}:{body.player_id}" + (f":run{run}" if run else "")
         saved = accounts.save_game_result(
             conn, account_id, "room", natural_key, journey.champion, squad,
-            matches_played=journey.played, matches_won=journey.won)
+            matches_played=journey.played, matches_won=journey.won,
+            finish=room_match_lib.room_finish(replay, body.player_id))   # [A344]
     return SaveResultOut(saved=saved, already_saved=not saved)
 
 

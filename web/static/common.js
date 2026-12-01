@@ -1145,3 +1145,28 @@ async function installApp(btn){
   }
   slip('Use your browser menu — look for "Install" or "Add to Home Screen".');
 }
+
+// [A344] Social. A username anywhere on a board links to that player's page, and a board
+// remembers whether this browser last looked at Everyone or Following (a per-viewer
+// convenience, so localStorage, and the page works without it).
+function playerHref(username){ return '/u/' + encodeURIComponent(username); }
+
+function playerLink(username, inner){
+  return `<a class="player-link" href="${playerHref(username)}">${inner == null ? esc(username) : inner}</a>`;
+}
+
+const BOARD_SCOPE_KEY = 'iplegends_board_scope';
+function boardScope(){
+  try { return localStorage.getItem(BOARD_SCOPE_KEY) === 'following' ? 'following' : 'everyone'; }
+  catch(e){ return 'everyone'; }
+}
+function setBoardScope(scope){
+  try { localStorage.setItem(BOARD_SCOPE_KEY, scope); } catch(e){ /* blocked storage */ }
+}
+
+function boardScopeTabs(scope, onPick){
+  return `<div class="board-scope" role="tablist">
+    <button class="board-scope-b${scope === 'everyone' ? ' sel' : ''}" onclick="${onPick}('everyone')">Everyone</button>
+    <button class="board-scope-b${scope === 'following' ? ' sel' : ''}" onclick="${onPick}('following')">Following</button>
+  </div>`;
+}

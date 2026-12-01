@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from game import badges, bingo, ground, guess as guess_game, puzzle_number, puzzle_results as pr, rarity, trio as trio_game, xi as xi_game
+from web import social  # [A344]
 from web import (admin as admin_lib, auth, bingo_routes, daily as daily_lib, db, ground_routes, puzzle_results,
                  trio_routes, xi_routes)
 
@@ -504,20 +505,35 @@ def _row_out(row: dict, mine: int | None, overall_board: bool) -> BoardRowOut:
 
 
 @router.get("/api/puzzles/board/{game}", response_model=BoardOut)
-def board(game: str, request: Request, response: Response, date: str | None = None) -> BoardOut:
+def board(game: str, request: Request, response: Response, date: str | None = None,
+          scope: Literal["everyone", "following"] = "everyone") -> BoardOut:
     """One day's board for a game, or `overall` for the combined one. Public: a leaderboard is a
     thing to look at before you have played. If the caller is signed in and not among the top
-    rows, their own row comes back as `me` so they can still find themselves."""
+    rows, their own row comes back as `me` so they can still find themselves.
+
+    `scope=following` [A344] keeps the caller and the players they follow, renumbered among
+    themselves. Points, rarity and the overall shares are the whole day's (a share is of the
+    day's BEST, whoever made it), so a Following board is a view of the real board, never a
+    second scoring. It depends on who asks, so it is never cached."""
     if game not in GAME_LABELS:
         raise HTTPException(status_code=404, detail="No such board.")
     response.headers["Cache-Control"] = "private, max-age=10"
     day = _board_date(date)
     mine = _soft_account(request)
+    if scope == "following":
+        response.headers["Cache-Control"] = "no-store"
+        if mine is None:
+            raise HTTPException(status_code=401, detail="sign in to see the people you follow")
     g = ground_routes.ground()
     t = trio_routes.trio()
     with db.connection() as conn:
         rows = (puzzle_results.overall(conn, day, g, t) if game == "overall"
                 else puzzle_results.board(conn, game, day, g, limit=0, t=t))
+        if scope == "following":
+            keep = social.following_ids(conn, mine) | {mine}
+            rows = [dict(r) for r in rows if r["account_id"] in keep]
+            for i, r in enumerate(rows, 1):
+                r["rank"] = i
     out = [_row_out(r, mine, game == "overall") for r in rows]
     top = out[:BOARD_TOP]
     me = next((r for r in out[BOARD_TOP:] if r.you), None)

@@ -212,8 +212,11 @@ async function showDone(){
   const done = $('#dailyDone');
   done.classList.remove('hide');
 
+  // [A344] Signed in, the board can show just you and the players you follow.
+  const scope = d.anonymous ? 'everyone' : boardScope();
   let board = [];
-  try { board = await api('/api/daily/leaderboard'); } catch(e){ /* the result still stands */ }
+  try { board = await api('/api/daily/leaderboard' + (scope === 'following' ? '?scope=following' : '')); }
+  catch(e){ /* the result still stands */ }
 
   let teams = '', stars = '', tint = {cls: '', style: ''}, won = null;
   if (m){
@@ -271,8 +274,11 @@ async function showDone(){
     <div class="db">
       <div class="db-head"><span>Today's leaderboard</span><em>${board.length
         ? `${board.length} played` : ''}</em></div>
+      ${d.anonymous ? '' : boardScopeTabs(scope, 'dailyPickScope')}
       ${board.length ? board.map(boardRow).join('')
-        : '<div class="db-empty">Nobody has finished today yet. Yours could be the first name here.</div>'}
+        : scope === 'following'
+          ? '<div class="db-empty">Nobody you follow has played today. Find players to follow from your <a href="/profile">profile</a>.</div>'
+          : '<div class="db-empty">Nobody has finished today yet. Yours could be the first name here.</div>'}
       <p class="db-foot">${d.anonymous
         ? `Sign in and this result is saved to your account and ranked, with no need to play
            it again. Every day you play counts toward a streak.`
@@ -281,6 +287,8 @@ async function showDone(){
 }
 
 function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function dailyPickScope(scope){ setBoardScope(scope); showDone(); }
 
 function rankChip(d){
   if (d.rank) return `<span class="dr-chip"><i>Rank</i><b>#${d.rank}</b> of ${d.players_today}</span>`;
@@ -297,7 +305,7 @@ function boardRow(b){
   return `<div class="db-row${you ? ' you' : ''}${b.rank <= 3 ? ' top' : ''}">
       <span class="db-rank">${b.rank}</span>
       ${sideBadge(side, 'db-badge')}
-      <span class="db-name">${esc(b.username)}${you ? ' <em>you</em>' : ''}</span>
+      <span class="db-name">${playerLink(b.username)}${you ? ' <em>you</em>' : ''}</span>
       <span class="db-met ${b.objective_met ? 'y' : 'n'}" title="${b.objective_met ? 'Challenge met' : 'Challenge missed'}">${b.objective_met ? '✓' : '✕'}</span>
       <span class="db-margin">${esc(b.margin_words)}</span>
       <span class="db-bonus">${b.bonus_points ? '+' + b.bonus_points : ''}</span>

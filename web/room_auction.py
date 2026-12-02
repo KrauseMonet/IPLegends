@@ -965,14 +965,15 @@ def limit(room, deck: Deck, player_id: str, maximum: int, lot: int | None = None
 def pass_lot(room, deck: Deck, player_id: str, scope: str, lot: int | None = None,
              round_name: str | None = None) -> RoomAuctionReplay:
     r = replay(room, deck)
-    team = _seat(r, player_id)
-    _check_lot(r, lot, round_name)
-    if scope == "lot" and team.index in r.passed:
-        return r                              # already passed: a retried request
     if scope != "lot" and player_id != room.host_id:
         # [A171] Skipping a set or skipping to the end moves the whole room on, so it is
         # the host's call alone, like advancing a round. [A249] So is skipping one player.
         raise AuctionRoomError("only the host can skip ahead")
+    # [A345] a skip needs no team: the host may be running the room without playing
+    team = _seat(r, player_id) if scope == "lot" else None
+    _check_lot(r, lot, round_name)
+    if scope == "lot" and team.index in r.passed:
+        return r                              # already passed: a retried request
     kind = {"lot": "pass", "set": "skip_set", "all": "skip_all", "player": "skip_lot"}[scope]
     return record(room, deck, {"k": kind, "seat": player_id, "lot": r.lot.index,
                                "r": r.round_no})
@@ -1148,9 +1149,11 @@ def trade_ready(room, deck: Deck, player_id: str, on: bool) -> RoomAuctionReplay
 
 def end_trades(room, deck: Deck, player_id: str) -> RoomAuctionReplay:
     """The host closes the window for everyone, like a skip [A171]."""
-    r, _h = _trade_seat(room, deck, player_id)
     if player_id != room.host_id:
         raise AuctionRoomError("only the host can close the trade window")
+    r = replay(room, deck)
+    if r.phase != "trade":
+        raise AuctionRoomError("the trade window is closed")
     return record(room, deck, {"k": "trade_end", "seat": player_id})
 
 

@@ -192,7 +192,10 @@ async function roomListOpenRooms(){
               · ${esc(r.host_name)}'s room</span>
           </span>
         </span>
-        <button class="act" onclick="joinOpenRoom('${r.code}', this)">Enter →</button>
+        <span class="actions" style="gap:8px;flex-wrap:nowrap">
+          ${r.watchable ? `<button class="act minor" onclick="watchRoom('${r.code}', this)">Watch</button>` : ''}
+          <button class="act" onclick="joinOpenRoom('${r.code}', this)">Enter →</button>
+        </span>
       </div>`).join('');
   } catch(e){ /* a transient poll failure isn't worth interrupting the user over */ }
 }
@@ -203,6 +206,20 @@ async function joinOpenRoom(code, ctrl){
     try {
       const r = await api(`/api/rooms/${code}/join`, {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({name, kit: savedKit()})});
+      enterRoom(code, r.player_id);
+    } catch(e){ slip(e.message); }
+  });
+}
+
+// [A345] Watch a Pro auction room: no seat, at any stage, with a name only.
+async function watchRoom(code, ctrl){
+  code = (code || $('#joinCode').value || '').trim().toUpperCase();
+  if (!code){ slip('Enter a room code.'); return; }
+  const name = currentName();
+  await busyClick(ctrl, 'Opening…', async () => {
+    try {
+      const r = await api(`/api/rooms/${code}/watch`, {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({name})});
       enterRoom(code, r.player_id);
     } catch(e){ slip(e.message); }
   });
@@ -244,7 +261,10 @@ async function joinRoom(ctrl){
       const r = await api(`/api/rooms/${code}/join`, {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({name, kit: savedKit()})});
       enterRoom(code, r.player_id);
-    } catch(e){ slip(e.message); }
+    } catch(e){
+      // [A345] a started or full room can still be watched, if it is a Pro auction room
+      slip(/started|full/.test(e.message) ? `${e.message}. If it's a Pro auction room, press Watch to follow it.` : e.message);
+    }
   });
 }
 
@@ -325,6 +345,13 @@ boot().then(() => {
   // carries the code it couldn't resolve so the join tab can be pre-filled instead of
   // making the visitor retype it.
   const q = new URLSearchParams(location.search);
+  const watch = q.get('watch');                       // [A345] a watch link
+  if (watch){
+    pickSetupTab('join');
+    $('#joinCode').value = watch.toUpperCase();
+    $('#joinWatchNote').classList.remove('hide');
+    return;
+  }
   const code = q.get('code');
   if (code){
     pickSetupTab('join');

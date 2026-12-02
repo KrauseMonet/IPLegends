@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=07561c4a9c">
+<link rel="stylesheet" href="/static/style.css?v=7ba575d2d5">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -194,6 +194,10 @@
         <input id="roomNameJoin" class="room-input" placeholder="Your name" maxlength="40"
           style="margin-top:12px">
         <button class="go" onclick="joinRoom(this)">Join the room →</button>
+        <!-- [A345] A Pro auction room can be watched at any stage, no seat needed. -->
+        <p class="room-note hide" id="joinWatchNote" style="margin-top:14px">You've been sent a
+          watch link: enter your name and press Watch.</p>
+        <button class="act" style="margin-top:10px" onclick="watchRoom(null, this)">Watch instead</button>
       </div>
 
       <div style="margin-top:30px">
@@ -283,6 +287,6 @@
 
 <script src="/static/common.js?v=92f7416c9c"></script>
 <script src="/static/auth.js?v=f69dfa3d27"></script>
-<script src="/static/rooms-setup.js?v=f2e88b0cca"></script>
+<script src="/static/rooms-setup.js?v=e74f7c36e2"></script>
 </body>
 </html>

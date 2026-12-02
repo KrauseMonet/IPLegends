@@ -48,6 +48,69 @@ function copyRoomLink(){
     .catch(() => slip(url));
 }
 
+// --- watching [A345] -------------------------------------------------------------------------
+//
+// A Pro auction room can be watched: its host may run it without a seat, and anyone with the
+// watch link may follow it at any stage. A watcher is never a seat, so "am I watching" is
+// simply "am I not one of the players" -- the host running the room without playing included.
+function roomIsWatching(){
+  return !!(ROOM && MY_PID && !ROOM.players.some(p => p.player_id === MY_PID));
+}
+window.roomIsWatching = roomIsWatching;
+
+function copyWatchLink(){
+  const url = `${location.origin}/rooms?watch=${ROOM_CODE}`;
+  navigator.clipboard.writeText(url)
+    .then(() => slip('Watch link copied — anyone can follow the room with it, at any stage.'))
+    .catch(() => slip(url));
+}
+
+function renderLobbyWatch(r){
+  const wrap = $('#lobbyWatchWrap');
+  if (!wrap) return;
+  const host = MY_PID === r.host_id;
+  const auction = r.game !== 'draft';
+  wrap.classList.toggle('hide', !(r.watch_open || (host && auction)));
+  if (!r.watch_open){
+    if (host && auction) $('#lobbyWatch').innerHTML = `<div class="note">Make this a Pro room to run the
+      auction without playing in it, and to let anyone watch with a link.</div>`;
+    $('#lobbyWatchCount').textContent = '';
+    return;
+  }
+  $('#lobbyWatchCount').textContent = `${r.watchers.length} of ${r.watchers_max} · the bidding, every squad, every match`;
+  const choice = host
+    ? `<div class="room-choices">
+         <button class="room-choice${r.host_watching ? '' : ' sel'}" onclick="setHostWatch(false, this)">I'm playing</button>
+         <button class="room-choice${r.host_watching ? ' sel' : ''}" onclick="setHostWatch(true, this)">Host without playing</button>
+       </div>
+       <div class="note" style="margin-top:6px">${r.host_watching
+         ? 'You run the room — start, pause, skip, pace the matches — without a franchise, so every seat is free for someone else.'
+         : 'Give up your seat to run the auction without bidding in it.'}</div>`
+    : '';
+  const names = r.watchers.length
+    ? `<div class="dr-chips" style="margin-top:8px">${r.watchers.map(n => `<span class="dr-chip">${esc(n)}</span>`).join('')}</div>`
+    : '<div class="note" style="margin-top:8px">Nobody watching yet.</div>';
+  $('#lobbyWatch').innerHTML = `${choice}${names}
+    <div class="actions" style="margin-top:10px">
+      <button class="act" onclick="copyWatchLink()">Copy watch link</button>
+    </div>`;
+}
+
+async function setHostWatch(on, ctrl){
+  if (!ROOM || !!ROOM.host_watching === on) return;
+  await busyClick(ctrl, null, async () => {
+    const myGen = ++ROOM_GEN;
+    try {
+      const room = await roomApi(`/api/rooms/${ROOM_CODE}/host-watch`, {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({player_id: MY_PID, on})});
+      if (myGen !== ROOM_GEN) return;
+      applyRoom(room);
+      renderRoom();
+    } catch(e){ slip(e.message); }
+  });
+}
+
 let ROOM_CODE = null, MY_PID = null, ROOM = null, ROOM_POLL = null, ROOM_PENDING = null;
 // The highest room `version` (migration 030) this client has already applied. Several
 // seats poll the same room on their own timers and a response can take longer than the
@@ -269,6 +332,15 @@ function clearRoomSession(){
 // the browser goes home. Mirrors the single-page app's old go('home') exactly, minus
 // the parts that were about switching to a DIFFERENT section of the same page.
 function leaveRoomAndGoHome(){
+  // [A345] A watcher holds no seat, so there is nothing to keep or come back to.
+  if (ROOM_CODE && ROOM && roomIsWatching() && MY_PID !== ROOM.host_id){
+    api(`/api/rooms/${ROOM_CODE}/unwatch`, {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({player_id: MY_PID}), retry: false}).catch(() => {});
+    forgetLeftRoom(ROOM_CODE);
+    clearRoomSession();
+    location.href = '/';
+    return;
+  }
   // [A170] Once a room has started your seat cannot be freed -- it stays, and the room
   // plays on for you. Forgetting its id used to lock you out for good, because joining
   // by code is refused after the lobby. So it is kept under its own key: home does not
@@ -434,7 +506,8 @@ async function pollRoom(now){
     if (!(ROOM && ROOM.status === 'drafting')) return;
     if (now !== true && since < ROOM_POLL_HIDDEN_MS - 100) return;
   }
-  if (now !== true && !roomClockLive() && since < ROOM_POLL_IDLE_MS - 100) return;
+  // [A345] A watcher polls every two seconds even on a live clock: nothing they do races it.
+  if (now !== true && (!roomClockLive() || roomIsWatching()) && since < ROOM_POLL_IDLE_MS - 100) return;
   ROOM_POLL_INFLIGHT = true;
   ROOM_POLL_STARTED = Date.now();
   const started = ROOM_POLL_STARTED;
@@ -624,6 +697,9 @@ function renderRoomFailed(r){
   // used to stop here, when a stranded room was a dead end with nothing left to learn.
   $('#roomFailedCode').textContent = r.code;
   $('#roomFailedReason').textContent = r.failure_reason || '';
+  // [A345] a watcher has no seat to play again with; the host running the room does
+  const again = document.querySelector('#roomFailed [onclick^="roomPlayAgain"]');
+  if (again) again.classList.toggle('hide', roomIsWatching() && MY_PID !== r.host_id);
 }
 
 function renderRoomLobby(r){
@@ -655,6 +731,7 @@ function renderRoomLobby(r){
   $('#lobbyFranchiseWrap').classList.toggle('hide', !auction);
   if (auction) renderLobbyFranchises(r);
   renderLobbyPro(r);
+  renderLobbyWatch(r);
   $('#lobbyRulesWrap').classList.toggle('hide', !auction || (!r.pro && MY_PID !== r.host_id));
   if (auction) renderLobbyRules(r);
   const extras = auction && r.game !== 'mini';     // [A301] no trades or legends in a mini
@@ -700,9 +777,16 @@ function renderRoomLobby(r){
   }
   if (open > shown) seats.push(`<div class="lb-seat empty more"><span class="lb-who"><b>+${open - shown}</b>
     <em>more open seat${open - shown === 1 ? '' : 's'}</em></span></div>`);
+  // [A345] A host running the room without playing holds no seat but is still in it.
+  if (r.host_watching) seats.unshift(`<div class="lb-seat watching${amHost ? ' me' : ''}">
+      <span class="lb-mark">${sideBadge({short: r.host_name})}</span>
+      <span class="lb-who"><span class="lb-name"><b>${esc(r.host_name)}</b><b class="lb-tag host">Host</b>${
+        amHost ? '<b class="lb-tag you">You</b>' : ''}</span><em>hosting without playing</em></span></div>`);
   $('#lobbyPlayers').innerHTML = seats.join('');
   $('#lobbyStartBtn').classList.toggle('hide', !amHost);
   $('#lobbyWaitNote').classList.toggle('hide', amHost);
+  $('#lobbyWaitNote').textContent = roomIsWatching()
+    ? "You're watching. The auction starts when the host is ready." : 'Waiting for the host to start.';
 }
 
 // --- team kits [A151] ------------------------------------------------------------------------
@@ -755,7 +839,7 @@ function renderLobbyFranchises(r){
     const mine = owner && owner.player_id === MY_PID;
     const taken = owner && !mine;
     return franchiseButton(s, name,
-      `${taken ? 'disabled' : ''} onclick="chooseRoomFranchise('${s}', this)" title="${name}"`,
+      `${taken || roomIsWatching() ? 'disabled' : ''} onclick="chooseRoomFranchise('${s}', this)" title="${name}"`,
       `<span class="auc-fr-owner">${owner ? esc(owner.name) : ''}</span>`)
       .replace('class="auc-fr ', `class="auc-fr${mine ? ' sel' : ''}${taken ? ' taken' : ''} `);
   }).join('');
@@ -1037,7 +1121,8 @@ function renderLobbyLegends(r){
        </select><button class="act" onclick="chooseRoomLegend(this, ${slot})">Bring him</button></div>`;
   // [A311] one picker per legend you may bring; the next appears once the one before is chosen
   const pickers = () => Array.from({length: Math.min(slots, mine.length + 1)}, (_, i) => picker(i)).join('');
-  const mineHtml = !ME || !ME.account_id
+  const mineHtml = roomIsWatching() ? ''                      // [A345] no seat, no legend
+    : !ME || !ME.account_id
     ? `<div class="note">Sign in to bring one of your saved careers. <button class="act" onclick="openAuthModal('login')">Sign in</button></div>`
     : ROOM_HALL === null ? '<div class="note">Loading your Hall of Fame…</div>'
     : !ROOM_HALL.length ? '<div class="note">You have no saved careers yet. Finish one in <a href="/career">Build a Career</a>.</div>'
@@ -1172,6 +1257,8 @@ window.roomAuctionPost = async (path, body) => {
   return null;
 };
 window.roomAuctionSetsUrl = () => `/api/rooms/${ROOM_CODE}/auction/sets`;   // [A172]
+window.roomAuctionSquadUrl = team => `/api/rooms/${ROOM_CODE}/auction/squad?`
+  + new URLSearchParams({team});                                              // [A345]
 window.roomAuctionReportUrl = () => `/api/rooms/${ROOM_CODE}/auction/report?`    // [A232]
   + new URLSearchParams({player_id: MY_PID});
 window.roomTradeCheckUrl = (to, give, get) => `/api/rooms/${ROOM_CODE}/auction/trade-check?`
@@ -1787,7 +1874,11 @@ function renderRoomStartReview(m){
   const me = ROOM.players.find(p => p.player_id === MY_PID);
   const el = $('#roomMatchBody');
   if (!me){
-    el.innerHTML = roomCard('Squads complete', 'Waiting for the host', '');
+    // [A345] watching -- the host running the room without a seat still starts the matches
+    el.innerHTML = roomCard('Squads complete', m.you_decide_start ? 'Ready when you are' : 'Waiting for the host',
+      m.you_decide_start ? `<div class="actions rs-actions">
+         <button class="act lead" onclick="roomStartMatches(this)">Start the matches</button>
+       </div>` : '');
     return;
   }
   const rows = me.order.map((got, i) => roomOrderRow(i + 1, got, `${i + 1}`, new Set(), false, true, true));
@@ -1921,6 +2012,7 @@ let ROOM_SAVE_ATTEMPTED = false;
 
 async function maybeSaveRoomResult(){
   if (!ME || !ME.account_id) return;
+  if (roomIsWatching()) return;          // [A345] a watcher played nothing to save
   if (ROOM_SAVE_ATTEMPTED) return;
   ROOM_SAVE_ATTEMPTED = true;
   try {
@@ -1967,7 +2059,9 @@ function showRoomMatchComplete(m){
   // player (not just the host) can fire it; the room resets in place (same code, same
   // seats) and everyone else's next poll picks the reset up on its own (roomPlayAgain's
   // own comment has the why), so this button doesn't need to coordinate with anyone.
-  const playAgainBtn = `<button class="act lead" onclick="roomPlayAgain(this)">Play again</button>`
+  // [A345] a watcher has no seat to play again with; the host running the room does
+  const playAgainBtn = (roomIsWatching() && MY_PID !== (ROOM && ROOM.host_id) ? ''
+    : `<button class="act lead" onclick="roomPlayAgain(this)">Play again</button>`)
     // [A311] a Pro room's host may also run the tournament again with the same squads
     + (ROOM && ROOM.pro && MY_PID === ROOM.host_id
       ? `<button class="act" onclick="roomRunBack(this)" title="A fresh tournament, the same squads">★ Run it back</button>` : '');
@@ -2068,7 +2162,7 @@ function showRoomMatchComplete(m){
       <button class="act" onclick="openRoomAnalysis(this)">Season analysis</button></div>
     ${ROOM && ROOM.game !== 'draft' ? '<div id="roomVerdictHost" class="auc-verdict-host"></div>' : ''}`;
   // [A232] An auction room: the season's verdict on each seat's buys, fetched once.
-  if (ROOM && ROOM.game !== 'draft' && typeof loadAuctionVerdict === 'function')
+  if (ROOM && ROOM.game !== 'draft' && typeof loadAuctionVerdict === 'function' && !roomIsWatching())
     loadAuctionVerdict(`/api/rooms/${ROOM_CODE}/auction/verdict?`
       + new URLSearchParams({player_id: MY_PID}), $('#roomVerdictHost'),
       `room:${ROOM_CODE}:${m.champion}:${m.results.length}`);
@@ -2256,7 +2350,7 @@ boot().then(async () => {
     location.href = '/rooms?code=' + encodeURIComponent(urlCode);
     return;
   }
-  if (!room.players.some(p => p.player_id === saved.playerId)){
+  if (!room.players.some(p => p.player_id === saved.playerId) && !room.you_watch){
     clearRoomSession();   // the seat itself is gone (kicked, or a stale entry) -- for good
     location.href = '/rooms?code=' + encodeURIComponent(urlCode);
     return;

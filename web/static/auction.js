@@ -196,6 +196,34 @@ async function apply(d, animate){
 function saleKey(s){ return s.round + ':' + s.lot; }
 // Your own franchise's row. Not "the human team": in a room several teams are people.
 function yourTeam(d){ return d.teams.find(t => t.short === d.you) || d.teams.find(t => t.human); }
+// [A345] Watching a room: no franchise of your own, so the side panel follows a team of your
+// choosing (a person's, until you click another), fetched on demand rather than carried in
+// every poll.
+let WATCH_TEAM = null, WATCH_SQUAD = null, WATCH_KEY = null;
+function watching(){ return !!(AUCTION_ROOM && window.roomIsWatching && window.roomIsWatching()); }
+function watchedTeam(d){
+  return d.teams.find(t => t.short === WATCH_TEAM) || d.teams.find(t => t.human) || d.teams[0];
+}
+function followTeam(short){
+  if (WATCH_TEAM === short) return;
+  WATCH_TEAM = short; WATCH_SQUAD = null; WATCH_KEY = null;
+  SQUAD_SEEN = new Set();
+  if (A) renderSide();
+}
+async function loadWatchSquad(d, t){
+  const key = `${t.short}:${t.players}:${t.purse}`;
+  const draw = () => renderSquad({...d, squad: WATCH_SQUAD || [], you: t.short, brief: null,
+                                  squad_size: t.size || d.squad_size}, t);
+  draw();
+  if (key === WATCH_KEY) return;
+  WATCH_KEY = key;
+  try {
+    const r = await api(window.roomAuctionSquadUrl(t.short), {retry: false});
+    if (WATCH_TEAM !== null && r.team !== WATCH_TEAM && r.team !== watchedTeam(A).short) return;
+    WATCH_SQUAD = r.squad;
+    if (A) draw();
+  } catch(e){ WATCH_KEY = null; }   // tried again with the next update
+}
 function isRtm(phase){ return phase === 'rtm_use' || phase === 'rtm_match' || phase === 'rtm_raise'; }
 
 // Once a Right to Match question is answered the lot is decided: show its hammer, which
@@ -743,21 +771,27 @@ function supplyHtml(supply, mark){
 
 function renderSide(){
   const d = A;
-  const you = yourTeam(d);
-  $('#aucYouShort').innerHTML = chip(d.you);
+  const watch = watching();
+  const you = watch ? watchedTeam(d) : yourTeam(d);
+  $('#aucYouShort').innerHTML = chip(watch ? you.short : d.you);
+  const head = $('#aucYouShort').previousElementSibling;
+  if (head) head.textContent = watch ? 'Following · click a team' : 'Your purse';
   $('#aucPurse').textContent = cr(you.purse);
-  const open = d.squad_size - you.players;
+  const open = (watch ? you.size || d.squad_size : d.squad_size) - you.players;
   const reserve = you.purse - d.max_bid;
   // [A297] A mini auction need only reach its minimum; the reserve is for those places.
   const owed = d.squad_min != null ? Math.max(0, d.squad_min - you.players) : open;
-  $('#aucReserve').textContent = open === 0 ? 'Squad complete'
+  $('#aucReserve').textContent = watch ? (open === 0 ? 'Squad complete'
+      : `${open} place${open === 1 ? '' : 's'} open${you.owner ? ' · ' + you.owner : ' · computer team'}`)
+    : open === 0 ? 'Squad complete'
     : owed > 1 ? `Must keep ${cr(reserve)} for ${owed - 1} more place${owed - 1 === 1 ? '' : 's'}`
     : d.squad_min != null ? `${open} place${open === 1 ? '' : 's'} open · ${owed ? 'one more to reach ' + d.squad_min : 'squad of ' + d.squad_min + ' reached'}`
     : 'Last place in your squad';
   $('#aucPurseBar').style.width = (100 * you.purse / d.purse_total) + '%';
 
   $('#aucTeams').innerHTML = d.teams.map(t => `
-    <div class="auc-team${t.short === d.you ? ' you' : ''}" data-team="${t.short}">
+    <div class="auc-team${t.short === (watch ? you.short : d.you) ? ' you' : ''}${watch ? ' follow' : ''}" data-team="${t.short}"${
+      watch ? ` onclick="followTeam('${t.short}')" title="Follow ${t.short}"` : ''}>
       ${chip(t.short)}${t.owner ? `<em class="auc-owner">${esc(t.owner)}</em>` : ''}
       <div class="auc-team-bar crest-${t.short}"><i style="width:${100 * t.purse / d.purse_total}%;background:var(--team)"></i></div>
       <b>${cr(t.purse)}</b>
@@ -773,7 +807,8 @@ function renderSide(){
       ${s.team ? `${chip(s.team)}<b class="${tierOf(s.price)}">${cr(s.price)}</b>` : '<b class="dim">unsold</b>'}
     </div>`).join('') || '<div class="note">Nothing sold yet.</div>';
 
-  renderSquad(d, you);
+  if (watch) loadWatchSquad(d, you);
+  else renderSquad(d, you);
 }
 
 // --- your squad ------------------------------------------------------------------------------
@@ -877,6 +912,24 @@ function renderBidControls(){
   $('#aucLive').classList.toggle('hide', !liveMode);
   $('#aucLimit').classList.toggle('hide', liveMode);
   const note = $('#aucNote');
+  // [A345] A watcher sees the price, the leader and the clock, and nothing to press -- but
+  // the host running the room without a seat keeps the skips.
+  const watch = watching();
+  for (const el of [document.querySelector('#aucBidBox .auc-style-switch'), $('#aucPassBtn')])
+    if (el) el.classList.toggle('hide', watch);
+  if (watch){
+    $('#aucLive').classList.add('hide');
+    $('#aucLimit').classList.add('hide');
+    note.textContent = d.paused ? 'Paused by the host.'
+      : d.leader ? `${d.leader} lead at ${cr(d.price)}. You're watching.` : "You're watching.";
+    const host = window.roomIsHost && window.roomIsHost();
+    for (const id of ['#aucSkipLotBtn', '#aucSkipSetBtn', '#aucSkipAllBtn']){
+      const b = $(id);
+      if (b) b.classList.toggle('hide', !host);
+    }
+    startCountdown();
+    return;
+  }
 
   if (!d.can_bid){
     $('#aucBidBtn').disabled = true;

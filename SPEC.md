@@ -2766,6 +2766,38 @@ rather than written (A326):
 Still to come: Predict the Auction and the real register's import (3 December), and live
 sales on 16 December.
 
+### 15.16 Watching an auction room [A345]
+
+Ratified 2026-12-03. In a **Pro** auction room (any of the three auction games; its host holds
+a pass, A311) the host may run the auction without playing in it, and anyone with the code may
+join to watch at any stage, with a name and no account. Watching is free for the viewer.
+
+- **A watcher is never a seat.** `rooms.spectators` (migration 067) maps a watcher's id to
+  their name; watchers are not in `room_players`, so the snake order, the franchises, the
+  auction's "every person has passed" rule, team sides and saved results never see one.
+  Written only by its own one-column statements, never by the room's full save, and joining
+  bumps no `version`.
+- **The host without a seat** ("Host without playing", lobby only) gives up their seat, so
+  ten people can play; any legend they chose goes with it. They keep every host control:
+  start, pause, skip a player, a set or to the end, close the trade window, start and pace the
+  matches, Play again, Run it back. They cannot bid, keep players, answer a Right to Match or
+  pick a twelve, having no team. Taking the seat back needs a free one. Pro cannot be turned
+  off while the host is watching; turning it off ends everyone else's watching. An auction
+  cannot start with nobody seated.
+- **At most 20 watchers** (`WATCHERS_MAX`), the host not counted. Each polls every 2 seconds
+  rather than every second, the same lock-free read a seat makes.
+- **What a watcher sees:** the floor (every bid, the price, the leader, the clock, every
+  team's purse), any team's squad on demand (`GET /api/rooms/{code}/auction/squad?team=`,
+  fetched when the followed team buys, never added to the poll), the sets lists, every match
+  animated, the paper and Season Analysis. Not: a bid box, a brief, private trade offers, a
+  verdict on buys, a saved result. A mini room shows no ratings to a watcher either (A298).
+  Watchers appear to others by name only; a watcher's id is never sent to anyone else.
+- **The data is not gated, only the feature.** Anyone with a room code could already read its
+  state through the API with no id; that is left open (decided with the user), so the pass
+  decides who gets the watch screen, not who can read the raw data.
+
+Watch links are `/rooms?watch=CODE`. Draft rooms cannot be watched.
+
 ## 16. Team kits [A151]
 
 A drafted twelve is a mix of franchises, so it has no crest. It wears a **kit** instead: a

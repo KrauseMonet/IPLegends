@@ -2040,6 +2040,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .auc-team{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;
   padding:6px 6px;border-radius:7px;font-size:12px}
 .auc-team.you{background:rgba(245,184,61,.08);box-shadow:inset 0 0 0 1px rgba(245,184,61,.3)}
+/* [A345] a watcher follows any team by clicking it */
+.auc-team.follow{cursor:pointer}
+.auc-team.follow:hover{background:rgba(255,255,255,.04)}
 .auc-team-bar{height:6px;background:var(--panel-3);border-radius:3px;overflow:hidden}
 .auc-team-bar i{display:block;height:100%;border-radius:3px;transition:width .5s ease}
 .auc-team b{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;min-width:66px;text-align:right}

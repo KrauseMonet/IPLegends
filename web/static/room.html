@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=07561c4a9c">
+<link rel="stylesheet" href="/static/style.css?v=7ba575d2d5">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -79,6 +79,12 @@
         <div class="lb-block">
           <div class="pf-head">Players <em id="lobbyFill"></em></div>
           <div id="lobbyPlayers" class="lb-seats"></div>
+        </div>
+        <!-- [A345] A Pro auction room can be watched: the host may run it without playing,
+             and anyone with the watch link may follow it at any stage. -->
+        <div id="lobbyWatchWrap" class="lb-block hide">
+          <div class="pf-head">Watching <em id="lobbyWatchCount"></em></div>
+          <div id="lobbyWatch" class="lobby-trades"></div>
         </div>
         <!-- [A151] A draft room's lobby: the kit your drafted side will wear. -->
         <div id="lobbyKitWrap" class="lb-block hide">
@@ -599,9 +605,9 @@
 <script src="/static/reveal.js?v=73f681ffab"></script>
 <script src="/static/analysis.js?v=8700575431"></script>
 <script>window.AUCTION_ROOM = true;</script>
-<script src="/static/room.js?v=8c136bb09c"></script>
+<script src="/static/room.js?v=1d5b807076"></script>
 <script src="/static/auction_sound.js?v=afde8f3c8a"></script>
 <script src="/static/auction_report.js?v=9ac3d3581c"></script>
-<script src="/static/auction.js?v=deff629bd2"></script>
+<script src="/static/auction.js?v=aeed330ca0"></script>
 </body>
 </html>

@@ -161,6 +161,30 @@ class Room:
     # `_save_room` can skip rewriting seats nothing changed -- one round trip on every
     # bid and pick. None for a room never read (just created), which always writes them.
     loaded_seats: tuple | None = field(default=None, compare=False, repr=False)
+    # migration 067 -- [A345] the people WATCHING this room, watcher id -> name. Never a
+    # seat: a watcher is not in `players`, so the snake order, the franchises, the
+    # auction's "every person has passed" rule and the saved results never see one. The
+    # host is in here, and not in `players`, while hosting without playing. Written only
+    # by its own one-column statements (`watch_room`, `set_host_watch`), never by
+    # `_save_room`, so a watcher joining cannot be overwritten by a bid saved a moment
+    # later from an older read.
+    spectators: dict = field(default_factory=dict)
+
+    @property
+    def host_watching(self) -> bool:
+        """[A345] The host is hosting without a seat."""
+        return self.host_id in self.spectators and self.host_id not in self.players
+
+    @property
+    def host_name(self) -> str:
+        if self.host_id in self.players:
+            return self.players[self.host_id].name
+        return self.spectators.get(self.host_id) or "Host"
+
+    @property
+    def watchers(self) -> dict:
+        """[A345] The people watching who are not the host."""
+        return {k: v for k, v in self.spectators.items() if k != self.host_id}
 
     @property
     def seats(self) -> int:
@@ -279,7 +303,7 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                extract(epoch from (now() - r.updated_at)) as idle_seconds,
                p.player_id, p.name, p.is_cpu, r.game, p.franchise,
                p.kit_name, p.kit_monogram, p.kit_colour, r.trades, r.legends, r.pro, r.perks,
-               r.rules
+               r.rules, r.spectators
           from rooms r
           left join room_players p on p.room_code = r.code
           {"cross join _lock_bound" if lock else ""}
@@ -308,7 +332,8 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                 trades=bool(rows[0][22]),
                 legends=dict(rows[0][23]) if rows[0][23] is not None else None,
                 pro=bool(rows[0][24]), perks=bool(rows[0][25]),
-                rules=dict(rows[0][26]) if rows[0][26] is not None else None)
+                rules=dict(rows[0][26]) if rows[0][26] is not None else None,
+                spectators=dict(rows[0][27] or {}))
     for row in rows:
         player_id, name, is_cpu, franchise = row[14], row[15], row[16], row[18]
         kit_name, kit_monogram, kit_colour = row[19], row[20], row[21]
@@ -405,6 +430,10 @@ def _save_room(conn, room: Room) -> None:
                                       franchise, kit_name, kit_monogram, kit_colour)
             values {values_sql}
             on conflict (room_code, player_id) do update set
+                -- [A345] the order too: a seat freed and another joined used to leave two
+                -- rows with one seat number, so seat order on the next read was the
+                -- database's arbitrary choice. Rewriting it keeps it the join order.
+                seat_order = excluded.seat_order,
                 franchise = excluded.franchise, kit_name = excluded.kit_name,
                 kit_monogram = excluded.kit_monogram, kit_colour = excluded.kit_colour
             """,
@@ -651,7 +680,13 @@ def set_pro(conn, code: str, player_id: str, on: bool) -> Room:
         raise RoomError("only the host can make this a Pro room")
     if room.status != "lobby":
         raise RoomError("a Pro room is decided before the room starts")
+    if not on and room.host_watching:
+        raise RoomError("take a seat before turning Pro off: watching is a Pro room's")
     room.pro = bool(on)
+    if not room.pro and room.spectators:
+        # [A345] watching comes with a Pro room; the people watching it stop watching
+        conn.execute("update rooms set spectators = '{}'::jsonb where code = %s", (room.code,))
+        room.spectators = {}
     if not room.pro and room.legends:
         room.legends = {pid: seat_legends(room, pid)[:1] for pid in room.legends}
     if not room.pro:
@@ -677,6 +712,101 @@ def set_rules(conn, code: str, player_id: str, raw: dict) -> Room:
     except house_rules.HouseRuleError as exc:
         raise RoomError(str(exc)) from exc
     _save_room(conn, room)
+    return room
+
+
+# --- watching [A345] -------------------------------------------------------------------
+#
+# Ratified by the user 2026-12-03: in a Pro auction room (its host holds a pass) the host
+# may run the auction without playing in it, and anyone with the code may join to watch, at
+# any time, with a name and no account. A watcher is never a seat (see `Room.spectators`).
+
+WATCHERS_MAX = 20                    # [A345] each one polls; a cap keeps a room's reads bounded
+WATCH_GAMES = ("auction", "mega", "mini")
+
+
+def can_watch_game(game: str, pro: bool) -> bool:
+    return bool(pro) and game in WATCH_GAMES
+
+
+def can_watch(room: Room) -> bool:
+    """Watching is a Pro auction room's: who may make a room Pro is the route's business
+    (the host's pass, A311), so this only reads the setting."""
+    return can_watch_game(room.game, room.pro)
+
+
+def watch_room(conn, code: str, name: str) -> tuple[Room, str]:
+    """Join to watch, at any stage of the room. ONE statement that appends the watcher and
+    checks the cap together, so two people arriving in the same instant cannot both take
+    the twentieth place. It does NOT bump `version`: nothing a player sees has changed,
+    and a version bump would make every seat refetch for a stranger arriving (the
+    heartbeat's reasoning, A124). The watcher count reaches pages with the next real
+    change."""
+    name = clean_player_name(name)
+    room = _load_room(conn, code, lock=False)
+    if not can_watch(room):
+        raise RoomError("only a Pro auction room can be watched")
+    watcher_id = secrets.token_urlsafe(8)
+    row = conn.execute(
+        """
+        update rooms set spectators = spectators || jsonb_build_object(%s::text, %s::text),
+                         updated_at = now()
+         where code = %s
+           and (select count(*) from jsonb_object_keys(spectators) k where k <> host_id) < %s
+        returning spectators
+        """,
+        (watcher_id, name, room.code, WATCHERS_MAX),
+    ).fetchone()
+    if row is None:
+        raise RoomError(f"this room already has {WATCHERS_MAX} people watching")
+    room.spectators = dict(row[0] or {})
+    return room, watcher_id
+
+
+def unwatch(conn, code: str, watcher_id: str) -> None:
+    """A watcher leaves. The host watching does not leave this way: they take a seat
+    (`set_host_watch`) or the room ends with them."""
+    room = _load_room(conn, code, lock=False)
+    if watcher_id == room.host_id:
+        raise RoomError("the host can't leave -- there's no one to hand the room off to")
+    conn.execute("update rooms set spectators = spectators - %s::text where code = %s",
+                 (watcher_id, room.code))
+
+
+def set_host_watch(conn, code: str, player_id: str, on: bool) -> Room:
+    """The host gives up their seat to run the room without playing, or takes one back. In
+    the lobby only, like every setting: once the auction starts the seats are a fixed set
+    the move log is keyed to. Giving the seat up frees it, so ten people can play; taking it
+    back needs a free one. A seat taken back joins at the end of the seat order."""
+    room = _load_room(conn, code)
+    if player_id != room.host_id:
+        raise RoomError("only the host can choose to watch")
+    if room.status != "lobby":
+        raise RoomError("the host chooses to play or watch before the room starts")
+    if not can_watch(room):
+        raise RoomError("hosting without playing comes with a Pro auction room")
+    if bool(on) == room.host_watching:
+        return room
+    if on:
+        name = room.players[room.host_id].name
+        legends = dict(room.legends or {})
+        if legends.pop(room.host_id, None) is not None:   # a legend comes with a seat
+            room.legends = legends
+        _remove_seat(conn, room, room.code, room.host_id)
+        _save_room(conn, room)
+        conn.execute(
+            "update rooms set spectators = spectators || jsonb_build_object(%s::text, %s::text)"
+            " where code = %s", (room.host_id, name, room.code))
+        room.spectators = {**room.spectators, room.host_id: name}
+    else:
+        if room.full:
+            raise RoomError("every seat is taken: there is no seat to take back")
+        name = room.spectators.get(room.host_id) or "Host"
+        room.players[room.host_id] = RoomPlayer(room.host_id, name, is_cpu=False)
+        _save_room(conn, room)
+        conn.execute("update rooms set spectators = spectators - %s::text where code = %s",
+                     (room.host_id, room.code))
+        room.spectators = {k: v for k, v in room.spectators.items() if k != room.host_id}
     return room
 
 
@@ -788,6 +918,7 @@ class OpenRoom:
     seats_filled: int
     game: str = "draft"
     trades: bool = False
+    watchable: bool = False     # [A345] a Pro auction room: anyone may join to watch
 
 
 def list_open_rooms(conn) -> list[OpenRoom]:
@@ -809,10 +940,11 @@ def list_open_rooms(conn) -> list[OpenRoom]:
     rows = conn.execute(
         """
         select r.code, r.format, r.timer_seconds, r.draft_mode,
-               (select name from room_players
-                 where room_code = r.code and player_id = r.host_id) as host_name,
+               coalesce((select name from room_players
+                          where room_code = r.code and player_id = r.host_id),
+                        r.spectators ->> r.host_id) as host_name,
                (select count(*) from room_players where room_code = r.code) as seats_filled,
-               r.game, r.trades
+               r.game, r.trades, r.pro
           from rooms r
          where r.is_open and r.status = 'lobby'
            and r.updated_at > now() - make_interval(mins => %s)
@@ -824,8 +956,9 @@ def list_open_rooms(conn) -> list[OpenRoom]:
     return [
         OpenRoom(code=code, format=fmt, timer_seconds=timer_seconds, draft_mode=draft_mode,
                  host_name=host_name or "Host", seats_filled=seats_filled, game=game,
-                 trades=bool(trades))
-        for code, fmt, timer_seconds, draft_mode, host_name, seats_filled, game, trades in rows
+                 trades=bool(trades), watchable=can_watch_game(game, pro))
+        for code, fmt, timer_seconds, draft_mode, host_name, seats_filled, game, trades, pro
+        in rows
         if seats_filled < ROOM_FORMATS[fmt]
     ]
 
@@ -893,6 +1026,10 @@ def start_room(conn, code: str, player_id: str, deck: Deck) -> Room:
         raise RoomError("this room has already started")
 
     if room.game != "draft":
+        if not any(not p.is_cpu for p in room.players.values()):
+            # [A345] a watching host with nobody seated would start an auction of computer
+            # teams alone, which resolves in one request with nothing to watch
+            raise RoomError("nobody is playing yet: someone needs to take a seat")
         # [A284] a legend chosen before the skills rule (it carries no `skilled` mark) is not
         # played; the seat simply starts without one
         if room.legends:
@@ -953,7 +1090,7 @@ def play_again(conn, code: str, player_id: str) -> Room:
     whichever runs second sees the first's already-'lobby' room and returns immediately.
     """
     room = _load_room(conn, code)
-    if player_id not in room.players:
+    if player_id not in room.players and player_id != room.host_id:   # [A345] or watching
         raise RoomError("you are not seated in this room")
     if room.status == "lobby":
         return room

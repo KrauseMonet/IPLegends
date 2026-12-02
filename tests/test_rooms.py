@@ -63,6 +63,9 @@ class FakeConn:
         # otherwise observe (that is the point of it -- see `_touch_room`), so a
         # heartbeat firing on every poll is invisible to any assertion about state.
         self.touches = 0
+        # `rooms.spectators` (migration 067) -- kept apart from the row tuple because only
+        # its own one-column statements write it, never `_save_room` [A345].
+        self.spectators: dict[str, dict] = {}
 
     def execute(self, sql: str, params: tuple = ()) -> FakeCursor:
         sql_norm = " ".join(sql.split()).lower()
@@ -109,17 +112,18 @@ class FakeConn:
             pro = row[16] if len(row) > 16 else False      # migration 061
             perks = row[17] if len(row) > 17 else True
             rules = row[18] if len(row) > 18 else None     # migration 063
+            spect = dict(self.spectators.get(code, {}))   # migration 067
             base = row[:13] + (idle,)
             if not seats:
                 # A room with no seats still returns exactly one row, with every column
                 # of the right-hand side NULL -- that is what an outer join does, and
                 # `_load_room` has an explicit branch for it.
                 return FakeCursor([base + (None, None, None, game, None, None, None, None,
-                                           trades, legends, pro, perks, rules)])
+                                           trades, legends, pro, perks, rules, spect)])
             # The kit columns (migration 036) follow the franchise, as in the real SELECT.
             return FakeCursor([
                 base + (pid, name, is_cpu, game, franchise, kn, km, kc, trades, legends,
-                        pro, perks, rules)
+                        pro, perks, rules, spect)
                 for (_seat, pid, name, is_cpu, franchise, kn, km, kc) in seats
             ])
 
@@ -147,9 +151,10 @@ class FakeConn:
                 timer_seconds = row[2]
                 seats = self.players.get(code, {})
                 host_row = seats.get(host_id)
-                host_name = host_row[2] if host_row else None
+                host_name = (host_row[2] if host_row
+                             else self.spectators.get(code, {}).get(host_id))
                 out.append((code, fmt, timer_seconds, draft_mode, host_name, len(seats),
-                            row[13], row[14]))
+                            row[13], row[14], row[16] if len(row) > 16 else False))
             return FakeCursor(out[:limit])
 
         if sql_norm.startswith("insert into room_players"):
@@ -166,7 +171,8 @@ class FakeConn:
                 seats = self.players.setdefault(code, {})
                 if player_id in seats:
                     old = seats[player_id]
-                    seats[player_id] = old[:4] + (franchise, kn, km, kc)
+                    # [A345] the seat order is rewritten on conflict too, as the real SQL
+                    seats[player_id] = (seat_order,) + old[1:4] + (franchise, kn, km, kc)
                 else:
                     seats[player_id] = (seat_order, player_id, name, is_cpu, franchise,
                                         kn, km, kc)
@@ -232,6 +238,32 @@ class FakeConn:
             (code,) = params
             self.updated_at[code] = time.time()
             self.touches += 1
+            return FakeCursor([])
+
+        if sql_norm.startswith("update rooms set spectators = spectators ||"):
+            # [A345] `watch_room` (cap checked in the same statement, RETURNING the map) and
+            # `set_host_watch` (no cap, no RETURNING)
+            if "returning" in sql_norm:
+                wid, name, code, cap = params
+                row = self.rooms.get(code)
+                spect = self.spectators.setdefault(code, {})
+                if row is None or len([k for k in spect if k != row[4]]) >= cap:
+                    return FakeCursor([])
+                spect[wid] = name
+                self.updated_at[code] = time.time()
+                return FakeCursor([(dict(spect),)])
+            wid, name, code = params
+            self.spectators.setdefault(code, {})[wid] = name
+            return FakeCursor([])
+
+        if sql_norm.startswith("update rooms set spectators = spectators -"):
+            wid, code = params
+            self.spectators.get(code, {}).pop(wid, None)
+            return FakeCursor([])
+
+        if sql_norm.startswith("update rooms set spectators = '{}'"):
+            (code,) = params
+            self.spectators[code] = {}
             return FakeCursor([])
 
         if sql_norm.startswith("update rooms set seed"):

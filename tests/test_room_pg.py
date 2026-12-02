@@ -142,3 +142,68 @@ def test_a_reroll_that_swaps_two_franchises_passes_the_unique_index(pg):
     pg.commit()
     held = {pid: p.franchise for pid, p in rooms._load_room(pg, CODE, lock=False).players.items()}
     assert held == {"h": "CSK", "g": "MI"}
+
+
+# --- [A345] watching -------------------------------------------------------------------------
+
+def _make_pro_auction(setup):
+    setup.execute("update rooms set game = 'auction', format = 'league', pro = true, "
+                  "spectators = '{}'::jsonb where code = %s", (CODE,))
+
+
+def test_the_watcher_cap_counts_watchers_and_not_the_host(pg, monkeypatch):
+    """The cap is checked inside the one UPDATE that adds a watcher, so it is real SQL a
+    fake connection only imitates. The host, hosting without a seat, is not counted."""
+    import psycopg
+    setup = psycopg.connect(SCRATCH, autocommit=True)
+    _make_pro_auction(setup)
+    setup.execute("update rooms set spectators = '{\"h\": \"Host\"}'::jsonb where code = %s",
+                  (CODE,))
+    setup.close()
+    monkeypatch.setattr(rooms, "WATCHERS_MAX", 2)
+    rooms.watch_room(pg, CODE, "One")
+    rooms.watch_room(pg, CODE, "Two")
+    pg.commit()
+    with pytest.raises(rooms.RoomError, match="2 people watching"):
+        rooms.watch_room(pg, CODE, "Three")
+    pg.rollback()
+    room = rooms._load_room(pg, CODE, lock=False)
+    assert sorted(room.watchers.values()) == ["One", "Two"] and room.spectators["h"] == "Host"
+
+
+def test_a_watcher_arriving_moves_no_version_and_a_save_keeps_the_watcher(pg):
+    """`_save_room` never writes `spectators`: a bid saved from a read taken before the
+    watcher arrived must not wipe them, and the arrival itself bumps no version."""
+    import psycopg
+    setup = psycopg.connect(SCRATCH, autocommit=True)
+    _make_pro_auction(setup)
+    setup.close()
+    stale = rooms._load_room(pg, CODE, lock=False)
+    _, wid = rooms.watch_room(pg, CODE, "Viewer")
+    pg.commit()
+    assert rooms._load_room(pg, CODE, lock=False).version == stale.version
+    rooms._save_room(pg, stale)          # e.g. a move saved from the older read
+    pg.commit()
+    after = rooms._load_room(pg, CODE, lock=False)
+    assert after.spectators.get(wid) == "Viewer"
+    assert after.version == stale.version
+
+
+def test_stored_seat_numbers_follow_the_join_order_after_a_seat_leaves(pg):
+    """A freed seat and a new one used to share a seat number, leaving seat order on the
+    next read to the database's choice."""
+    import psycopg
+    setup = psycopg.connect(SCRATCH, autocommit=True)
+    setup.execute("update rooms set format = 'league' where code = %s", (CODE,))
+    room = rooms._load_room(setup, CODE, lock=False)
+    for pid in ("b", "c"):
+        room.players[pid] = rooms.RoomPlayer(pid, pid.upper(), False)
+    rooms._save_room(setup, room)
+    room = rooms._load_room(setup, CODE, lock=False)
+    rooms._remove_seat(setup, room, CODE, "b")
+    room.players["d"] = rooms.RoomPlayer("d", "D", False)
+    rooms._save_room(setup, room)
+    rows = setup.execute("select player_id, seat_order from room_players where room_code = %s "
+                         "order by seat_order", (CODE,)).fetchall()
+    setup.close()
+    assert rows == [("h", 0), ("c", 1), ("d", 2)]

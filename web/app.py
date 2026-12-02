@@ -1151,6 +1151,16 @@ class RoomStateOut(BaseModel):
         default_factory=list, description="[A334] in the lobby: every (purse, squad, overseas) "
                                           "the host may choose; the rest are not offered")
     run: int = Field(default=0, description="[A311] which run of the tournament this is")
+    host_name: str = Field(default="", description="[A345] the host's name, seated or not")
+    host_watching: bool = Field(default=False, description="[A345] the host runs the room "
+                                "without a seat")
+    watch_open: bool = Field(default=False, description="[A345] a Pro auction room: anyone "
+                             "with the code may join to watch")
+    watchers: list[str] = Field(default_factory=list, description="[A345] the names of the "
+                                "people watching, not the host; never their ids")
+    watchers_max: int = 0
+    you_watch: bool = Field(default=False, description="[A345] the caller is watching, "
+                            "not seated")
     auction: "AuctionOut | None" = Field(
         default=None, description="auction rooms only: the floor as the CALLER sees it")
     round: int = Field(description="len(moves) // seats -- which snake wave we're in")
@@ -1200,6 +1210,7 @@ class OpenRoomOut(BaseModel):
     host_name: str
     game: str = "draft"
     trades: bool = False
+    watchable: bool = False     # [A345] anyone may join this room to watch
 
 
 class RoomLegendOut(BaseModel):
@@ -1250,6 +1261,8 @@ class RoomCurrentMatchOut(BaseModel):
 
 class RoomMatchOut(BaseModel):
     format: str
+    you_watch: bool = Field(default=False, description="[A345] the caller has no side: "
+                            "watching, or the host running the room without a seat")
     results: list[RoomMatchResultOut]
     table: list[StandingOut] | None = None      # "league" only, progressive
     complete: bool
@@ -3947,6 +3960,16 @@ def _room_more_legends_out(room, caller_id: str | None) -> dict[str, list[RoomLe
             if len(ls) > 1}
 
 
+def _watch_fields(room: rooms.Room, caller_id: str | None) -> dict:
+    """[A345] What a page needs to know about watching. Watchers appear by NAME only: a
+    watcher's id, like a seat's, is the only proof of who they are (A233)."""
+    return dict(host_name=room.host_name, host_watching=room.host_watching,
+                watch_open=rooms.can_watch(room), watchers=list(room.watchers.values()),
+                watchers_max=rooms.WATCHERS_MAX,
+                you_watch=caller_id is not None and caller_id in room.spectators
+                and caller_id not in room.players)
+
+
 def _room_state_out(room: rooms.Room, deck, caller_id: str | None = None) -> RoomStateOut:
     if room.game != "draft":
         return _auction_room_state_out(room, deck, caller_id)
@@ -3975,6 +3998,7 @@ def _room_state_out(room: rooms.Room, deck, caller_id: str | None = None) -> Roo
         server_now=time.time(),
         turn_started_at=room.turn_started_at,
         pro=room.pro, perks=room.perks, run=room_match_lib.run_number(room),
+        **_watch_fields(room, caller_id),
     )
 
 
@@ -4024,7 +4048,8 @@ def _auction_room_state_shown(room: rooms.Room, deck, caller_id: str | None) -> 
         house_rules=house_rules.changed(room),
         house_rule_options=house_rules.options(room.game) if room.status == "lobby" else [],
         house_economies=(house_rules.offered_economies(room.game)
-                         if room.status == "lobby" and room.game != "mini" else []))
+                         if room.status == "lobby" and room.game != "mini" else []),
+        **_watch_fields(room, caller_id))
 
 
 # --- the daily challenge ------------------------------------------------------------------
@@ -4632,6 +4657,54 @@ def play_again_room(code: str, body: HostActionIn) -> RoomStateOut:
         return _room_state_out(room, STATE["deck"], caller_id=body.player_id)
 
 
+class WatchRoomIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
+@app.post("/api/rooms/{code}/watch", response_model=CreatedRoomOut)
+def watch_room(code: str, body: WatchRoomIn) -> CreatedRoomOut:
+    """[A345] Join a Pro auction room to watch, at any stage. No account: a name only.
+    `player_id` in the answer is the watcher's own id, kept by the page like a seat's."""
+    with _db() as conn:
+        try:
+            room, watcher_id = rooms.watch_room(conn, code, body.name)
+        except rooms.RoomError as exc:
+            status = 404 if "no room" in str(exc) else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+    return CreatedRoomOut(player_id=watcher_id,
+                          room=_room_state_out(room, STATE["deck"], caller_id=watcher_id))
+
+
+@app.post("/api/rooms/{code}/unwatch")
+def unwatch_room(code: str, body: HostActionIn) -> dict:
+    """[A345] A watcher leaves."""
+    with _db() as conn:
+        try:
+            rooms.unwatch(conn, code, body.player_id)
+        except rooms.RoomError as exc:
+            status = 404 if "no room" in str(exc) else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+    return {"ok": True}
+
+
+class HostWatchIn(BaseModel):
+    player_id: str
+    on: bool
+
+
+@app.post("/api/rooms/{code}/host-watch", response_model=RoomStateOut)
+def room_host_watch(code: str, body: HostWatchIn) -> RoomStateOut:
+    """[A345] The host gives up their seat to run the room without playing, or takes one
+    back. Needs no pass check of its own: it comes with a Pro room, and only a pass holder
+    can make a room Pro (A311)."""
+    with _db() as conn:
+        try:
+            room = rooms.set_host_watch(conn, code, body.player_id, body.on)
+        except rooms.RoomError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _room_state_out(room, STATE["deck"], caller_id=body.player_id)
+
+
 @app.get("/api/rooms/open", response_model=list[OpenRoomOut])
 def list_open_rooms() -> list[OpenRoomOut]:
     """The public browse list -- open, still-joinable rooms, newest first. Declared
@@ -4644,7 +4717,7 @@ def list_open_rooms() -> list[OpenRoomOut]:
                 code=r.code, format=r.format, seats_filled=r.seats_filled,
                 seats_total=rooms.ROOM_FORMATS[r.format], timer_seconds=r.timer_seconds,
                 draft_mode=r.draft_mode, host_name=r.host_name, game=r.game,
-                trades=r.trades)
+                trades=r.trades, watchable=r.watchable)
             for r in rooms.list_open_rooms(conn)
         ]
 
@@ -4831,6 +4904,39 @@ def room_auction_sets(code: str) -> AuctionCatalogueOut:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     with _mini_view(room.game == "mini"):
         return _catalogue_out(r.auction, r.lot, r.phase)
+
+
+class RoomTeamSquadOut(BaseModel):
+    team: str
+    purse: int = Field(description="lakh")
+    squad: list[AuctionSquadOut]
+
+
+@app.get("/api/rooms/{code}/auction/squad", response_model=RoomTeamSquadOut)
+def room_auction_squad(code: str, team: str) -> RoomTeamSquadOut:
+    """[A345] One team's squad so far, for a watcher following it. Every player in it was
+    bought on the floor or kept in the open, so nothing here is private. Read-only and
+    lock-free, and fetched on demand rather than added to every poll: ten squads in the
+    poll every watcher makes every two seconds would be most of what it carries."""
+    with _db() as conn:
+        try:
+            room = rooms._load_room(conn, code, lock=False)
+        except rooms.RoomError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not room_auction.is_auction(room) or room.status == "lobby":
+        raise HTTPException(status_code=409, detail="no auction to follow yet")
+    try:
+        r = room_auction.replay(room, STATE["deck"])
+    except room_auction.AuctionRoomError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    t = next((t for t in r.auction.teams if t.short == team), None)
+    if t is None:
+        raise HTTPException(status_code=404, detail=f"no team {team!r} in this auction")
+    with _mini_view(room.game == "mini"):
+        squad = [AuctionSquadOut(card=_card(c), price=pr, retained=i < t.retained,
+                                 legend=any(c is lg for lg in t.legends))
+                 for i, (c, pr) in enumerate(zip(t.squad, t.paid))]
+    return RoomTeamSquadOut(team=t.short, purse=t.purse, squad=squad)
 
 
 @app.post("/api/rooms/{code}/auction/limit", response_model=RoomStateOut)
@@ -5310,6 +5416,7 @@ def _room_match_shown(room: rooms.Room, replay, player_id: str | None, deck) -> 
         table=table, complete=replay.complete,
         awaiting_start=replay.awaiting_start,
         you_decide_start=replay.awaiting_start and player_id == room.host_id,
+        you_watch=player_id is not None and player_id not in room.players,
         champion=name(replay.champion_pid) if replay.champion_pid else None,
         you_champion=(player_id is not None and replay.champion_pid == player_id)
                      if replay.complete else None,

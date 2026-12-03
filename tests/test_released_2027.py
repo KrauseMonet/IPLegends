@@ -194,10 +194,16 @@ def test_every_retained_player_has_a_salary_and_the_purses_add_up(preset):
     assert all(c.person_id in preset.salary for c in retained)
     full = {t: preset.purse[t] + sum(preset.salary[c.person_id] for c in preset.squads[t])
             for t in preset.purse}
-    # An external check: Wikipedia's salaries plus the broadcast's purse left come to the
-    # IPL's Rs 130 cr exactly for six teams; KKR, DC, CSK and LSG are recorded as off by
-    # 25 lakh to Rs 6 cr (A296 found the same), never more.
-    assert sum(v == 13000 for v in full.values()) >= 6
+    # The purses are the BCCI's own (media advisory, 25 November 2026), stated here by hand
+    # rather than read from the file the preset is built from. Punjab's adds Marco Jansen's
+    # Rs 7 cr, returned when he retired (A347). [A352]
+    assert preset.purse == {"CSK": 2805, "DC": 3950, "GT": 875, "KKR": 4165, "LSG": 4745,
+                            "MI": 3025, "PBKS": 1860 + 700, "RCB": 1415, "RR": 2705,
+                            "SRH": 4015}
+    # An external check on Wikipedia's salaries: with those purses they come to the IPL's
+    # Rs 130 cr exactly for five teams. KKR, DC, CSK, LSG and MI are off by 25 lakh to
+    # Rs 6 cr (MI by Rs 2.35 cr: the BCCI says it spent Rs 99.75 cr), never more.
+    assert sum(v == 13000 for v in full.values()) >= 5
     assert all(12400 <= v <= 13025 for v in full.values())
 
 

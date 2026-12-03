@@ -565,7 +565,14 @@ class Team:
             return False
         if any(c.person_id == card.person_id for c in self.squad):
             return False
-        return twelve_feasible(self.squad + [card], self.open_places - 1)
+        # [A351] A team that only HAS to reach a squad minimum (a mini auction) may count on
+        # only the places it must still fill: it can stop at 18 with its money gone, and a
+        # wildcard for a place it will never fill is how a team rebuilt from nothing reached
+        # 18 with no legal twelve. A legal squad stays legal, so this binds only before then.
+        wildcards = self.open_places - 1
+        if self.squad_min is not None:
+            wildcards = min(wildcards, max(0, self.required_places - 1))
+        return twelve_feasible(self.squad + [card], wildcards)
 
 
 def make_teams(seed: int, human_short: str | None = None,

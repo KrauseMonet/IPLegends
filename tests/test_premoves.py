@@ -253,3 +253,43 @@ def test_the_mini_auction_runs_on_a_preset_with_moves(preset):
         assert t.purse >= 0
     kkr = next(t for t in a.teams if t.short == "KKR")
     assert pathirana in kkr.squad
+
+
+# ---------------------------------------------------------------- phase 4: measured [A351]
+
+def test_a_team_rebuilt_from_nothing_ends_with_a_legal_twelve(preset):
+    """Before A351 a franchise that released everyone could reach exactly 18 players with
+    its money gone and no legal twelve -- seed 2 left MI so. Every team now ends legal."""
+    from tools.mini_calibration import movers, policy_moves
+    for seed in (1, 2, 7, 12, 14):                     # each failed before the fix
+        p, released = policy_moves(preset, "everyone", movers(preset, 2, seed), seed)
+        assert released
+        a = au.run_mini_auction(p, seed)
+        assert all(au.twelve_feasible(t.squad, 0) for t in a.teams), seed
+        assert all(len(t.squad) >= au.MINI_SQUAD_MIN for t in a.teams)
+
+
+def test_a_mini_team_counts_only_the_places_it_must_fill(preset):
+    """A team that only has to reach 18 cannot count on places past 18 to make a twelve
+    legal: at 17, a buy must leave it legal at 18. A legal squad is not held back."""
+    pool = [c for cs in preset.squads.values() for c in cs]
+    t = next(x for x in au.make_mini_teams(preset, 0) if x.short == "MI")
+    # MI's squad without its keepers, made up to 17 with players who cannot keep: short of a
+    # legal twelve for want of a keeper and nothing else
+    base = [c for c in t.squad if not c.keeper_eligible]
+    extra = [c for c in pool if not c.keeper_eligible and not c.overseas and c not in base]
+    t.squad = base + extra[:17 - len(base)]
+    t.paid = [0] * len(t.squad)
+    keeper = next(c for c in pool if c.keeper_eligible and not c.overseas and c not in t.squad)
+    other = next(c for c in extra[17 - len(base):] if au.twelve_feasible(t.squad + [c], 7))
+    assert len(t.squad) == 17 and t.required_places == 1
+    assert not au.twelve_feasible(t.squad, 0) and au.twelve_feasible(t.squad + [keeper], 0)
+    # the old bound let him buy `other`, counting on places past 18 to find a keeper later
+    assert au.twelve_feasible(t.squad + [other], t.open_places - 1)
+    assert not t.may_buy(other)
+    assert t.may_buy(keeper)
+    # a squad already legal is never held back by the rule
+    ok = au.make_mini_teams(preset, 0)[1]
+    assert au.twelve_feasible(ok.squad, 0)
+    spare = next(c for c in pool if c not in ok.squad and not c.overseas)
+    assert ok.may_buy(spare)

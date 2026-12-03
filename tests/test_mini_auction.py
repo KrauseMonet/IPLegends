@@ -387,20 +387,38 @@ def _lot(card, base=30):
 
 def test_an_unscouted_debutant_draws_no_bid_and_age_lowers_a_view():
     team = au.Team(1, "MI", "Mumbai Indians", purse=4000, squad_size=25, squad_min=18,
-                   squad=[_card(f"p{i}", 2026, 80) for i in range(16)])
+                   squad=_legal16())
     young = _card("young", 2026, 88)
     seen = [s for s in range(200)
             if au.mini_ceiling(team, _lot(young), s, 0, _market(debutants=frozenset({"young"}))) > 0]
     # scouted (60%) and keen (half of those): about 30% of seeds
     assert 0.2 < len(seen) / 200 < 0.4
     # a card below the price cap, and high enough that seven years off still clears his base
-    mid = _card("mid", 2026, 82)
+    # (80, not 82, since A351's legal squad wants an opener more: 82 reached the cap)
+    mid = _card("mid", 2026, 80)
     m = _market(ages={"mid": 37.0})
     old_view = [au.mini_ceiling(team, _lot(mid), s, 0, m) for s in range(50)]
     plain = [au.mini_ceiling(team, _lot(mid), s, 0, _market()) for s in range(50)]
     assert max(plain) < au.MINI_TOP
     assert all(v > 0 for v in old_view)
     assert sum(old_view) == pytest.approx(0.68 ** 7 * sum(plain), rel=0.02)
+
+
+def _legal16():
+    """[A351] Sixteen players who can field a legal twelve -- three openers, two in the
+    middle order and a keeper who bats there, two all-rounders at 5-8 and eight bowlers -- for a valuation test
+    that must not trip over squad legality: a mini team can no longer count on places past
+    18 to find what an illegal squad lacks."""
+    sq = ([_card(f"t{i}", 2026, 80) for i in range(3)]
+          + [_card(f"m{i}", 2026, 80, positions=frozenset({3, 4, 5})) for i in range(2)]
+          + [_card("k", 2026, 80, role="keeper", keeper_eligible=True,
+                   positions=frozenset({3, 4, 5}))]
+          + [_card(f"f{i}", 2026, 80, bowl_balls=100, role="allrounder",
+                   positions=frozenset({5, 6, 7, 8})) for i in range(2)]
+          + [_card(f"b{i}", 2026, 80, bowl_balls=100, role="bowler",
+                   positions=frozenset({8, 9, 10, 11})) for i in range(8)])
+    assert au.twelve_feasible(sq, 0)
+    return sq
 
 
 def _views(team, card, market):
@@ -411,7 +429,7 @@ def test_a_capped_debutant_is_valued_as_a_known_player_not_at_the_debut_premium(
     """[A300] A capped debutant is an international: real minis paid about half a known
     overseas player's price for one, not the uncapped debutant's premium."""
     team = au.Team(1, "MI", "Mumbai Indians", purse=4000, squad_size=25, squad_min=18,
-                   squad=[_card(f"p{i}", 2026, 80) for i in range(16)])
+                   squad=_legal16())
     deb = _card("deb", 2026, 80)        # high enough that a capped view clears his base
     known = [v for v in _views(team, deb, _market()) if v]
     uncapped = _views(team, deb, _market(debutants=frozenset({"deb"})))
@@ -431,7 +449,7 @@ def test_an_overseas_player_is_worth_more_and_nobody_passes_the_record_price():
     """[A300] Same card, an overseas player is valued OVERSEAS_PREMIUM times an Indian, and no
     ceiling passes MINI_TOP, the highest price a real mini auction has paid."""
     team = au.Team(1, "MI", "Mumbai Indians", purse=9000, squad_size=25, squad_min=18,
-                   squad=[_card(f"p{i}", 2026, 80) for i in range(16)])
+                   squad=_legal16())
     ind, os_ = _card("ind", 2026, 76), _card("os", 2026, 76, overseas=True)
     a, b = _views(team, ind, _market()), _views(team, os_, _market())
     assert all(y == pytest.approx(2.3 * x, rel=0.01) for x, y in zip(a, b) if 2.3 * x < 2400)

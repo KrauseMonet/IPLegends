@@ -1395,6 +1395,14 @@ def apply_role(card: Card, rd: dict | None, t: float) -> Card:
     return dataclasses.replace(card, **fields)
 
 
+def bowls_every_match(rd: dict | None) -> bool:
+    """[A358] Whether a changed role is never rested from the attack: a full-time bowler, and
+    a BOWLER who took up batting (`add == "bat"`, trial or not). Bowling was his job before he
+    moved up and it still is -- the all-rounder rest (A198) is for players whose bowling is
+    the lesser half, never for a specialist who learned to bat."""
+    return bool(rd and (rd.get("full_time") or rd.get("add") == "bat"))
+
+
 def role_key(rd: dict | None) -> tuple | None:
     """A changed role, as part of a season's cache key."""
     if rd is None:
@@ -1451,7 +1459,9 @@ def coach_card(seed: int, setup: Setup, start: Card, cp: "Checkpoint", k: int,
         return None
     prev = cp.seasons[-1] if cp.seasons else None
     style = start.bowling_style or cp.style
-    if (kind == "allrounder" and now != FULL_TIME and prev is not None and style
+    # [A358] never to a bowler who moved up: he already bowls every match
+    if (kind == "allrounder" and now != FULL_TIME and origin != "bowler" and prev is not None
+            and style
             and prev.bowl_rank is not None
             and cp.coach_declined != k - 1 and not (prev.role or {}).get("trial")
             and (prev.role or {}).get("kind", _kind(start)) == "allrounder"):
@@ -2210,7 +2220,10 @@ def coach_after(cp: "Checkpoint", setup: Setup, rd: dict | None, played: "Season
     def rank_of(disc: str) -> float | None:
         return played.bowl_rank if disc == "bowl" else played.bat_rank
 
-    disc = "bowl" if rd.get("full_time") else (rd["add"] or "bowl")
+    # the discipline the job adds is the one judged; a full-time bowler made from an
+    # all-rounder adds nothing and is judged on his bowling. A bowler who moved up is judged
+    # on his BATTING, full time or not [A358]: his bowling was never on trial.
+    disc = rd["add"] or "bowl"
     rank = rank_of(disc)
     if rd["trial"]:
         if rank is not None and rank >= TRIAL_PASS:
@@ -2236,7 +2249,12 @@ def coach_after(cp: "Checkpoint", setup: Setup, rd: dict | None, played: "Season
     elif rank < WAY_BACK:
         left = cp.roles.pop()
         back = cp.roles[-1] if cp.roles else setup.role
-        if left == FULL_TIME:
+        if left == FULL_TIME and rd["add"] == "bat" and cp.roles and cp.roles[-1] == "allrounder":
+            # [A358] a bowler offered 'full time' before A358 (he always bowled every match):
+            # the way back is the batting's, so it takes him all the way back down the order
+            cp.roles.pop()
+            back = cp.roles[-1] if cp.roles else setup.role
+        elif left == FULL_TIME:
             say("The coach has taken you off full-time bowling: you bowl when the side needs "
                 "you again.", "down")
             return
@@ -4270,7 +4288,7 @@ def simulate_year(deck: Deck, model: Model, seed: int, k: int, you: Card,
     breaks = 0
     pending_break: int | None = None               # your match number of an unresolved one
     played = 0
-    # a full-time bowler is never rested from the attack (A238)
+    # a full-time bowler, or a bowler who moved up the order, is never rested (A238, A358)
     rested = None if full_time else _rested_lineup(yours, me)
     bowl_rng = random.Random(f"{seed}:bowls:{k}")
     labels = APPROACH_LABELS[_kind(me)]
@@ -4859,7 +4877,7 @@ def play_season_detail(deck: Deck, model: Model, seed: int, k: int, you: Card,
     year = simulate_year(deck, model, seed, k, you, record.squad, record.extra_missed, answers,
                          plan, record.rating if record.rating else None, record.absence,
                          record.tenure, tuple(record.rival) if record.rival else None, spent,
-                         full_time=bool(record.role and record.role.get("full_time")),
+                         full_time=bowls_every_match(record.role),
                          captain=record.captain, traits=record.traits or None,
                          cover_ok=record.cover_ok, phase_built=record.phase_built or None,
                          bat_at=record.bat_at, late=record.late, fatigue=record.fatigue)

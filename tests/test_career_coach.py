@@ -212,6 +212,40 @@ def test_a_full_time_season_reaches_the_engine_as_full_time(deck, model, monkeyp
         with pytest.raises(Seen):
             C.play_season_detail(deck, model, 9, 0, you, record)
     assert seen == [True, False]
+    # [A358] a bowler who moved up the order, on trial or for good, is never rested either
+    seen.clear()
+    spinner = next(c for c in _starts(deck, "spin") if c.bowling_style == "spin")
+    spin = _setup("spin")
+    you = C.ability(spinner, spinner, 0.5, setup=spin, fs_id=C.year_fs_ids(deck, 2015)[0],
+                    year=2015, franchise=None)
+    for trial in (False, True):
+        rd = C.role_state(deck, model, 9, spin, spinner, "allrounder", 0.0, "", 2015,
+                          trial=trial, bat_band="finisher")
+        assert rd["add"] == "bat" and not rd["full_time"]
+        with pytest.raises(Seen):
+            C.play_season_detail(deck, model, 9, 0, you, dataclasses.replace(_prev(), role=rd))
+    assert seen == [True, True]
+    # a batter who took up bowling is still rested like any all-rounder
+    seen.clear()
+    opener = next(c for c in _starts(deck, "opener") if c.bowling_style)
+    rd = C.role_state(deck, model, 9, _setup("opener"), opener, "allrounder", 0.0, "", 2015)
+    with pytest.raises(Seen):
+        C.play_season_detail(deck, model, 9, 0, you, dataclasses.replace(_prev(), role=rd))
+    assert seen == [False]
+
+
+def test_a_bowler_who_moved_up_is_never_offered_full_time_bowling(deck):
+    """[A358] He bowls every match already; 'full time' would be an offer of nothing, and its
+    way back would take away the bowling that was always his job."""
+    spinner = next(c for c in _starts(deck, "spin") if c.bowling_style == "spin")
+    prev = _prev(bowl_rank=0.95, bat_rank=0.2, role={"kind": "allrounder"})
+    card = C.coach_card(1, _setup("spin"), spinner, _cp(roles=["allrounder"], seasons=[prev]),
+                        2, False)
+    assert card is None or card.get("target") != C.FULL_TIME
+    # an all-rounder by creation, same season, is still asked
+    ar = _starts(deck, "allrounder")[0]
+    card = C.coach_card(1, _setup("allrounder"), ar, _cp(seasons=[prev]), 2, False)
+    assert card["target"] == C.FULL_TIME
 
 
 def test_a_discipline_is_ranked_among_its_own_regulars_with_enough_volume():
@@ -404,17 +438,28 @@ def test_a_poor_season_in_the_new_role_is_the_way_back():
     cp = _cp(roles=["allrounder", C.FULL_TIME])
     C.coach_after(cp, _setup("opener"), _rd(C.FULL_TIME), _prev(bowl_rank=0.1), lambda *a: said.append(a))
     assert cp.roles == ["allrounder"] and "off full-time bowling" in said[-1][0]
-    # a bowler made an all-rounder then full time: the way back reads his BOWLING, while his
-    # new batting keeps growing
-    cp = _cp(roles=["allrounder", C.FULL_TIME], second=0.2)
-    C.coach_after(cp, _setup("spin"), _rd(C.FULL_TIME, add="bat"), _prev(bowl_rank=0.8, bat_rank=0.1),
-                  lambda *a: None)
-    assert cp.roles == ["allrounder", C.FULL_TIME]
-    assert cp.second == pytest.approx(0.2 + C.SECOND_STEP + C.SECOND_FORM * (0.1 - 0.5))
+    # [A358] a bowler who moved up is judged on his BATTING, never taken off bowling: a poor
+    # bowling season with good batting keeps him where he is, his batting growing
+    said.clear()
+    cp = _cp(roles=["allrounder"], second=0.2)
+    C.coach_after(cp, _setup("spin"), _rd(add="bat"), _prev(bowl_rank=0.1, bat_rank=0.9),
+                  lambda *a: said.append(a))
+    assert cp.roles == ["allrounder"] and not any("off full-time" in t[0] for t in said)
+    assert cp.second == pytest.approx(0.2 + C.SECOND_STEP + C.SECOND_FORM * (0.9 - 0.5))
+    cp = _cp(roles=["allrounder"])
+    C.coach_after(cp, _setup("spin"), _rd(add="bat"), _prev(bowl_rank=0.9, bat_rank=0.1),
+                  lambda *a: said.append(a))
+    assert cp.roles == [] and "back down the order" in said[-1][0]
+    # ... and one offered 'full time' before A358 goes the same way: poor bowling keeps him,
+    # poor batting takes him all the way back to bowling, never to being rested
     cp = _cp(roles=["allrounder", C.FULL_TIME])
     C.coach_after(cp, _setup("spin"), _rd(C.FULL_TIME, add="bat"), _prev(bowl_rank=0.1, bat_rank=0.9),
                   lambda *a: None)
-    assert cp.roles == ["allrounder"]
+    assert cp.roles == ["allrounder", C.FULL_TIME]
+    cp = _cp(roles=["allrounder", C.FULL_TIME])
+    C.coach_after(cp, _setup("spin"), _rd(C.FULL_TIME, add="bat"), _prev(bowl_rank=0.9, bat_rank=0.1),
+                  lambda *a: said.append(a))
+    assert cp.roles == [] and "back down the order" in said[-1][0]
     # an injured season with nothing to judge changes nothing
     cp = _cp(roles=["allrounder"], second=0.4)
     C.coach_after(cp, _setup("opener"), _rd(), _prev(bowl_rank=None), lambda *a: None)

@@ -16,6 +16,9 @@ import os
 import pathlib
 import random
 import re
+import subprocess
+import shutil
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -176,11 +179,39 @@ def test_a_pass_holders_season_keeps_every_over_log_and_nobody_elses_does(
     assert [c["home"] for c in full["cards"]] == [c["home"] for c in plain["cards"]]
 
 
+WATCH_HARNESS = r"""
+const esc = s => String(s); const crestImg = () => ''; const crStageName = s => s;
+const crFigures = () => ''; const crVerdict = () => '';
+let ME, CR;
+__FNS__
+const cases = __CASES__;
+console.log(JSON.stringify(cases.map(c => {
+  ME = c.me; CR = {feed: {sp: {cards_full: c.full}}};
+  const row = crFeedRow(Object.assign({result: 'W', stage: 'league', opp_short: 'MI',
+                                       score_for: '1', score_against: '2'}, c.line), 1);
+  return row.includes('crWatchCard(') ? 'watch' : row.includes("passPromo('career-watch')") ? 'locked' : 'none';
+})));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_the_page_offers_a_watch_only_where_the_season_carries_the_over_log():
+    # [A313] the season carries every match's over log for a pass holder: any row with a
+    # scorecard can be watched; [A354] without a pass the button is there, locked, and says
+    # what a pass adds. Run under node, so the rule is tested and not its spelling.
     js = (ROOT / "web" / "static" / "career.js").read_text()
-    row = re.search(r"function crFeedRow[\s\S]*?\n}", js).group(0)
-    assert "crCardsFull()" in row and "l.watch == null" in row
-    assert "sp.cards_full" in re.search(r"function crCardsFull[\s\S]*?\n}", js).group(0)
+    fns = "\n".join(re.search(rf"function {name}\([\s\S]*?\n}}", js).group(0)
+                    for name in ("crHasPass", "crCardsFull", "crFeedRow"))
+    cases = [
+        {"me": {"premium": True}, "full": True, "line": {"card": 3}},            # watch
+        {"me": {"premium": False}, "full": False, "line": {"card": 3}},          # locked
+        {"me": {"premium": True}, "full": False, "line": {"card": 3}},           # none: no log yet
+        {"me": {"premium": True}, "full": True, "line": {"card": 3, "watch": 1}},  # none: shown anyway
+        {"me": {"premium": False}, "full": False, "line": {"card": None}},       # none: no scorecard
+    ]
+    src = WATCH_HARNESS.replace("__FNS__", fns).replace("__CASES__", json.dumps(cases))
+    out = subprocess.run(["node", "-e", src], capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == ["watch", "locked", "none", "none", "none"]
     page = (ROOT / "web" / "static" / "career.html").read_text()
     assert 'id="crSlots"' in page
 

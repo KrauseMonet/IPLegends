@@ -108,6 +108,14 @@ def is_auction(room) -> bool:
     return room.game in AUCTION_GAMES
 
 
+def premoves_on(room) -> bool:
+    """[A350] A Pro mini room's trades and retentions before the auction: on unless its host
+    turned the house rule off. Never in a room that is not Pro, nor in any other game."""
+    from web import house_rules
+    return (getattr(room, "game", None) == "mini" and bool(getattr(room, "pro", False))
+            and house_rules.value(room, "premoves") == 1)
+
+
 class AuctionRoomError(ValueError):
     """A move this room cannot accept -- refused with a 4xx, never a 500."""
 
@@ -121,7 +129,7 @@ class StaleAuctionMove(StaleMove, AuctionRoomError):
 class RoomAuctionReplay:
     auction: au.Auction
     team_of: dict[str, int]                 # human player_id -> team index
-    phase: str      # retain | bid | rtm_use | rtm_raise | rtm_match | fill | trade | twelve | complete | failed
+    phase: str      # pretrade | preretain | retain | bid | rtm_use | rtm_raise | rtm_match | fill | trade | twelve | complete | failed
     lot: au.Lot | None = None
     round_no: int = 0
     bids: list[au.Bid] = field(default_factory=list)
@@ -154,6 +162,10 @@ class RoomAuctionReplay:
     # them. A replay is cached per move count and never changed once built, so whatever
     # is worked out from it stays right until the next move makes a new replay.
     memo: dict = field(default_factory=dict, repr=False, compare=False)
+    # [A350] a Pro mini room before the auction: the mini preset as the moves so far have
+    # left it (squads, purses, salaries, released lists), and each person's sealed retention
+    preset: object = None
+    pre_retained: dict = field(default_factory=dict)
 
     @property
     def pid_of(self) -> dict[int, str]:
@@ -209,8 +221,10 @@ class RoomAuctionReplay:
             return [pid for pid in self.team_of if pid not in self.twelves]
         if self.phase == "retain":
             return [pid for pid, i in self.team_of.items() if i not in self.retained]
-        if self.phase == "trade":
+        if self.phase in ("trade", "pretrade"):
             return [pid for pid, i in self.team_of.items() if i not in self.trade_ready]
+        if self.phase == "preretain":
+            return [pid for pid, i in self.team_of.items() if i not in self.pre_retained]
         if self.phase.startswith("rtm"):
             return [self.pid_of[self.rtm_team]]
         return []
@@ -222,11 +236,37 @@ class RoomAuctionReplay:
         """People who came to this team in a trade: they may not be traded on."""
         out = set()
         for t in self.trades:
-            if t.a == team_index:
+            if t.a == team_index and t.b_gave is not None:      # [A350] a cash trade: none
                 out.add(t.b_gave.person_id)
             elif t.b == team_index:
                 out.add(t.a_gave.person_id)
         return out
+
+    def all_arrived(self) -> frozenset[str]:
+        """[A350] Everybody who has changed hands in a trade, whichever team he is with."""
+        return frozenset(p for t in self.trades for p in
+                         ((t.a_gave.person_id,) + ((t.b_gave.person_id,) if t.b_gave else ())))
+
+    def pre_offer_errors(self, a: int, b: int, give: Card, get: Card | None) -> list[str]:
+        """[A350] Every rule of the window before a mini auction, from `a`'s side: the
+        window's own (people only, trades left) and `game.premoves.trade_errors` for the
+        squads and the money. `get` None is a cash offer: `b` pays `give`'s salary."""
+        from game import premoves as pm
+        teams = self.auction.teams
+        if a == b:
+            return ["you cannot trade with yourself"]
+        if b not in self.team_of.values():
+            return ["trades are between the people in the room, not the computer franchises"]
+        errors = []
+        n = self.trades_per_team
+        if self.trades_used(a) >= n:
+            errors.append(f"you have used your {n} trades")
+        if self.trades_used(b) >= n:
+            errors.append(f"{teams[b].short} has used its {n} trades")
+        return errors + pm.trade_errors(
+            self.preset, pm.Trade(teams[a].short, teams[b].short, give.person_id,
+                                  get.person_id if get is not None else None),
+            self.all_arrived())
 
     def offer_errors(self, a: int, b: int, give: Card, get: Card) -> list[str]:
         """[A174] Every rule of the window, from `a`'s side. `game.auction.trade_errors` is
@@ -329,8 +369,9 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
     from web import house_rules
     house = (house_rules.value(room, "retentions"), house_rules.value(room, "rtm_cards"))
     economy = None if mini else house_rules.economy(room)          # [A334]
+    pre = premoves_on(room)                                         # [A350]
     key = (room.code, room.seed, len(room.moves), tuple(sorted(humans.items())), mega, mini, trades,
-           limit, house, economy,
+           limit, house, economy, pre,
            tuple(sorted((pid, c.person_id, c.display, c.bat_scoring, c.bowl_scoring)
                         for pid, cs in legends.items() for c in cs)))
     hit = _CACHE.get(key)
@@ -339,7 +380,7 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
         return hit
     moves = [m for m in room.moves if m.get("k") not in CONTROL_KINDS]   # [A249]
     result = _replay(room.seed, humans, moves, deck, mega, trades, legends, mini, limit,
-                     max_retentions=house[0], rtm_cards=house[1], economy=economy)
+                     max_retentions=house[0], rtm_cards=house[1], economy=economy, premoves=pre)
     _CACHE[key] = result
     if len(_CACHE) > _CACHE_SIZE:
         _CACHE.popitem(last=False)
@@ -393,7 +434,7 @@ class Offer:
     a: int
     b: int
     give: Card
-    get: Card
+    get: Card | None                # [A350] None: a cash offer, before a mini auction only
     # `state`, not `status`: tests/test_room_schema.py reads every status assignment in
     # this file as a ROOM status, which is the guard it exists to be.
     state: str = "open"             # open | accepted | declined | withdrawn | void
@@ -407,9 +448,9 @@ class Trade:
     a: int
     b: int
     a_gave: Card
-    b_gave: Card
-    a_paid: int                     # what `a` had paid for the player it gave
-    b_paid: int
+    b_gave: Card | None             # [A350] None: `b` paid `a_gave`'s salary in cash
+    a_paid: int                     # what `a` had paid for the player it gave (before a
+    b_paid: int                     # mini auction: his salary)
 
 
 def _person(squad: list[Card], person_id) -> Card:
@@ -495,15 +536,26 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             trades_per_team: int = TRADES_PER_TEAM, *,
             max_retentions: int | None = None,
             rtm_cards: int | None = None,
-            economy: "au.Economy | None" = None) -> RoomAuctionReplay:
+            economy: "au.Economy | None" = None,
+            premoves: bool = False) -> RoomAuctionReplay:
     """[A301] `mini` plays the 2027 mini auction: the real retained squads, purses and
     places (`game.mini2027.Preset`), our provisional list, the mini computer bidding
     (`game.auction.mini_ceiling`), and a fill round that stops at a squad of 18 -- exactly
-    `game.auction.run_mini_auction`'s rules, with people in the seats. No retentions, no Right
-    to Match, no legends, no trades."""
+    `game.auction.run_mini_auction`'s rules, with people in the seats. No Right to Match, no
+    legends, no trades after the auction.
+
+    [A350] `premoves` (a Pro mini room's house rule) puts a trade window and then a sealed
+    retention step BEFORE the auction (`_pre_moves`); the auction runs on the preset they
+    leave behind, exactly as on the real one."""
     if max_retentions is None:          # [A331] read when called, never frozen at import
         max_retentions = au.MAX_RETENTIONS
     preset = mini_preset() if mini else None
+    pos = 0
+    pre_trades: list = []
+    if mini and premoves and humans:
+        paused, preset, pos, pre_trades = _pre_moves(seed, preset, humans, moves, trades_per_team)
+        if paused is not None:
+            return paused
     teams = (au.make_mini_teams(preset, seed, humans=frozenset(humans.values())) if mini
              else au.make_teams(seed, humans=frozenset(humans.values()), economy=economy))
     by_short = {t.short: t.index for t in teams}
@@ -512,7 +564,6 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
     for pid, cards in (legends or {}).items():
         if pid in team_of:
             teams[team_of[pid]].legends = list(cards)
-    pos = 0
     # [A335] A Pro room's era: retentions, the catalogue, the register and the fill round's
     # reserve come from its seasons, and the whole deck only as the very last resort.
     whole = deck
@@ -566,6 +617,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         lots = au.mini_catalogue(preset.lots, seed)
         auction = au.Auction(seed, lots, teams, register=[], reserve=[lot.card for lot in lots],
                              market=au.mini_market(preset))
+        auction.pre_trades = pre_trades           # [A350] announced and listed for the room
     else:
         lots = au.build_catalogue(deck, seed, frozenset(kept), economy)
         listed = {lot.card.person_id for lot in lots} | kept
@@ -745,9 +797,13 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
 
 
 def _trade_window(state: RoomAuctionReplay, moves: list[dict], pos: int,
-                  humans: set[int], team_of: dict[str, int]) -> int | None:
+                  humans: set[int], team_of: dict[str, int], pre=None) -> int | None:
     """Replay the trade window into `state`. Returns where the twelves' moves begin, or
-    None while the window is still open."""
+    None while the window is still open.
+
+    [A350] `pre` (a `_PreBook`) is the same window before a mini auction: a cash offer is
+    allowed, the rules are `game.premoves`', and an accepted trade rebuilds every squad
+    from the adjusted preset. Offers, answers, withdrawals and voiding stay here, once."""
     teams = state.auction.teams
     while not _window_over(state, humans):
         if pos >= len(moves):
@@ -772,9 +828,14 @@ def _trade_window(state: RoomAuctionReplay, moves: list[dict], pos: int,
             b = team_of.get(mv.get("to"))
             if b is None:
                 raise AuctionRoomError("trades are between the people in the room")
+            teams = state.auction.teams
             give = _person(teams[h].squad, mv["give"])
-            get = _person(teams[b].squad, mv["get"])
-            errors = state.offer_errors(h, b, give, get)
+            if pre is not None and not mv.get("get"):
+                get = None                                     # [A350] a cash offer
+            else:
+                get = _person(teams[b].squad, mv["get"])
+            errors = (pre.errors(state, h, b, give, get) if pre is not None
+                      else state.offer_errors(h, b, give, get))
             if errors:
                 raise AuctionRoomError("; ".join(errors))
             state.offers.append(Offer(len(state.offers), h, b, give, get))
@@ -795,8 +856,10 @@ def _trade_window(state: RoomAuctionReplay, moves: list[dict], pos: int,
         if not mv.get("yes"):
             offer.state = "declined"
             continue
-        a, b = teams[offer.a], teams[offer.b]
-        a_paid, b_paid = au.apply_trade(a, b, offer.give, offer.get)
+        if pre is not None:
+            a_paid, b_paid = pre.accept(state, offer)
+        else:
+            a_paid, b_paid = au.apply_trade(teams[offer.a], teams[offer.b], offer.give, offer.get)
         offer.state = "accepted"
         state.trades.append(Trade(len(state.trades), offer.n, offer.a, offer.b,
                                   offer.give, offer.get, a_paid, b_paid))
@@ -806,6 +869,79 @@ def _trade_window(state: RoomAuctionReplay, moves: list[dict], pos: int,
             if o.state == "open" and {o.a, o.b} & {offer.a, offer.b}:
                 o.state = "void"
     return pos
+
+
+class _PreBook:
+    """[A350] The trade window's rules before a mini auction, for `_trade_window`: an offer
+    is checked by `game.premoves`, and an accepted one adjusts the preset and rebuilds every
+    squad from it, so the next offer is judged against the squads as they now are."""
+
+    def __init__(self, seed: int, humans: dict[str, str]):
+        self.seed = seed
+        self.humans = frozenset(humans.values())
+
+    def board(self, preset) -> list[au.Team]:
+        return au.make_mini_teams(preset, self.seed, humans=self.humans)
+
+    def errors(self, state: RoomAuctionReplay, a: int, b: int, give: Card, get: Card | None):
+        return state.pre_offer_errors(a, b, give, get)
+
+    def accept(self, state: RoomAuctionReplay, offer: "Offer") -> tuple[int, int]:
+        from game import premoves as pm
+        teams = state.auction.teams
+        t = pm.Trade(teams[offer.a].short, teams[offer.b].short, offer.give.person_id,
+                     offer.get.person_id if offer.get is not None else None)
+        try:
+            state.preset = pm.apply_trade(state.preset, t, state.all_arrived())
+        except pm.PreMoveError as exc:
+            raise AuctionRoomError("; ".join(exc.errors)) from exc
+        state.auction = au.Auction(self.seed, [], self.board(state.preset))
+        pay = state.preset.salary
+        return pay[offer.give.person_id], pay[offer.get.person_id] if offer.get is not None else 0
+
+
+def _pre_moves(seed: int, preset, humans: dict[str, str], moves: list[dict],
+               trades_per_team: int):
+    """[A350] Before a Pro mini room's auction: a trade window between the people (when
+    there are two or more), then every person's retention, SEALED -- each only touches his
+    own squad and purse, so nobody's choice can depend on anybody else's.
+
+    Returns (the paused state, None once both steps are done; the preset they leave; where
+    the auction's own moves begin; the trades completed)."""
+    from game import premoves as pm
+    book = _PreBook(seed, humans)
+    teams = book.board(preset)
+    by_short = {t.short: t.index for t in teams}
+    team_of = {pid: by_short[short] for pid, short in humans.items()}
+    human_idx = set(team_of.values())
+    state = RoomAuctionReplay(au.Auction(seed, [], teams), team_of, "pretrade",
+                              trades_per_team=trades_per_team, preset=preset)
+    pos = 0
+    if len(human_idx) >= 2:
+        pos = _trade_window(state, moves, pos, human_idx, team_of, pre=book)
+        if pos is None:
+            return state, state.preset, 0, state.trades
+    ret = RoomAuctionReplay(state.auction, team_of, "preretain", offers=state.offers,
+                            trades=state.trades, trade_ready=state.trade_ready,
+                            trades_per_team=trades_per_team, preset=state.preset)
+    while len(ret.pre_retained) < len(human_idx):
+        if pos >= len(moves):
+            return ret, ret.preset, pos, ret.trades
+        mv = moves[pos]
+        pos += 1
+        h = team_of.get(mv.get("seat"))
+        if mv.get("k") != "pre_retain" or h is None or h in ret.pre_retained:
+            raise AuctionRoomError(f"move {pos - 1}: expected a retention")
+        r = pm.Retention(ret.auction.teams[h].short, tuple(mv.get("release") or ()),
+                         tuple(mv.get("resign") or ()))
+        errors = pm.retention_errors(ret.preset, r)
+        if errors:
+            raise AuctionRoomError("; ".join(errors))
+        ret.pre_retained[h] = r
+    adjusted = ret.preset
+    for h in sorted(ret.pre_retained):
+        adjusted = pm.apply_retention(adjusted, ret.pre_retained[h])
+    return None, adjusted, pos, ret.trades
 
 
 def _earlier(mv: dict, lot_index: int, round_no: int) -> bool:
@@ -878,7 +1014,9 @@ def _stage_seconds(r: RoomAuctionReplay, room) -> int:
         return RTM_SECONDS
     return {"bid": hr.value(room, "lot_seconds"), "fill": hr.value(room, "fill_seconds"),
             "twelve": hr.value(room, "twelve_seconds"),
-            "retain": RETAIN_SECONDS, "trade": TRADE_SECONDS}.get(r.phase, 0)
+            "retain": RETAIN_SECONDS, "trade": TRADE_SECONDS,
+            # [A350] the same clocks before a mini auction
+            "pretrade": TRADE_SECONDS, "preretain": RETAIN_SECONDS}.get(r.phase, 0)
 
 
 def record(room, deck: Deck, move: dict, now: float | None = None) -> RoomAuctionReplay:
@@ -1088,27 +1226,35 @@ def rtm(room, deck: Deck, player_id: str, yes: bool, price: int | None = None,
 def _trade_seat(room, deck: Deck, player_id: str) -> tuple[RoomAuctionReplay, int]:
     r = replay(room, deck)
     team = _seat(r, player_id)
-    if r.phase != "trade":
+    if r.phase not in ("trade", "pretrade"):
         raise AuctionRoomError("the trade window is closed")
     return r, team.index
 
 
-def offer(room, deck: Deck, player_id: str, to: str, give: str, get: str) -> RoomAuctionReplay:
-    """[A174] Offer `give` (one of yours, by person id) for `get` (one of theirs)."""
+def offer(room, deck: Deck, player_id: str, to: str, give: str,
+          get: str | None) -> RoomAuctionReplay:
+    """[A174] Offer `give` (one of yours, by person id) for `get` (one of theirs). [A350]
+    Before a mini auction `get` may be None: `to` buys him for his salary."""
     r, h = _trade_seat(room, deck, player_id)
+    get = get or None
+    if get is None and r.phase != "pretrade":
+        raise AuctionRoomError("ask for one of their players in return")
     b = r.team_of.get(to)
     if b is None:
         raise AuctionRoomError("trades are between the people in the room, "
                                "not the computer franchises")
     for o in r.offers:
         if (o.state == "open" and o.a == h and o.b == b and o.give.person_id == give
-                and o.get.person_id == get):
+                and (o.get.person_id if o.get is not None else None) == get):
             return r                          # already on the table: a retried request
     if sum(o.state == "open" and o.a == h for o in r.offers) >= MAX_OPEN_OFFERS:
         raise AuctionRoomError(f"you have {MAX_OPEN_OFFERS} offers open already; "
                                f"withdraw one first")
     teams = r.auction.teams
-    errors = r.offer_errors(h, b, _person(teams[h].squad, give), _person(teams[b].squad, get))
+    give_c = _person(teams[h].squad, give)
+    get_c = _person(teams[b].squad, get) if get is not None else None
+    errors = (r.pre_offer_errors(h, b, give_c, get_c) if r.phase == "pretrade"
+              else r.offer_errors(h, b, give_c, get_c))
     if errors:
         raise AuctionRoomError("; ".join(errors))
     return record(room, deck, {"k": "offer", "seat": player_id, "to": to, "give": give,
@@ -1152,24 +1298,60 @@ def end_trades(room, deck: Deck, player_id: str) -> RoomAuctionReplay:
     if player_id != room.host_id:
         raise AuctionRoomError("only the host can close the trade window")
     r = replay(room, deck)
-    if r.phase != "trade":
+    if r.phase not in ("trade", "pretrade"):
         raise AuctionRoomError("the trade window is closed")
     return record(room, deck, {"k": "trade_end", "seat": player_id})
+
+
+def pre_retain(room, deck: Deck, player_id: str, release: list[str],
+               resign: list[str]) -> RoomAuctionReplay:
+    """[A350] A person's retention before a mini auction: who of his squad goes into the
+    auction, and who of his franchise's released players he re-signs. Sealed: it touches
+    only his own squad and purse. Made once; a repeat of the same choice is a retry."""
+    from game import premoves as pm
+    r = replay(room, deck)
+    team = _seat(r, player_id)
+    if r.phase != "preretain":
+        raise AuctionRoomError("retentions are not open")
+    choice = pm.Retention(team.short, tuple(release or ()), tuple(resign or ()))
+    if team.index in r.pre_retained:
+        if r.pre_retained[team.index] == choice:
+            return r                          # a retried request
+        raise AuctionRoomError("you have made your retentions")
+    errors = pm.retention_errors(r.preset, choice)
+    if errors:
+        raise AuctionRoomError("; ".join(errors))
+    return record(room, deck, {"k": "pre_retain", "seat": player_id,
+                               "release": list(choice.release), "resign": list(choice.resign)})
 
 
 def trade_check(r: RoomAuctionReplay, player_id: str, to: str, give: str, get: str) -> dict:
     """[A174] What an offer would do, before it is made: the reasons it would be refused,
     and the change to both sides' best twelve, per player. Read-only."""
-    if r.phase != "trade":
+    if r.phase not in ("trade", "pretrade"):
         return {"errors": ["the trade window is closed"]}
     h, b = r.team_of.get(player_id), r.team_of.get(to)
     if h is None or b is None:
         return {"errors": ["trades are between the people in the room"]}
     teams = r.auction.teams
+    get = get or None
     try:
-        g, t = _person(teams[h].squad, give), _person(teams[b].squad, get)
+        g = _person(teams[h].squad, give)
+        t = _person(teams[b].squad, get) if get is not None else None
     except AuctionRoomError as exc:
         return {"errors": [str(exc)]}
+    if r.phase == "pretrade":
+        # [A350] what the deal does to both purses -- never a rating, which a mini auction
+        # does not show (A298)
+        errors = r.pre_offer_errors(h, b, g, t)
+        if errors:
+            return {"errors": errors}
+        pay = r.preset.salary
+        moved = pay[g.person_id] - (pay[t.person_id] if t is not None else 0)
+        return {"errors": [], "purse_you": r.preset.purse[teams[h].short] + moved,
+                "purse_them": r.preset.purse[teams[b].short] - moved}
+    if t is None:
+        return {"errors": ["ask for one of their players in return"]}
     errors = r.offer_errors(h, b, g, t)
     if errors:
         return {"errors": errors}
@@ -1233,8 +1415,13 @@ def resolve(room, deck: Deck, now: float | None = None) -> bool:
         elif r.phase == "rtm_match":
             record(room, deck, {"k": "rtm_match", "seat": r.pid_of[r.rtm_team], "yes": False},
                    now)
-        elif r.phase == "trade":
+        elif r.phase in ("trade", "pretrade"):
             record(room, deck, {"k": "trade_close"}, now)
+        elif r.phase == "preretain":
+            # [A350] A seat that runs out of time keeps its whole squad and re-signs nobody.
+            for pid in r.waiting_on():
+                record(room, deck, {"k": "pre_retain", "seat": pid, "release": [],
+                                    "resign": []}, now)
         elif r.phase == "twelve":
             for pid in r.waiting_on():
                 order, impact = suggestion(r.auction, r.team_of[pid])

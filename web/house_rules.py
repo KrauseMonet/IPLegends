@@ -10,8 +10,9 @@ rule is the standard one, so a room with no house rules plays exactly as before,
 `value` is the ONE place a room's rule is read: the replay, the clocks and the routes all ask
 it, never the constants directly.
 
-Locked when the auction starts. Not offered in a mini auction beyond its clocks: the mini
-auction is the real retained squads and purses, and trades and retentions do not exist there.
+Locked when the auction starts. A mini auction is the real retained squads and purses, so
+beyond its clocks it offers only [A350] trades and retentions before the auction, on by
+default, and how many trades each team may make.
 
 **Stage B [A334] changes the money and the squads -- purse, squad size, overseas places --
 and only in the combinations `tools.auction_calibration --economy` measured to work:** no
@@ -57,7 +58,10 @@ def _rules() -> tuple[Rule, ...]:
         Rule("twelve_seconds", "Choosing your twelve", (90, 150, 240), ra.TWELVE_SECONDS,
              AUCTION_GAMES, "s"),
         # House rules are a Pro room's, and a Pro room already gives three trades (A311).
-        Rule("trades", "Trades per team", (1, 2, 3, 5), ra.TRADES_PRO, ("auction", "mega")),
+        Rule("trades", "Trades per team", (1, 2, 3, 5), ra.TRADES_PRO, ("auction", "mega", "mini")),
+        # [A350] a mini room's trades and retentions before the auction (ratified A346)
+        Rule("premoves", "Trades and retentions before the auction", (0, 1), 1, ("mini",),
+             labels=("Off", "On")),
         Rule("retentions", "Retentions", (0, 1, 2, 3, 4, 5), au.MAX_RETENTIONS, ("mega",)),
         Rule("rtm_cards", "Right to Match cards", (0, 1, 2, 3, 4, 5, 6), au.RTM_PLACES, ("mega",)),
         # [A334] stage B: the money and the squads, in measured combinations only

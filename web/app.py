@@ -2626,7 +2626,8 @@ class TradePlayerOut(BaseModel):
     """[A174] One player on a trade-window squad."""
     person_id: str
     card: CardOut
-    price: int = Field(description="what his current team paid, in lakh")
+    price: int = Field(description="what his current team paid, in lakh -- before a mini "
+                       "auction, his salary [A350]")
     tradeable: bool = Field(description="false for a player who arrived in a trade")
 
 
@@ -2641,6 +2642,8 @@ class TradeSideOut(BaseModel):
     ready: bool
     overseas: int
     squad: list[TradePlayerOut]
+    purse: int | None = Field(default=None, description="[A350] before a mini auction: the "
+                              "purse left, in lakh, which a cash trade or a swap moves")
 
 
 class TradeOfferOut(BaseModel):
@@ -2648,7 +2651,10 @@ class TradeOfferOut(BaseModel):
     from_short: str
     to_short: str
     give: CardOut = Field(description="what the offering side gives")
-    get: CardOut = Field(description="what the offering side asks for")
+    get: CardOut | None = Field(description="what the offering side asks for; null for a "
+                                "cash offer before a mini auction [A350]")
+    cash: int | None = Field(default=None, description="[A350] a cash offer: the salary the "
+                             "other side would pay, in lakh")
     status: Literal["open", "accepted", "declined", "withdrawn", "void"]
     yours: bool = Field(description="you made it (else it was made to you)")
     delta_you: float | None = Field(default=None, description="your best twelve's change, "
@@ -2663,6 +2669,8 @@ class TradeWindowOut(BaseModel):
     per_team: int = room_auction.TRADES_PER_TEAM     # [A311] three in a Pro room
     max_open: int = room_auction.MAX_OPEN_OFFERS
     seconds: int = room_auction.TRADE_SECONDS
+    before: bool = Field(default=False, description="[A350] the window before a mini "
+                         "auction: cash offers allowed, money instead of rating changes")
 
 
 class TradeOut(BaseModel):
@@ -2677,7 +2685,29 @@ class TradeOut(BaseModel):
     b_franchise: str
     b_crest: str | None = None
     b_owner: str | None = None
-    b_gave: CardOut
+    b_gave: CardOut | None = Field(description="null when b paid cash [A350]")
+    cash: int | None = Field(default=None, description="[A350] the salary b paid, in lakh")
+
+
+class PreRetainPlayerOut(BaseModel):
+    person_id: str
+    card: CardOut
+    salary: int = Field(description="in lakh: what releasing him refunds, or re-signing him costs")
+
+
+class PreRetainOut(BaseModel):
+    """[A350] Your retention before a mini auction: keep or release your squad, re-sign your
+    franchise's released players. The server checks the same limits again on submit."""
+    squad: list[PreRetainPlayerOut]
+    released: list[PreRetainPlayerOut] = Field(description="players your franchise released "
+                                               "after 2026, each at his 2026 salary")
+    purse: int
+    squad_size: int
+    overseas_cap: int
+    squad_min: int
+    min_price: int = auction.MIN_PRICE
+    seconds: int = room_auction.RETAIN_SECONDS
+    submitted: bool = False
 
 
 class BriefOut(BaseModel):
@@ -2706,7 +2736,7 @@ def _supply_out(a) -> list[BandSupplyOut]:
 class AuctionOut(BaseModel):
     state: str
     phase: Literal["retain", "bid", "rtm_use", "rtm_match", "rtm_raise", "rtm_watch", "fill",
-                   "trade", "twelve", "ready", "wait", "complete"]
+                   "trade", "twelve", "ready", "wait", "complete", "pretrade", "preretain"]
     mega: bool = False
     mini: bool = Field(default=False, description="[A297] the 2027 mini auction: real "
                        "retained squads and purses, and our provisional list")
@@ -2757,6 +2787,8 @@ class AuctionOut(BaseModel):
     purse_total: int = auction.PURSE
     trade: TradeWindowOut | None = Field(default=None, description="[A174] auction rooms: "
                                          "the trade window, while it is open")
+    pre_retain: PreRetainOut | None = Field(default=None, description="[A350] a mini room's "
+                                            "retention before the auction, while it is yours")
     trades: list[TradeOut] = Field(default=[], description="[A174] every trade completed "
                                    "in this room, in order -- for the announcements")
     brief: list[BriefOut] = Field(default=[], description="[A232] the board's three targets "
@@ -3787,7 +3819,9 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         phase = "wait"
     if phase.startswith("rtm") and r.rtm_team != you_idx:
         phase = "rtm_watch"
-    if phase == "trade" and you_idx is None:
+    if phase in ("trade", "pretrade") and you_idx is None:
+        phase = "wait"
+    if phase == "preretain" and (you_idx is None or you_idx in r.pre_retained):
         phase = "wait"
     names = {pid: room.players[pid].name for pid in room.players}
     out = AuctionOut(
@@ -3874,10 +3908,33 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
     elif phase == "twelve":
         sug = room_auction.suggestion_for(r, you_idx)
         out.suggestion = (sug[0] + [sug[1]]) if sug else None
-    elif phase == "trade":
+    elif phase in ("trade", "pretrade"):
         out.trade = _trade_window_out(room, r, you_idx)
-    out.trades = [_trade_out(r, t, owners) for t in r.trades]
+    elif phase == "preretain":
+        out.pre_retain = _pre_retain_out(r, you)
+    # [A350] trades made before a mini auction stay on the wire after it opens
+    out.trades = [_trade_out(r, t, owners)
+                  for t in (r.trades or getattr(a, "pre_trades", None) or [])]
+    if r.preset is not None:         # [A350] before a mini auction: the preset's purses
+        for t in out.teams:
+            t.purse = r.preset.purse[t.short]
+            t.players = len(r.preset.squads[t.short])
     return out
+
+
+def _pre_retain_out(r, you) -> PreRetainOut:
+    """[A350] Salaries are what this screen is about; a mini auction shows no ratings, and
+    `_card` hides them here as everywhere (A298)."""
+    p = r.preset
+    return PreRetainOut(
+        squad=[PreRetainPlayerOut(person_id=c.person_id, card=_card(c),
+                                  salary=p.salary.get(c.person_id, 0))
+               for c in p.squads[you.short]],
+        released=[PreRetainPlayerOut(person_id=c.person_id, card=_card(c), salary=pay)
+                  for c, pay in p.released.get(you.short, [])],
+        purse=p.purse[you.short], squad_size=p.squad_size[you.short],
+        overseas_cap=p.overseas_cap[you.short], squad_min=auction.MINI_SQUAD_MIN,
+        submitted=you.index in r.pre_retained)
 
 
 def _room_whispers(r) -> dict[int, list[str]]:
@@ -3889,15 +3946,20 @@ def _room_whispers(r) -> dict[int, list[str]]:
 
 def _trade_side_out(room, r, idx: int, owners: dict) -> TradeSideOut:
     t = r.auction.teams[idx]
-    arrived = r.arrived(idx)
+    pre = r.preset is not None
+    # [A350] before a mini auction nobody can be traded twice, whichever side he is on now,
+    # and a player's price is his salary (a retained player was paid nothing in this auction)
+    arrived = r.all_arrived() if pre else r.arrived(idx)
+    prices = [r.preset.salary.get(c.person_id, 0) for c in t.squad] if pre else t.paid
     return TradeSideOut(
         short=t.short, franchise=t.franchise, crest=crest_url(t.franchise),
         owner=owners.get(t.short), player_id=r.pid_of.get(idx),
         trades_left=r.trades_per_team - r.trades_used(idx),
         ready=idx in r.trade_ready, overseas=t.overseas,
+        purse=r.preset.purse[t.short] if pre else None,
         squad=[TradePlayerOut(person_id=c.person_id, card=_card(c), price=p,
                               tradeable=c.person_id not in arrived)
-               for c, p in zip(t.squad, t.paid)])
+               for c, p in zip(t.squad, prices)])
 
 
 def _trade_window_out(room, r, you_idx: int) -> TradeWindowOut:
@@ -3908,19 +3970,22 @@ def _trade_window_out(room, r, you_idx: int) -> TradeWindowOut:
         if you_idx not in (o.a, o.b):
             continue
         d = None
-        if o.state == "open":
+        # [A350] no rating changes before a mini auction, which shows no ratings (A298)
+        if o.state == "open" and r.preset is None:
             d = room_auction.swap_deltas(teams[o.a], teams[o.b], o.give, o.get)
         mine = o.a == you_idx
         offers.append(TradeOfferOut(
             n=o.n, from_short=teams[o.a].short, to_short=teams[o.b].short,
-            give=_card(o.give), get=_card(o.get), status=o.state, yours=mine,
+            give=_card(o.give), get=_card(o.get) if o.get is not None else None,
+            cash=r.preset.salary.get(o.give.person_id) if o.get is None and r.preset else None,
+            status=o.state, yours=mine,
             delta_you=(d["you"] if mine else d["them"]) if d else None,
             delta_them=(d["them"] if mine else d["you"]) if d else None))
     return TradeWindowOut(
         you=_trade_side_out(room, r, you_idx, owners),
         partners=[_trade_side_out(room, r, i, owners)
                   for i in sorted(set(r.team_of.values())) if i != you_idx],
-        offers=offers, per_team=r.trades_per_team)
+        offers=offers, per_team=r.trades_per_team, before=r.preset is not None)
 
 
 def _trade_out(r, t, owners: dict) -> TradeOut:
@@ -3929,7 +3994,8 @@ def _trade_out(r, t, owners: dict) -> TradeOut:
         n=t.n, a_short=a.short, a_franchise=a.franchise, a_crest=crest_url(a.franchise),
         a_owner=owners.get(a.short), a_gave=_card(t.a_gave),
         b_short=b.short, b_franchise=b.franchise, b_crest=crest_url(b.franchise),
-        b_owner=owners.get(b.short), b_gave=_card(t.b_gave))
+        b_owner=owners.get(b.short), b_gave=_card(t.b_gave) if t.b_gave is not None else None,
+        cash=t.a_paid if t.b_gave is None else None)
 
 
 def _room_legends_all(room, caller_id: str | None) -> dict[str, list[RoomLegendOut]]:
@@ -5103,7 +5169,8 @@ class RoomOfferIn(BaseModel):
     player_id: str
     to: str = Field(description="the partner's player_id")
     give: str = Field(description="person_id of your player")
-    get: str = Field(description="person_id of theirs")
+    get: str | None = Field(default=None, description="person_id of theirs; omitted for a "
+                            "cash offer before a mini auction [A350]")
 
 
 class RoomAnswerIn(BaseModel):
@@ -5148,15 +5215,31 @@ def room_auction_trade_end(code: str, body: HostActionIn):
     return _auction_move(code, body.player_id, room_auction.end_trades)
 
 
+class RoomPreRetainIn(BaseModel):
+    player_id: str
+    release: list[str] = Field(default=[], max_length=25, description="person_ids to release")
+    resign: list[str] = Field(default=[], max_length=25, description="person_ids to re-sign")
+
+
+@app.post("/api/rooms/{code}/auction/pre-retain", response_model=RoomStateOut)
+def room_auction_pre_retain(code: str, body: RoomPreRetainIn):
+    """[A350] A person's retention before a Pro mini room's auction."""
+    return _auction_move(code, body.player_id, room_auction.pre_retain, body.release,
+                         body.resign)
+
+
 class TradeCheckOut(BaseModel):
     errors: list[str]
     you: float | None = Field(default=None, description="your best twelve's change, per player")
     them: float | None = None
+    purse_you: int | None = Field(default=None, description="[A350] before a mini auction: "
+                                  "your purse if it goes through, in lakh")
+    purse_them: int | None = None
 
 
 @app.get("/api/rooms/{code}/auction/trade-check", response_model=TradeCheckOut)
 def room_auction_trade_check(code: str, player_id: str, to: str, give: str,
-                             get: str) -> TradeCheckOut:
+                             get: str = "") -> TradeCheckOut:
     """[A174] What an offer would do before it is made. Read-only and lock-free, so a
     player can try pairings freely without anything being recorded."""
     with _db() as conn:

@@ -60,7 +60,8 @@ def test_the_standard_values_are_the_rules_rooms_have_always_played():
     assert std == {"lot_seconds": 15, "bid_window": 10, "fill_seconds": 20,
                    "twelve_seconds": 150, "trades": 3, "retentions": 5, "rtm_cards": 6,
                    "purse": 12000, "squad_size": 18, "overseas_cap": 6,
-                   "era": 0, "rival": 100, "marquee": 12}
+                   "era": 0, "rival": 100, "marquee": 12,
+                   "premoves": 1}                      # [A350] on unless the host turns it off
 
 
 def test_a_bid_window_is_never_under_eight_seconds():
@@ -79,7 +80,7 @@ def test_parse_keeps_only_what_differs_and_nothing_is_the_standard_rules():
     ({"bid_window": 5}, "auction", "must be one of"),
     ({"nonsense": 1}, "auction", "no house rule"),
     ({"retentions": 2}, "auction", "cannot change"),        # retentions are a mega auction's
-    ({"trades": 3}, "mini", "cannot change"),               # a mini auction has no trades
+    ({"rival": 80}, "mini", "cannot change"),               # [A350] trades it has now; not this
     ({"rtm_cards": 2}, "mini", "cannot change"),
     ({"lot_seconds": 30}, "draft", "auction rooms"),
 ])
@@ -104,9 +105,12 @@ def test_a_rule_counts_only_in_a_pro_room_of_a_game_it_applies_to():
     assert hr.changed(R(pro=False, rules={"lot_seconds": 30})) == {}
 
 
-def test_the_lobby_offers_a_mini_auction_only_its_clocks():
+def test_the_lobby_offers_a_mini_auction_its_clocks_and_its_pre_auction_moves():
+    """[A350] A mini room's squads and purses are the real ones, so beyond the clocks only
+    the trades and retentions before the auction, and how many trades a team may make."""
     keys = {o["key"] for o in hr.options("mini")}
-    assert keys == {"lot_seconds", "bid_window", "fill_seconds", "twelve_seconds"}
+    assert keys == {"lot_seconds", "bid_window", "fill_seconds", "twelve_seconds",
+                    "trades", "premoves"}
     assert {o["key"] for o in hr.options("mega")} >= {"retentions", "rtm_cards", "trades"}
     assert hr.options("draft") == []
 
@@ -624,5 +628,5 @@ def test_the_rules_route_accepts_every_rule_at_once():
     browser, since every other test calls the room functions, not the route."""
     from web import app as A
     every = {r.key: r.default for r in hr.rules()}
-    assert len(every) == 13
+    assert len(every) == 14
     assert A.RoomRulesIn(player_id="x", rules=every).rules == every

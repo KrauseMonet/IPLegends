@@ -147,7 +147,7 @@ function startAuction(ctrl){
 
 function show(id){
   // A room page carries only the floor, the fill round, the twelve and the wait panel.
-  ['aucSetup', 'aucRetain', 'aucFloor', 'aucFill', 'aucTrade', 'aucTwelve', 'aucWait'].forEach(s => {
+  ['aucSetup', 'aucRetain', 'aucPreRetain', 'aucFloor', 'aucFill', 'aucTrade', 'aucTwelve', 'aucWait'].forEach(s => {
     const el = $('#' + s);
     if (el) el.classList.toggle('hide', s !== id);
   });
@@ -172,6 +172,7 @@ async function apply(d, animate){
   if (d.retention_lost && d.retention_lost.length && !(prev && prev.retention_lost
       && prev.retention_lost.length)) d.retention_lost.forEach(m => slip(m));
   if (d.phase === 'retain'){ renderRetain(); show('aucRetain'); }
+  else if (d.phase === 'preretain'){ renderPreRetain(); show('aucPreRetain'); }   // [A350]
   else if (d.phase === 'bid' || isRtm(d.phase) || d.phase === 'rtm_watch'){
     const entering = $('#aucFloor').classList.contains('hide');
     show('aucFloor'); renderFloor();
@@ -181,7 +182,7 @@ async function apply(d, animate){
     if (isRtm(d.phase)) openRtm();
   }
   else if (d.phase === 'fill'){ show('aucFill'); renderFill(); }
-  else if (d.phase === 'trade'){ show('aucTrade'); renderTrade(); }
+  else if (d.phase === 'trade' || d.phase === 'pretrade'){ show('aucTrade'); renderTrade(); }
   else if (d.phase === 'wait' || d.phase === 'complete'){ renderWait(); show('aucWait'); }
   else { renderTwelve(); show('aucTwelve'); }
   announceTrades(d);
@@ -1207,6 +1208,107 @@ function renderRetain(){
   $('#aucRetainBtn').disabled = RETAIN.length === 0;
 }
 
+// --- retentions before a Pro mini room's auction [A350] --------------------------------------
+//
+// Keep or release your real retained squad, and re-sign players your franchise released after
+// 2026, at their salaries. What the screen adds up is for you to see as you choose; the server
+// checks the same limits again when you submit.
+
+const PRE = {release: new Set(), resign: new Set()};
+
+function preSection(){
+  let el = $('#aucPreRetain');
+  if (!el){
+    el = document.createElement('section');
+    el.id = 'aucPreRetain';
+    el.className = 'hide';
+    $('#aucRetain').insertAdjacentElement('afterend', el);
+  }
+  return el;
+}
+
+function preTotals(p){
+  const out = p.squad.filter(x => PRE.release.has(x.person_id));
+  const back = p.released.filter(x => PRE.resign.has(x.person_id));
+  const kept = p.squad.filter(x => !PRE.release.has(x.person_id)).concat(back);
+  const purse = p.purse + out.reduce((a, x) => a + x.salary, 0) - back.reduce((a, x) => a + x.salary, 0);
+  const reserve = p.min_price * Math.max(0, p.squad_min - kept.length);
+  const overseas = kept.filter(x => x.card.overseas).length;
+  const problems = [];
+  if (kept.length > p.squad_size) problems.push(`${kept.length} players: at most ${p.squad_size}`);
+  if (overseas > p.overseas_cap) problems.push(`${overseas} overseas: at most ${p.overseas_cap}`);
+  if (purse < reserve) problems.push(`${cr(Math.max(purse, 0))} left: you need ${cr(reserve)} to reach ${p.squad_min} players`);
+  return {kept: kept.length, overseas, purse, reserve, problems};
+}
+
+function preRow(x, on, verb, offVerb, fn){
+  const c = x.card;
+  return `<div class="auc-retain-row${on ? ' kept' : ''}">
+    ${ICON[c.kind] || ''}${keeperBadge(c)}
+    <span class="auc-retain-name">${c.name}
+      ${bandTag(c)}${c.overseas ? '<em class="auc-tag os">Overseas</em>' : ''}</span>
+    <span class="auc-season-one">${cr(x.salary)}</span>
+    <button class="act ${on ? 'lead' : 'minor'}" onclick="${fn}('${x.person_id}')">${on ? offVerb : verb}</button>
+  </div>`;
+}
+
+function renderPreRetain(){
+  const p = A.pre_retain;
+  if (!p) return;
+  for (const id of [...PRE.release]) if (!p.squad.some(x => x.person_id === id)) PRE.release.delete(id);
+  for (const id of [...PRE.resign]) if (!p.released.some(x => x.person_id === id)) PRE.resign.delete(id);
+  const t = preTotals(p);
+  preSection().innerHTML = `
+    <div class="auc-hero">
+      <div class="auc-kicker">Before the auction · retentions</div>
+      <h2 class="auc-title">Shape your <span>squad</span></h2>
+      <p class="auc-lede">Release anyone: his salary goes back into your purse and he goes into
+        the auction. Re-sign a player your franchise let go after 2026, at his 2026 salary.
+        Choices are sealed, and running out of time keeps everyone. <b id="preClock">—</b></p>
+    </div>
+    <div class="auc-retain">
+      <div class="col">
+        <div class="col-head"><span>Your squad</span><em>${p.squad.length} players</em></div>
+        <div class="col-scroll">${p.squad.map(x => preRow(x, PRE.release.has(x.person_id),
+            'Release', 'Released · undo', 'preRelease')).join('')}</div>
+        <div class="col-head" style="margin-top:14px"><span>Released by your franchise</span>
+          <em>${p.released.length} players</em></div>
+        <div class="col-scroll">${p.released.map(x => preRow(x, PRE.resign.has(x.person_id),
+            'Re-sign', 'Re-signed · undo', 'preResign')).join('')
+          || '<div class="note">Nobody your franchise released can be re-signed.</div>'}</div>
+      </div>
+      <div class="col">
+        <div class="col-head"><span>Going into the auction</span></div>
+        <div class="auc-retain-totals">
+          <div><b>${cr(t.purse)}</b><span>purse</span></div>
+          <div><b>${t.kept} / ${p.squad_size}</b><span>players</span></div>
+          <div><b>${t.overseas} / ${p.overseas_cap}</b><span>overseas</span></div>
+        </div>
+        ${t.reserve ? `<div class="note">${cr(t.reserve)} of it is kept back to reach ${p.squad_min} players at ${cr(p.min_price)} each.</div>` : ''}
+        ${t.problems.length ? `<div class="trd-errors">${t.problems.map(e => `<div>✕ ${esc(e)}</div>`).join('')}</div>` : ''}
+        <div class="foot-actions">
+          <button class="act lead" onclick="submitPre(this)" ${t.problems.length ? 'disabled' : ''}>Confirm and go to the auction</button>
+          <button class="act" onclick="submitPre(this, true)">Keep everyone</button>
+        </div>
+      </div>
+    </div>`;
+  startPhaseClock('#preClock', 15, s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+}
+
+function preRelease(id){ PRE.release.has(id) ? PRE.release.delete(id) : PRE.release.add(id); renderPreRetain(); }
+function preResign(id){ PRE.resign.has(id) ? PRE.resign.delete(id) : PRE.resign.add(id); renderPreRetain(); }
+
+function submitPre(ctrl, nobody){
+  busyClick(ctrl, 'Sending…', async () => {
+    try {
+      const body = nobody ? {release: [], resign: []}
+        : {release: [...PRE.release], resign: [...PRE.resign]};
+      const d = await window.roomAuctionPost('pre-retain', body);
+      if (d) await apply(d, false);
+    } catch(e){ slip(e.message); }
+  });
+}
+
 function pickSeason(pid, index){ RETAIN_SEASON[pid] = index; renderRetain(); }
 
 function toggleRetain(index){
@@ -1519,7 +1621,8 @@ function takeFill(i, ctrl){
 // does to both best twelves (asked of the server, which owns the legality rules), and sends
 // it. Offers made to you glow until answered. Completed trades are announced to everyone.
 
-let TRD = {give: null, get: null, partner: null, fYou: 'all', fThem: 'all', check: null, checkKey: null};
+// [A350] `cash`: before a mini auction, ask the partner to pay your player's salary instead
+let TRD = {give: null, get: null, cash: false, partner: null, fYou: 'all', fThem: 'all', check: null, checkKey: null};
 const TRD_FILTERS = [['all', 'All'], ['batter', 'Bat'], ['keeper', 'WK'], ['allrounder', 'AR'], ['bowler', 'Bowl']];
 
 function trdFilter(side, v){ TRD[side] = v; renderTrade(); }
@@ -1532,6 +1635,7 @@ function trdPick(side, pid){
     $('.trd-table').scrollIntoView({block: 'start'});   // not smooth: the preview's redraw cuts it off
 }
 function trdPartner(pid){ if (TRD.partner !== pid){ TRD.partner = pid; TRD.get = null; TRD.check = null; renderTrade(); } }
+function trdCash(on){ TRD.cash = on; TRD.get = null; TRD.check = null; TRD.checkKey = null; renderTrade(); }
 
 function trdRows(side, team, filter, selected, sideKey){
   const sorted = team.squad.slice().sort((a, b) =>
@@ -1570,7 +1674,11 @@ function deltaHtml(label, v){
 
 function offerHtml(o, t){
   const incoming = !o.yours, open = o.status === 'open';
-  const giveLine = incoming
+  const giveLine = !o.get    // [A350] a cash offer: the other side pays his salary
+    ? (incoming
+      ? `<b>${o.from_short}</b> offers <b>${o.give.name}</b> <span class="arrow">⇄</span> for <b>${cr(o.cash)}</b> from your purse`
+      : `You offer <b>${o.give.name}</b> <span class="arrow">⇄</span> <b>${o.to_short}</b> for <b>${cr(o.cash)}</b>`)
+    : incoming
     ? `<b>${o.from_short}</b> offers <b>${o.give.name}</b> <span class="arrow">⇄</span> for your <b>${o.get.name}</b>`
     : `You offer <b>${o.give.name}</b> <span class="arrow">⇄</span> <b>${o.to_short}'s ${o.get.name}</b>`;
   const statusWord = {open: incoming ? 'for you' : 'waiting', accepted: 'done', declined: 'declined',
@@ -1595,6 +1703,10 @@ function renderTrade(){
   const theirs = partner && partner.squad.find(s => s.person_id === TRD.get && s.tradeable);
   if (!mine) TRD.give = null;
   if (!theirs) TRD.get = null;
+  const before = !!t.before;              // [A350] the window before a mini auction
+  if (!before) TRD.cash = false;
+  const cash = before && TRD.cash;        // the partner pays his salary, nobody in return
+  const other = cash ? (mine ? {cash: mine.price} : null) : theirs;
 
   const left = t.you.trades_left;
   const pips = Array.from({length: t.per_team}, (_, i) => `<i class="${i < t.per_team - left ? 'used' : ''}"></i>`).join('');
@@ -1606,25 +1718,43 @@ function renderTrade(){
 
   let table;
   if (!left) {
-    table = `<div class="trd-hint">You have used both trades. Your squad is set.</div>`;
+    table = `<div class="trd-hint">You have used your ${t.per_team === 1 ? 'trade' : t.per_team + ' trades'}. Your squad is set.</div>`;
   } else if (!partner) {
     table = `<div class="trd-hint">Nobody left to trade with.</div>`;
   } else {
     const check = TRD.check;
     const errors = check && check.errors && check.errors.length ? check.errors : [];
-    const canSend = !!(mine && theirs && check && !errors.length && openMine < t.max_open
+    const canSend = !!(mine && other && check && !errors.length && openMine < t.max_open
                         && partner.trades_left > 0);
+    const ready2 = !!(mine && other);
+    const money = (label, before0, after) => `<div class="trd-delta"><span>${label}</span><b class="${
+      after > before0 ? 'up' : after < before0 ? 'down' : 'flat'}">${cr(before0)} → ${cr(after)}</b></div>`;
+    const verdict = !ready2 ? '' : before
+      ? (check && !errors.length ? `<div class="trd-verdict">${money('Your purse', t.you.purse, check.purse_you)}
+          ${money(`${partner.short}'s purse`, partner.purse, check.purse_them)}</div>` : '')
+      : `<div class="trd-verdict">
+          ${deltaHtml('Your twelve', check && !errors.length ? check.you : null)}
+          ${deltaHtml(`${partner.short}'s twelve`, check && !errors.length ? check.them : null)}</div>`;
+    const theirSlot = cash
+      ? `<div class="trd-slot filled"><span class="cap">${partner.short} pay</span>
+          <span class="who">${mine ? cr(mine.price) : '—'}<em>his salary, from their purse</em></span></div>`
+      : trdSlot(`${partner.short} give`, theirs || null);
     table = `
+      ${before ? `<div class="trd-filter" style="margin-bottom:10px">
+          <button class="fchip${cash ? '' : ' sel'}" onclick="trdCash(false)">Swap players</button>
+          <button class="fchip${cash ? ' sel' : ''}" onclick="trdCash(true)">Sell for his salary</button></div>` : ''}
       <div class="trd-faceoff">
         ${trdSlot('You give', mine || null)}
-        <div class="trd-swap${mine && theirs ? ' live' : ''}">⇄</div>
-        ${trdSlot(`${partner.short} give`, theirs || null)}
+        <div class="trd-swap${ready2 ? ' live' : ''}">⇄</div>
+        ${theirSlot}
       </div>
-      ${mine && theirs ? `<div class="trd-verdict">
-          ${deltaHtml('Your twelve', check && !errors.length ? check.you : null)}
-          ${deltaHtml(`${partner.short}'s twelve`, check && !errors.length ? check.them : null)}</div>` : ''}
+      ${verdict}
       ${errors.length ? `<div class="trd-errors">${errors.map(e => `<div>✕ ${esc(e)}</div>`).join('')}</div>` : ''}
-      ${mine && theirs ? '' : `<div class="trd-hint">Pick one of yours and one of ${esc(partner.owner || partner.short)}'s. Change in best twelve is shown per player.</div>`}
+      ${ready2 ? '' : `<div class="trd-hint">${cash
+        ? `Pick one of yours. ${esc(partner.owner || partner.short)} pay his salary, and he keeps it.`
+        : before
+        ? `Pick one of yours and one of ${esc(partner.owner || partner.short)}'s. Each keeps his salary; the purses move by the difference.`
+        : `Pick one of yours and one of ${esc(partner.owner || partner.short)}'s. Change in best twelve is shown per player.`}</div>`}
       ${partner.trades_left ? '' : `<div class="trd-errors"><div>✕ ${partner.short} has used its trades</div></div>`}
       ${openMine >= t.max_open ? `<div class="trd-errors"><div>✕ ${t.max_open} offers open already — withdraw one first</div></div>` : ''}
       <button class="act lead trd-send" ${canSend ? '' : 'disabled'} onclick="trdOffer(this)">Send offer to ${esc(partner.owner || partner.short)}</button>`;
@@ -1633,10 +1763,15 @@ function renderTrade(){
   $('#aucTrade').innerHTML = `
     <div class="trd-hero">
       <div>
-        <div class="auc-kicker">Trade window · one for one · no money</div>
+        ${before ? `<div class="auc-kicker">Before the auction · swap or sell</div>
+        <h2 class="auc-title">The trade <span>window</span></h2>
+        <p class="auc-lede">Trade with the other people in the room — up to ${t.per_team} trade${t.per_team === 1 ? '' : 's'} each:
+          a player for a player, or a player for his salary. A player who arrives in a trade stays.
+          Every squad must keep enough to reach ${A.squad_min || 18} players. Your purse: <b>${cr(t.you.purse)}</b>.</p>`
+        : `<div class="auc-kicker">Trade window · one for one · no money</div>
         <h2 class="auc-title">Make a <span>deal</span></h2>
         <p class="auc-lede">Swap players with the other people in the room — up to ${t.per_team} trades each.
-          A player who arrives in a trade stays. Both squads must still be able to field a legal twelve.</p>
+          A player who arrives in a trade stays. Both squads must still be able to field a legal twelve.</p>`}
       </div>
       <div class="trd-status">
         <div class="trd-pips">${pips}<span>${left} trade${left === 1 ? '' : 's'} left</span></div>
@@ -1671,25 +1806,26 @@ function renderTrade(){
     </div>
     ${d.trades.length ? `<div class="trd-wire"><h4>Trade wire</h4>${d.trades.slice().reverse().map(x => `
       <div class="trd-wire-row">${chip(x.a_short)}<b>${x.a_gave.name}</b><span class="arrow">⇄</span>
-        <b>${x.b_gave.name}</b>${chip(x.b_short)}</div>`).join('')}</div>` : ''}`;
+        <b>${x.b_gave ? x.b_gave.name : cr(x.cash)}</b>${chip(x.b_short)}</div>`).join('')}</div>` : ''}`;
 
   startPhaseClock('#trdClock', 15, s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-  if (mine && theirs && partner) trdCheck(partner, mine, theirs);
+  if (mine && partner && (theirs || cash)) trdCheck(partner, mine, cash ? null : theirs);
 }
 
 async function trdCheck(partner, mine, theirs){
-  const key = [partner.player_id, mine.person_id, theirs.person_id].join('|');
+  // [A350] `theirs` null: a cash offer, sent as an empty `get` (never the string "null")
+  const key = [partner.player_id, mine.person_id, theirs ? theirs.person_id : 'cash'].join('|');
   if (TRD.checkKey === key) return;
   TRD.checkKey = key;
   try {
-    const res = await api(window.roomTradeCheckUrl(partner.player_id, mine.person_id, theirs.person_id));
+    const res = await api(window.roomTradeCheckUrl(partner.player_id, mine.person_id, theirs ? theirs.person_id : ''));
     if (TRD.checkKey !== key) return;
     TRD.check = res;
   } catch(e){
     if (TRD.checkKey !== key) return;
     TRD.check = {errors: [e.message]};
   }
-  if (A && A.phase === 'trade') renderTrade();
+  if (A && (A.phase === 'trade' || A.phase === 'pretrade')) renderTrade();
 }
 
 async function trdMove(path, body, ctrl){
@@ -1701,8 +1837,9 @@ async function trdMove(path, body, ctrl){
   });
 }
 function trdOffer(ctrl){
-  if (!TRD.give || !TRD.get || !TRD.partner) return;
-  const body = {to: TRD.partner, give: TRD.give, get: TRD.get};
+  const cash = TRD.cash && A.trade && A.trade.before;
+  if (!TRD.give || (!TRD.get && !cash) || !TRD.partner) return;
+  const body = {to: TRD.partner, give: TRD.give, get: cash ? null : TRD.get};
   TRD.give = TRD.get = null; TRD.check = null; TRD.checkKey = null;
   trdMove('offer', body, ctrl);
 }
@@ -1748,7 +1885,8 @@ function nextTradeFlash(){
       ${crestImg(crest, 'crest-img')}
       <div class="fr">${fr}</div>${owner ? `<div class="ow">${esc(owner)}</div>` : ''}
       <div class="gets">gets</div>
-      <div class="pl">${gets.name}<em>${roleLabel(gets)}${gets.rating != null ? ' · ' + gets.rating : ''}</em></div>
+      <div class="pl">${gets.cash != null ? cr(gets.cash) + '<em>in cash, his salary</em>'
+        : `${gets.name}<em>${roleLabel(gets)}${gets.rating != null ? ' · ' + gets.rating : ''}</em>`}</div>
     </div>`;
   const el = document.createElement('div');
   el.className = 'trd-flash';
@@ -1757,7 +1895,7 @@ function nextTradeFlash(){
       <div class="trd-flash-kicker">Breaking · trade completed</div>
       <div class="trd-flash-title">TRADE!</div>
       <div class="trd-flash-deal">
-        ${side('left', t.a_short, t.a_franchise, t.a_crest, t.a_owner, t.b_gave)}
+        ${side('left', t.a_short, t.a_franchise, t.a_crest, t.a_owner, t.b_gave || {cash: t.cash})}
         <div class="trd-flash-swap">⇄</div>
         ${side('right', t.b_short, t.b_franchise, t.b_crest, t.b_owner, t.a_gave)}
       </div>
@@ -1773,7 +1911,9 @@ function nextTradeFlash(){
   el.addEventListener('click', close);
   document.body.appendChild(el);
   play('trade');
-  speak(`Trade! ${franchiseName(t.a_short)} send ${t.a_gave.name} to ${franchiseName(t.b_short)}, for ${t.b_gave.name}.`);
+  speak(t.b_gave
+    ? `Trade! ${franchiseName(t.a_short)} send ${t.a_gave.name} to ${franchiseName(t.b_short)}, for ${t.b_gave.name}.`
+    : `Trade! ${franchiseName(t.a_short)} sell ${t.a_gave.name} to ${franchiseName(t.b_short)}, for ${priceSpoken(t.cash)}.`);
   setTimeout(close, 5200);
 }
 

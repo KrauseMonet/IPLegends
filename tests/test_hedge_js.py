@@ -263,9 +263,10 @@ def test_the_room_page_resends_polls_and_only_the_moves_it_already_retries():
     assert re.search(r"/api/rooms/'\s*\+\s*ROOM_CODE[^;]*hedge:\s*true", src)       # the poll
     assert re.search(r"/match\?player_id=[^;]*hedge:\s*true", src)                  # the match poll
     retryable = re.search(r"AUCTION_RETRYABLE = new Set\(\[([^\]]*)\]\)", src).group(1)
-    assert sorted(re.findall(r"'(\w+)'", retryable)) == sorted(
+    assert sorted(re.findall(r"'([\w-]+)'", retryable)) == sorted(
         ["bid", "limit", "pass", "rtm", "offer", "answer", "withdraw", "ready",
-         "pause"])   # [A249] a repeat pause or resume is a no-op on the server
+         "pause",         # [A249] a repeat pause or resume is a no-op on the server
+         "pre-retain"])   # [A350] the same retention again is ignored, a different one refused
     for unsafe in ("fill", "twelve", "retain"):
         assert f"'{unsafe}'" not in retryable
 

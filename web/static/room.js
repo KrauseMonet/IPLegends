@@ -1228,8 +1228,9 @@ function renderRoomAuction(r){
 // [A174] The trade moves are safe to repeat too: the server treats a repeat as already done.
 // [A241] And a Right to Match answer, which names its lot, round and question.
 // [A249] And the host's pause: a repeat of either way is a no-op on the server.
+// [A350] And a retention before a mini auction: the same choice again is ignored.
 const AUCTION_RETRYABLE = new Set(['bid', 'limit', 'pass', 'rtm', 'offer', 'answer', 'withdraw',
-                                   'ready', 'pause']);
+                                   'ready', 'pause', 'pre-retain']);
 
 // The two hooks auction.js calls in room mode.
 window.roomAuctionPost = async (path, body) => {

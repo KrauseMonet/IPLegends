@@ -210,6 +210,9 @@ def test_the_real_released_lists(preset):
     assert not kept & set(everyone)                                  # nobody both kept and released
     assert rel["DC"]["Abishek Porel"][1] == 400          # found through a redirect
     assert rel["KKR"]["Matheesha Pathirana"][1] == 1800
+    # [A357] Wikipedia's 'Sahil Parekh', linked by hand: the real player, not a second card
+    assert rel["DC"]["Sahil Parakh"][0].person_id == "926c7443" and rel["DC"]["Sahil Parakh"][1] == 30
+    assert "Sahil Parekh" not in rel["DC"]
     names = {n for t in rel.values() for n in t}
     assert "Aman Rao" not in names                  # he is Aman Rao Perla, kept by RR
     assert not {"Mitchell Starc", "Travis Head"} & names   # opted out of 2027 (A325)

@@ -95,13 +95,17 @@ def project_half(hist: dict[int, Card], value: str, balls: str, log: bool = Fals
     return math.exp(mean) if log else mean
 
 
-def stretch(raw: dict[str, float], ref_mean: float, ref_sd: float) -> dict[str, int]:
+def stretch(raw: dict[str, float], ref_mean: float, ref_sd: float,
+            extra: dict[str, float] | None = None) -> dict[str, int]:
     """The projected cards mapped linearly onto a real season's mean and spread, kept to the
-    72-99 scale. Rank and every gap survive in proportion."""
+    72-99 scale. Rank and every gap survive in proportion.
+
+    [A346] `extra` players go through the SAME line, fitted on `raw` alone, so adding the
+    released players a room may re-sign moves no existing card."""
     vals = list(raw.values())
     mu, sd = statistics.fmean(vals), statistics.pstdev(vals) or 1.0
     return {k: max(DISPLAY_FLOOR, min(DISPLAY_CAP, round(ref_mean + (v - mu) * ref_sd / sd)))
-            for k, v in raw.items()}
+            for k, v in {**(extra or {}), **raw}.items()}
 
 
 def projected_card(hist: dict[int, Card], display: int, franchise: str | None) -> Card:
@@ -223,6 +227,12 @@ class Preset:
     # IPL season in 2026, whose figures are shown), 'unsold' (unsold at the 2026 auction),
     # 'new' (added to this year's list) or 'idle' (in a 2026 squad without playing)
     status: dict[str, str] = field(default_factory=dict)
+    # [A346] person -> salary in lakh, for every retained player: what releasing him would
+    # put back in his team's purse
+    salary: dict[str, int] = field(default_factory=dict)
+    # [A346] team -> the players it released after 2026, each with his 2026 salary: who a
+    # person in a Pro mini room may re-sign before the auction
+    released: dict[str, list[tuple[Card, int]]] = field(default_factory=dict)
 
 
 def listed(row: dict) -> bool:
@@ -306,7 +316,7 @@ def thin_season_positions(counts: dict[int, int]) -> frozenset[int] | None:
 
 def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
                  purse_rows: list[dict], birth_rows: list[dict], base_price,
-                 position_rows: list[dict] = ()) -> Preset:
+                 position_rows: list[dict] = (), released_rows: list[dict] = ()) -> Preset:
     """`base_price(card)` is the auction's own tier rule, for a player with no real base.
 
     [A302] A card's batting band is where the player batted LAST SEASON, IPL 2026, when he
@@ -331,7 +341,9 @@ def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
         return "" if p == "debutant" else p
 
     with_record = {pid_of(r) for r in retained_rows + list_rows if pid_of(r) in hist}
-    shown = stretch({p: project_display(hist[p], mean) for p in sorted(with_record)}, ref_mean, ref_sd)
+    also = {pid_of(r) for r in released_rows if pid_of(r) in hist} - with_record
+    shown = stretch({p: project_display(hist[p], mean) for p in sorted(with_record)}, ref_mean, ref_sd,
+                    {p: project_display(hist[p], mean) for p in sorted(also)})
 
     notes: dict[str, str] = {}
     status: dict[str, str] = {}
@@ -385,8 +397,13 @@ def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
         return card
 
     squads: dict[str, list[Card]] = defaultdict(list)
+    salary: dict[str, int] = {}
     for r in retained_rows:
-        squads[r["short"]].append(card_for(r, r["team"]))
+        card = card_for(r, r["team"])
+        squads[r["short"]].append(card)
+        pay = (r.get("salary_checked") or r.get("salary_lakh") or "").strip()
+        if pay:
+            salary[card.person_id] = int(float(pay))
     purse, size, cap = {}, {}, {}
     for r in purse_rows:
         s = r["short"]
@@ -405,9 +422,43 @@ def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
         base = int(r["base_2026_lakh"]) if r.get("base_2026_lakh") else base_price(card)
         capped = r.get("capped") == "yes"
         lots.append((card, base, capped))
+    released = resignable(released_rows, list_rows, taken - {c.person_id for c, _, _ in lots})
+    rel_cards: dict[str, list[tuple[Card, int]]] = defaultdict(list)
+    for r in released:
+        # a player also on the auction list keeps the list's description of him
+        before_status, before_notes = dict(status), dict(notes)
+        card = card_for(r, r["team"])
+        if card.person_id in before_status:
+            status[card.person_id] = before_status[card.person_id]
+            notes[card.person_id] = before_notes[card.person_id]
+        rel_cards[r["short"]].append((card, int(float(r["salary"]))))
+    everyone = taken | {c.person_id for cs in rel_cards.values() for c, _ in cs}
     births = {b["person_id"]: b["birth_date"] for b in birth_rows if b.get("birth_date")}
-    ages = {p: round(age_on(births[p]), 2) for p in taken if p in births}
-    debutants = frozenset(p for p in taken if p not in hist)
+    ages = {p: round(age_on(births[p]), 2) for p in everyone if p in births}
+    debutants = frozenset(p for p in everyone if p not in hist)
     return Preset(dict(squads), purse, size, cap, lots, ages, debutants,
-                  {p: t for p, t in notes.items() if p in taken},
-                  {p: t for p, t in status.items() if p in taken})
+                  {p: t for p, t in notes.items() if p in everyone},
+                  {p: t for p, t in status.items() if p in everyone},
+                  salary, dict(rel_cards))
+
+
+def resignable(released_rows: list[dict], list_rows: list[dict], retained: set[str]) -> list[dict]:
+    """[A346] The released players a person may re-sign, as rows `card_for` can read: each
+    with his salary, and his role and passport where a hand has checked them. Left out:
+    a row a hand marked `include = n` (Aman Rao, who is Aman Rao Perla and was kept), a
+    player whose auction-list row a hand took off (Head and Starc opted out of 2027, A325),
+    anyone in a 2027 squad after all, and a row with no salary -- never guessed (A23)."""
+    off_list = {(r.get("person_id_checked") or r.get("person_id") or "").strip()
+                for r in list_rows if (r.get("include") or "").strip().lower() == "n"} - {""}
+    out = []
+    for r in released_rows:
+        pid = (r.get("person_id_checked") or r.get("person_id") or "").strip()
+        pay = (r.get("salary_checked") or r.get("salary_lakh") or "").strip()
+        if (r.get("include") or "").strip().lower() == "n" or not pay:
+            continue
+        if pid and (pid in off_list or pid in retained):
+            continue
+        out.append(dict(r, person_id=pid, salary=pay, source="released",
+                        role=(r.get("role_checked") or r.get("role") or "").strip(),
+                        overseas=(r.get("overseas_checked") or r.get("overseas") or "").strip()))
+    return out

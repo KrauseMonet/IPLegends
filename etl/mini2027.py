@@ -80,7 +80,7 @@ def fetch(params: dict) -> dict:
 
 def lakh(cell: str) -> int | None:
     """{{INRConvert|14.2|c}} -> 1420; {{INRConvert|75|l}} -> 75."""
-    m = re.search(r"INRConvert\|([0-9.]+)\|([cl])", cell)
+    m = re.search(r"INR\s*[Cc]onvert\|\s*([0-9.]+)\s*\|\s*([cl])", cell)   # 'INR convert' too
     if not m:
         return None
     v = float(m.group(1))
@@ -144,6 +144,154 @@ def parse_retained(wikitext: str) -> list[dict]:
                              overseas="" if not nat else ("no" if nat.group(1) == "IND" else "yes"),
                              salary_lakh=lakh(chunk)))
     return rows
+
+
+def _section(wikitext: str, heading: str) -> str:
+    """The text under a level-2 heading, written either '==X==' or '== X =='."""
+    m = re.search(r"^==\s*" + re.escape(heading) + r"\s*==\s*$", wikitext, re.M)
+    if not m:
+        return ""
+    nxt = re.search(r"^==[^=].*==\s*$", wikitext[m.end():], re.M)
+    return wikitext[m.end(): m.end() + nxt.start() if nxt else len(wikitext)]
+
+
+def _team_in(cell: str) -> str | None:
+    return next((t for t in TEAMS if f"[[{t}" in cell), None)
+
+
+def _row_header(chunk: str) -> str | None:
+    """The player cell of a table row: the '! scope="row"' header, even split over two lines."""
+    m = re.search(r"!\s*scope=\"row\"\s*\|\s*(\{\{sortname[^\n]*?\}\}|\[\[[^\n]*?\]\])", chunk)
+    return m.group(1) if m else None
+
+
+def parse_withdrawn(wikitext: str) -> list[dict]:
+    """[A346] The season page's 'Withdrawn players' table: each withdrawn player, his team,
+    the reason, and the replacement signed for him with the replacement's price. A withdrawn
+    player stays on his franchise's roster (Jack Edwards was withdrawn by SRH in 2026 and
+    still traded that November); his replacement joins it."""
+    rows = []
+    for chunk in _section(wikitext, "Withdrawn players").split("\n|-")[1:]:
+        head = _row_header(chunk)
+        line = next((ln for ln in chunk.splitlines()
+                     if ln.startswith("|") and not ln.startswith("|}") and "||" in ln), None)
+        if head is None or line is None:
+            continue
+        cells = [c.strip() for c in line[1:].split("||")]
+        team = _team_in(cells[0])
+        if team is None:
+            continue
+        repl = cells[4] if len(cells) > 4 else ""
+        has_repl = "sortname" in repl or "[[" in repl
+        rows.append(dict(team=team, short=TEAMS[team], wikipedia=title_of(head), name=shown_name(head),
+                         salary_lakh=lakh(cells[1]) if len(cells) > 1 else None,
+                         reason=re.sub(r"<.*", "", cells[2]).strip() if len(cells) > 2 else "",
+                         replacement_wikipedia=title_of(repl) if has_repl else None,
+                         replacement_name=shown_name(repl) if has_repl else "",
+                         replacement_salary_lakh=lakh(cells[5]) if has_repl and len(cells) > 5 else None))
+    return rows
+
+
+def parse_retired(wikitext: str) -> list[dict]:
+    """Every player in a 'Retired players' table: {wikipedia, name}."""
+    out = []
+    for table in wikitext.split("{|")[1:]:
+        if not re.search(r"\|\+\s*Retired players", table):
+            continue
+        for chunk in table.split("\n|-")[1:]:
+            head = _row_header(chunk)
+            if head:
+                out.append(dict(wikipedia=title_of(head), name=shown_name(head)))
+    return out
+
+
+SET_ROLE = (("wicket-keeper", "Wicketkeeper"), ("all-rounder", "All-Rounder"),
+            ("batter", "Batter"), ("bowler", "Bowler"))
+
+
+def _role_word(text: str) -> str:
+    t = text.lower().replace("wicket keeper", "wicket-keeper").replace("allrounder", "all-rounder")
+    return next((role for word, role in SET_ROLE if word in t), "")
+
+
+def parse_sold_roles(wikitext: str) -> list[dict]:
+    """[A346] Each sold player's role and country, from the auction section's set tables:
+    the set's caption names the role ('Set 8: uncapped wicket-keepers'), and the
+    accelerated round carries a Role column instead. {wikipedia, name, role, country}."""
+    out = []
+    for table in _section(wikitext, "Auction").split("{|")[1:]:
+        cap = re.search(r"\|\+\s*(.*)", table)
+        if not cap or not (cap.group(1).startswith("Set") or "Accelerated" in cap.group(1)):
+            continue
+        set_role = _role_word(cap.group(1))
+        heads = [h for h in re.findall(r"!\s*scope=\"col\"[^|\n]*\|\s*([^\n]*)", table)]
+        role_col = next((i for i, h in enumerate(heads) if h.strip().startswith("Role")), None)
+        for chunk in table.split("\n|-")[1:]:
+            head = _row_header(chunk)
+            line = next((ln for ln in chunk.splitlines() if ln.startswith("|") and "||" in ln), None)
+            if head is None or line is None:
+                continue
+            cells = [c.strip() for c in line[1:].split("||")]
+            nat = re.search(r"\{\{cr\|([A-Z]+)\}\}", cells[0])
+            # the row's cells start at Country (column 2): No. and Name are on other lines
+            role = _role_word(cells[role_col - 2]) if role_col is not None and len(cells) > role_col - 2 else set_role
+            out.append(dict(wikipedia=title_of(head), name=shown_name(head), role=role,
+                            country=nat.group(1) if nat else ""))
+    return out
+
+
+# Withdrawals that took a player OFF his roster rather than out for the season. Only one
+# such reason has occurred: Mustafizur Rahman, whom KKR released at the BCCI's request.
+ROSTER_ENDING = ("BCCI request",)
+
+
+def roster_2026(retained: list[dict], sold: list[dict], withdrawn: list[dict]) -> list[dict]:
+    """[A346] Each franchise's 2026 roster with every player's salary: the 2026 retention
+    tables, the 2026 auction's sales (lakh) and the injury replacements, less anyone whose
+    withdrawal ended his contract. `sold` rows are auction_history's 2026 rows."""
+    rows = [dict(r, joined="retained") for r in retained]
+    for s in sold:
+        team = s["team"]
+        if team not in TEAMS:
+            continue
+        price = s.get("price_checked") or s.get("price")
+        rows.append(dict(team=team, short=TEAMS[team], wikipedia=s.get("title") or "", name=s["name"],
+                         salary_lakh=int(float(price)) if price else None, joined="auction",
+                         person_id=s.get("person_id_checked") or s.get("person_id") or ""))
+    for w in withdrawn:
+        if w["replacement_name"]:
+            rows.append(dict(team=w["team"], short=w["short"], wikipedia=w["replacement_wikipedia"] or "",
+                             name=w["replacement_name"], salary_lakh=w["replacement_salary_lakh"],
+                             joined="replacement"))
+    gone = [w for w in withdrawn if w["reason"] in ROSTER_ENDING]
+    return [r for r in rows
+            if not any(r["short"] == g["short"] and same_name(r, g) for g in gone)]
+
+
+def same_name(a: dict, b: dict) -> bool:
+    """The same player by article title, else by name (either word order). A title that is a
+    LIST page names nobody: the 2026 page links 'Aman Rao' to a list of Gloucestershire
+    players, and two such links must not make two players one."""
+    t = a.get("wikipedia") or ""
+    if t and not t.startswith("List of") and t == b.get("wikipedia"):
+        return True
+    return bool(a.get("name")) and (norm(a["name"]) == norm(b.get("name") or "")
+                                    or swapped(a["name"]) == swapped(b.get("name") or ""))
+
+
+def released_from(roster: list[dict], kept: list[dict], retired: list[dict]) -> list[dict]:
+    """[A346] The 2026 roster less everyone in ANY 2027 squad (a traded player is in his new
+    team's) and anyone retired. Matched by person id where both rows have one, else by
+    article title or name. Each row keeps the team that released him and his 2026 salary."""
+    kept_ids = {(k.get("person_id_checked") or k.get("person_id") or "") for k in kept} - {"", "debutant"}
+
+    def in_any(r: dict, others: list[dict]) -> bool:
+        pid = r.get("person_id") or ""
+        if pid and pid in kept_ids and others is kept:
+            return True
+        return any(same_name(r, o) for o in others)
+
+    return [r for r in roster if not in_any(r, kept) and not in_any(r, retired)]
 
 
 # ---------------------------------------------------------------- resolution (pure)
@@ -474,16 +622,113 @@ def do_birth_dates() -> None:
           f"(left blank for a hand check)")
 
 
+PAGE_2026 = "List_of_2026_Indian_Premier_League_personnel_changes"
+PAGE_2025 = "List_of_2025_Indian_Premier_League_personnel_changes"
+RELEASED_CSV = OVERRIDES / "released_2027.csv"
+AUCTION_HISTORY = OVERRIDES / "auction_history.csv"
+LIST_CSV = OVERRIDES / "auction_2027_list.csv"
+# Hand columns, never generated: carried by merge_override once present (A112).
+RELEASED_HAND = ["salary_checked", "role_checked", "overseas_checked", "include", "note"]
+
+
+def do_released() -> None:
+    """[A346] The players each franchise released after 2026, with their 2026 salaries, so a
+    Pro mini room can let a person re-sign one. Derived, never typed: the 2026 roster (the
+    2026 page's retention tables, the 2026 auction's sales, the injury replacements) less
+    everyone in a 2027 squad and anyone retired."""
+    from etl.auction_history import people_by_title, resolve as canonical
+
+    def wikitext(page: str) -> str:
+        return fetch({"action": "parse", "page": page, "prop": "wikitext", "format": "json",
+                      "formatversion": "2"})["parse"]["wikitext"]
+
+    p26, p27 = wikitext(PAGE_2026), wikitext(PAGE)
+    sold = [r for r in read_override(AUCTION_HISTORY) if r["year"] == "2026"]
+    roster = roster_2026(parse_retained(p26), sold, parse_withdrawn(p26))
+    kept = read_override(RETAINED_CSV)
+    retired = parse_retired(p27) + parse_retired(p26)
+    # Compare Wikipedia's canonical titles on both sides, so a redirect ('Abhishek Porel'
+    # on one page, 'Abishek Porel' the article) is one player, not one kept and one released.
+    titles = sorted({r["wikipedia"] for r in roster + kept + retired if r.get("wikipedia")})
+    # A title that redirects to a LIST page names no one person ('Aman Rao' on the 2026 page
+    # redirects to a list of Gloucestershire players): two such players would compare equal.
+    canon = {t: c for t, c in canonical(titles).items() if not c.startswith("List of")}
+    for r in roster + kept + retired:
+        if r.get("wikipedia"):
+            r["wikipedia"] = canon.get(r["wikipedia"], r["wikipedia"])
+    by_page = people_by_title()
+    by_title, by_name = name_index(read_override(FULL_NAMES))
+    for r in roster:
+        if not r.get("person_id"):
+            pid = by_page.get((r.get("wikipedia") or "").lower())
+            r["person_id"], r["how"] = (pid, "title") if pid else resolve(r, by_title, by_name)
+        else:
+            r.setdefault("how", "auction")
+    released = released_from(roster, kept, retired)
+    known = ipl_overseas()
+    # The set a player was SOLD in names his role; 2026's sets first, then 2025's mega
+    # auction for a player bought then and retained or re-signed since.
+    sold_roles = parse_sold_roles(p26) + parse_sold_roles(wikitext(PAGE_2025))
+
+    def sold_role(r: dict) -> dict:
+        return next((s for s in sold_roles if same_name(r, dict(s, wikipedia=canon.get(s["wikipedia"] or "", s["wikipedia"])))), {})
+    on_list = {(r.get("person_id_checked") or r.get("person_id")): r for r in read_override(LIST_CSV)}
+    by_list_name = {norm(r["name"]): r for r in read_override(LIST_CSV)}
+    rows = []
+    for r in released:
+        lr = on_list.get(r["person_id"]) if r["person_id"] else by_list_name.get(norm(r["name"]))
+        sr = sold_role(r)
+        flag = r.get("country") or sr.get("country", "")
+        overseas = (known.get(r["person_id"]) or r.get("overseas") or (lr or {}).get("overseas", "")
+                    or ("" if not flag else "no" if flag == "IND" else "yes"))
+        rows.append(dict(team=r["team"], short=r["short"], name=r["name"], wikipedia=r.get("wikipedia") or "",
+                         joined=r["joined"], salary_lakh=r["salary_lakh"] if r["salary_lakh"] is not None else "",
+                         person_id=r["person_id"], how=r.get("how", ""), overseas=overseas,
+                         role=(lr or {}).get("role_checked") or (lr or {}).get("role", "") or sr.get("role", ""),
+                         on_list="yes" if lr else ""))
+    rows.sort(key=lambda r: (r["short"], -int(r["salary_lakh"] or 0), r["name"]))
+    columns = ["team", "short", "name", "wikipedia", "joined", "salary_lakh", "person_id", "how",
+               "overseas", "role", "on_list", "person_id_checked"]
+    counts = merge_override(RELEASED_CSV, columns, rows, key=("short", "name"), decided="person_id_checked")
+    report_merge(RELEASED_CSV, counts)
+    stored = read_override(RELEASED_CSV)
+    fields = list(stored[0].keys()) if stored else columns
+    missing = [c for c in RELEASED_HAND if c not in fields]
+    if missing:                          # first run: give the hand columns a place to live
+        with RELEASED_CSV.open("w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=fields + missing)
+            w.writeheader()
+            w.writerows(stored)
+    per_team = defaultdict(int)
+    for r in rows:
+        per_team[r["short"]] += 1
+    print(f"  2026 roster {len(roster)}, kept in 2027 {len(kept)}, released {len(rows)}: "
+          + ", ".join(f"{t} {n}" for t, n in sorted(per_team.items())))
+    for r in rows:
+        if not r["person_id"] and not r["role"]:
+            print(f"  CHECK: {r['short']} {r['name']}: no IPL record and no role -- fill role_checked")
+        if not r["overseas"]:
+            print(f"  CHECK: {r['short']} {r['name']}: passport unknown -- fill overseas_checked")
+    unmatched = [k for k in kept if not ((k.get("person_id_checked") or k.get("person_id"))
+                 in {r["person_id"] for r in roster if r["person_id"]} or any(same_name(k, r) for r in roster))]
+    for k in unmatched:
+        print(f"  CHECK: {k['short']} {k['name']} is in a 2027 squad but on no 2026 roster -- "
+              "a name the two pages spell differently? (set include=n on his released row)")
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--retained", action="store_true")
     ap.add_argument("--birth-dates", action="store_true")
+    ap.add_argument("--released", action="store_true")
     a = ap.parse_args(argv)
     if a.birth_dates:
         do_birth_dates()
     if a.retained:
         do_retained()
-    if not (a.birth_dates or a.retained):
+    if a.released:
+        do_released()
+    if not (a.birth_dates or a.retained or a.released):
         ap.print_help()
         sys.exit(1)
 

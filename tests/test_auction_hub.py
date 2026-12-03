@@ -133,7 +133,9 @@ def test_each_real_band_gap_is_one_the_mock_auction_bids_for(preset):
 def test_every_real_team_is_counted(preset):
     views = hub.teams(preset)
     assert len(views) == 10
-    assert sum(v.places for v in views) == 66 and sum(v.overseas_places for v in views) == 25
+    # the broadcast's 66 places and 25 overseas places, plus the place and overseas place
+    # Marco Jansen's retirement gave back to Punjab [A347]
+    assert sum(v.places for v in views) == 67 and sum(v.overseas_places for v in views) == 26
     assert [v.purse for v in views] == sorted((v.purse for v in views), reverse=True)
 
 

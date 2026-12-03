@@ -240,6 +240,13 @@ def parse_sold_roles(wikitext: str) -> list[dict]:
     return out
 
 
+def not_retired(rows: list[dict], retired: list[dict]) -> list[dict]:
+    """[A347] Retained rows less anyone in a 'Retired players' table. Applied to BOTH sources:
+    with Marco Jansen dropped from Wikipedia's PBKS table alone, the hand transcription
+    would list one more PBKS player and `choose_rows` would switch PBKS to it, Jansen and all."""
+    return [r for r in rows if not any(same_name(r, t) for t in retired)]
+
+
 # Withdrawals that took a player OFF his roster rather than out for the season. Only one
 # such reason has occurred: Mustafizur Rahman, whom KKR released at the BCCI's request.
 ROSTER_ENDING = ("BCCI request",)
@@ -484,8 +491,13 @@ def ipl_overseas() -> dict[str, str]:
 def do_retained() -> None:
     wikitext = fetch({"action": "parse", "page": PAGE, "prop": "wikitext", "format": "json",
                       "formatversion": "2"})["parse"]["wikitext"]
-    wiki = parse_retained(wikitext)
-    listed = parse_list(RETAINED_LIST.read_text(encoding="utf-8")) if RETAINED_LIST.exists() else []
+    # [A347] a player in the page's 'Retired players' table is not retained, even while a
+    # retention table still lists him (Marco Jansen retired on 30 November 2026, after the
+    # retention lists were published)
+    retired = parse_retired(wikitext)
+    wiki = not_retired(parse_retained(wikitext), retired)
+    listed = not_retired(parse_list(RETAINED_LIST.read_text(encoding="utf-8"))
+                         if RETAINED_LIST.exists() else [], retired)
     by_title, by_name = name_index(read_override(FULL_NAMES))
     for r in wiki + listed:
         r["person_id"], r["how"] = resolve(r, by_title, by_name)

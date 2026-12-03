@@ -212,3 +212,72 @@ def test_the_real_released_lists(preset):
     assert not {"Ajinkya Rahane", "MS Dhoni"} & names    # retired, so not re-signable
     assert all(pay > 0 for cs in preset.released.values() for _, pay in cs)
     assert all(c.person_id in preset.status for cs in preset.released.values() for c, _ in cs)
+
+
+def test_a_retired_player_leaves_both_retained_sources_so_the_team_keeps_its_source():
+    """[A347] Jansen retired after the retention lists. Dropped from one source only, the
+    other would list more PBKS players and win, bringing him back."""
+    def row(name, source):
+        return dict(team="Punjab Kings", short="PBKS", wikipedia=name if source == "wiki" else "",
+                    name=name, country="", overseas="no", salary_lakh=100 if source == "wiki" else None,
+                    person_id="", how="")
+    names = ["Shreyas Iyer", "Marco Jansen", "Yuzvendra Chahal"]
+    retired = [dict(wikipedia="Marco Jansen", name="Marco Jansen")]
+    wiki = m.not_retired([row(n, "wiki") for n in names], retired)
+    listed = m.not_retired([row(n, "list") for n in names], retired)
+    rows, _ = m.choose_rows(wiki, listed)
+    assert [r["name"] for r in rows] == ["Shreyas Iyer", "Yuzvendra Chahal"]
+    assert {r["source"] for r in rows} == {"wikipedia"}      # salaries kept
+
+
+def test_the_retired_jansen_is_out_and_pbks_have_his_place_and_purse(preset):
+    assert "Marco Jansen" not in {c.name for c in preset.squads["PBKS"]}
+    assert len(preset.squads["PBKS"]) == 18 and preset.squad_size["PBKS"] == 25
+    assert preset.purse["PBKS"] == 2560
+    full = preset.purse["PBKS"] + sum(preset.salary[c.person_id] for c in preset.squads["PBKS"])
+    assert full == 13000            # the Rs 130 cr every complete team comes to
+
+
+RETAINED_PAGE = """
+==Pre-auction==
+{| class="wikitable plainrowheaders"
+|+ Retired players
+! scope="col" | Date
+|-
+| 30 November 2026
+! scope="row" | {{sortname|Marco|Jansen}}
+| [[Punjab Kings]] || 26 || <ref>x</ref>
+|}
+==Player retention==
+{| class="wikitable plainrowheaders"
+|+ style="background:#fff" | [[Punjab Kings|<span>Punjab Kings</span>]]
+|-
+! scope="col" | No.
+|-
+| 1
+! scope="row" | {{sortname|Shreyas|Iyer}}
+| {{cr|IND}} || {{INRConvert|26.75|c|lk=on}}
+|-
+| 2
+! scope="row" | {{sortname|Marco|Jansen}}
+| {{cr|SA}} || {{INRConvert|7|c|lk=on}}
+|}
+==Auction==
+"""
+
+
+def test_the_retained_import_drops_a_retired_player_from_both_sources(tmp_path, monkeypatch):
+    out = tmp_path / "retained.csv"
+    lst = tmp_path / "list.txt"
+    lst.write_text("PBKS|Shreyas Iyer||\nPBKS|Marco Jansen|O|\nPBKS|Somebody Else||\n")
+    monkeypatch.setattr(m, "fetch", lambda params: {"parse": {"wikitext": RETAINED_PAGE}})
+    monkeypatch.setattr(m, "RETAINED_CSV", out)
+    monkeypatch.setattr(m, "RETAINED_LIST", lst)
+    monkeypatch.setattr(m, "ipl_overseas", lambda: {})
+    monkeypatch.setattr(m, "print_summary", lambda rows: None)
+    monkeypatch.setattr(m, "report_merge", lambda *a: None)
+    m.do_retained()
+    from etl.derive_people import read_override
+    names = [r["name"] for r in read_override(out)]
+    assert "Marco Jansen" not in names
+    assert names == ["Shreyas Iyer", "Somebody Else"]       # the transcription, less Jansen

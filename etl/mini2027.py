@@ -217,7 +217,8 @@ def _role_word(text: str) -> str:
 def parse_sold_roles(wikitext: str) -> list[dict]:
     """[A346] Each sold player's role and country, from the auction section's set tables:
     the set's caption names the role ('Set 8: uncapped wicket-keepers'), and the
-    accelerated round carries a Role column instead. {wikipedia, name, role, country}."""
+    accelerated round carries a Role column instead; capped or not comes from the same caption, or
+    the round's Category column [A348]. {wikipedia, name, role, country, capped}."""
     out = []
     for table in _section(wikitext, "Auction").split("{|")[1:]:
         cap = re.search(r"\|\+\s*(.*)", table)
@@ -226,6 +227,9 @@ def parse_sold_roles(wikitext: str) -> list[dict]:
         set_role = _role_word(cap.group(1))
         heads = [h for h in re.findall(r"!\s*scope=\"col\"[^|\n]*\|\s*([^\n]*)", table)]
         role_col = next((i for i, h in enumerate(heads) if h.strip().startswith("Role")), None)
+        cat_col = next((i for i, h in enumerate(heads) if h.strip().startswith("Category")), None)
+        set_capped = ("no" if "uncapped" in cap.group(1).lower()
+                      else "yes" if "capped" in cap.group(1).lower() else "")
         for chunk in table.split("\n|-")[1:]:
             head = _row_header(chunk)
             line = next((ln for ln in chunk.splitlines() if ln.startswith("|") and "||" in ln), None)
@@ -235,9 +239,30 @@ def parse_sold_roles(wikitext: str) -> list[dict]:
             nat = re.search(r"\{\{cr\|([A-Z]+)\}\}", cells[0])
             # the row's cells start at Country (column 2): No. and Name are on other lines
             role = _role_word(cells[role_col - 2]) if role_col is not None and len(cells) > role_col - 2 else set_role
+            capped = set_capped
+            if cat_col is not None and len(cells) > cat_col - 2:
+                word = cells[cat_col - 2].lower()
+                capped = "no" if "uncapped" in word else "yes" if "capped" in word else capped
             out.append(dict(wikipedia=title_of(head), name=shown_name(head), role=role,
-                            country=nat.group(1) if nat else ""))
+                            country=nat.group(1) if nat else "", capped=capped))
     return out
+
+
+# Nations whose matches Cricsheet does not publish (A30), so absence from the archives
+# says nothing about a cap: Afghanistan's 158 withheld matches.
+UNARCHIVED_NATIONS = ("AFG",)
+
+
+def capped_of(row: dict, archived: dict[str, str], sets: list[dict]) -> str:
+    """[A348] 'yes', 'no' or '' (unknown). In the Test/ODI/T20I archives means capped. Not in
+    them means uncapped only when the archives could have shown him: an Afghan's absence
+    proves nothing (Rashid Khan would read uncapped), and nor does a player with no person
+    id. Those take the auction set he was last sold in, else stay unknown for a hand."""
+    if row.get("person_id") and row["person_id"] in archived:
+        return "yes"
+    if row.get("person_id") and row.get("country") not in UNARCHIVED_NATIONS:
+        return "no"
+    return next((x["capped"] for x in sets if same_name(row, x) and x["capped"]), "")
 
 
 def not_retired(rows: list[dict], retired: list[dict]) -> list[dict]:
@@ -514,13 +539,24 @@ def do_retained() -> None:
     for r in rows:
         if r["salary_lakh"] is None:      # unknown, written blank -- never the string "None"
             r["salary_lakh"] = ""
+    # [A348] capped or not, for a player a Pro mini room may release into the auction: the
+    # list's own rule (a Test, ODI or T20I in the archives) for anyone with an IPL record,
+    # else the auction set he was sold in (2026, then 2025), else blank for a hand check
+    from etl.derive_people import national_teams
+    nat, _ = national_teams({r["person_id"] for r in rows if r["person_id"]})
+    sets = []
+    for page in (PAGE_2026, PAGE_2025):
+        sets += parse_sold_roles(fetch({"action": "parse", "page": page, "prop": "wikitext",
+                                        "format": "json", "formatversion": "2"})["parse"]["wikitext"])
+    for r in rows:
+        r["capped"] = capped_of(r, nat, sets)
     # Keyed on the name AS THAT SOURCE PRINTS IT, never on a resolved id: a better match
     # on a later run must not turn one player into two rows. A team switching source
     # (the list now, Wikipedia once complete) does leave orphans; they are reported and
     # left out of the squads, since merge_override keeps an orphan in case it holds a decision.
     key = ("short", "source", "name")
     columns = ["team", "short", "source", "wikipedia", "name", "country", "overseas", "salary_lakh",
-               "person_id", "how", "person_id_checked"]
+               "person_id", "how", "capped", "person_id_checked"]
     counts = merge_override(RETAINED_CSV, columns, rows, key=key, decided="person_id_checked")
     report_merge(RETAINED_CSV, counts)
     current = {tuple(str(r[c]) for c in key) for r in rows}
@@ -534,6 +570,9 @@ def do_retained() -> None:
         w.writerows(merged)
     for n in moved:
         print("  CHECK:", n)
+    for r in merged:
+        if tuple(r[c] for c in key) in current and not r.get("capped") and not r.get("capped_checked"):
+            print(f"  CHECK: {r['short']}: {r['name']}: capped unknown -- fill capped_checked")
     print(f"  Wikipedia {len(wiki)} rows, transcribed list {len(listed)} rows")
     for n in notes:
         print("  CHECK:", n)

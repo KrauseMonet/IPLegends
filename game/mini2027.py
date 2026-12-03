@@ -233,6 +233,8 @@ class Preset:
     # [A346] team -> the players it released after 2026, each with his 2026 salary: who a
     # person in a Pro mini room may re-sign before the auction
     released: dict[str, list[tuple[Card, int]]] = field(default_factory=dict)
+    # [A348] retained players who are capped: where a released one goes in the catalogue
+    capped: frozenset[str] = frozenset()
 
 
 def listed(row: dict) -> bool:
@@ -398,12 +400,15 @@ def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
 
     squads: dict[str, list[Card]] = defaultdict(list)
     salary: dict[str, int] = {}
+    capped_ids: set[str] = set()
     for r in retained_rows:
         card = card_for(r, r["team"])
         squads[r["short"]].append(card)
         pay = (r.get("salary_checked") or r.get("salary_lakh") or "").strip()
         if pay:
             salary[card.person_id] = int(float(pay))
+        if (r.get("capped_checked") or r.get("capped") or "").strip() == "yes":
+            capped_ids.add(card.person_id)
     purse, size, cap = {}, {}, {}
     for r in purse_rows:
         s = r["short"]
@@ -439,7 +444,7 @@ def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
     return Preset(dict(squads), purse, size, cap, lots, ages, debutants,
                   {p: t for p, t in notes.items() if p in everyone},
                   {p: t for p, t in status.items() if p in everyone},
-                  salary, dict(rel_cards))
+                  salary, dict(rel_cards), frozenset(capped_ids))
 
 
 def resignable(released_rows: list[dict], list_rows: list[dict], retained: set[str]) -> list[dict]:

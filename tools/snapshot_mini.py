@@ -22,7 +22,7 @@ from game.mini2027 import Preset, build_preset
 from tools.snapshot_deck import _card_doc, _card_from, deck_from, read_document
 
 SNAPSHOT = pathlib.Path(__file__).resolve().parent.parent / "data" / "mini2027.json.gz"
-FORMAT_VERSION = 3      # [A298] adds each player's status; [A346] salaries and released players
+FORMAT_VERSION = 4      # [A298] status; [A346] salaries and released players; [A348] capped
 
 
 def build() -> Preset:
@@ -43,7 +43,7 @@ def to_document(p: Preset) -> dict:
         "purse": p.purse, "squad_size": p.squad_size, "overseas_cap": p.overseas_cap,
         "lots": [[_card_doc(c), base, capped] for c, base, capped in p.lots],
         "ages": p.ages, "debutants": sorted(p.debutants), "notes": p.notes,
-        "status": p.status, "salary": p.salary,
+        "status": p.status, "salary": p.salary, "capped": sorted(p.capped),
         "released": {s: [[_card_doc(c), pay] for c, pay in cs] for s, cs in sorted(p.released.items())},
     }
 
@@ -54,7 +54,7 @@ def from_document(d: dict) -> Preset:
         purse=d["purse"], squad_size=d["squad_size"], overseas_cap=d["overseas_cap"],
         lots=[(_card_from(c), base, capped) for c, base, capped in d["lots"]],
         ages=d["ages"], debutants=frozenset(d["debutants"]), notes=d["notes"],
-        status=d["status"], salary=d["salary"],
+        status=d["status"], salary=d["salary"], capped=frozenset(d["capped"]),
         released={s: [(_card_from(c), pay) for c, pay in cs] for s, cs in d["released"].items()},
     )
 

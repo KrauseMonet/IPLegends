@@ -50,6 +50,7 @@ SOLD = """
 ! scope="col" | Country
 ! scope="col" | Role
 ! scope="col" | No. of IPL matches
+! scope="col" | Category
 |-
 | 82
 ! scope="row" | {{sortname|Zak|Foulkes}}
@@ -78,9 +79,11 @@ def test_withdrawn_rows_carry_the_replacement_and_his_price():
 def test_sold_roles_come_from_the_set_or_from_the_role_column():
     rows = {r["name"]: r for r in m.parse_sold_roles(SOLD)}
     assert rows["Daksh Kamra"] == dict(wikipedia="Daksh Kamra", name="Daksh Kamra",
-                                       role="Wicketkeeper", country="IND")
-    # the accelerated round's caption names no role: the Role column does
+                                       role="Wicketkeeper", country="IND", capped="no")
+    # the accelerated round's caption names no role: the Role column does, and its
+    # Category column says capped [A348]
     assert rows["Zak Foulkes"]["role"] == "All-Rounder" and rows["Zak Foulkes"]["country"] == "NZ"
+    assert rows["Zak Foulkes"]["capped"] == "yes"
 
 
 def test_a_roster_keeps_the_injured_and_their_replacements_but_not_a_released_withdrawal():
@@ -281,3 +284,27 @@ def test_the_retained_import_drops_a_retired_player_from_both_sources(tmp_path, 
     names = [r["name"] for r in read_override(out)]
     assert "Marco Jansen" not in names
     assert names == ["Shreyas Iyer", "Somebody Else"]       # the transcription, less Jansen
+
+
+def test_capped_reads_the_archives_but_an_afghans_absence_proves_nothing():
+    """[A348] Cricsheet withholds Afghanistan's matches (A30), so the archive rule alone
+    would make Rashid Khan uncapped."""
+    archived = {"in-archives": "England"}
+    sets = [dict(wikipedia="Noor Ahmad", name="Noor Ahmad", capped="yes"),
+            dict(wikipedia="New Kid", name="New Kid", capped="no")]
+    assert m.capped_of(dict(person_id="in-archives", country="ENG"), archived, sets) == "yes"
+    assert m.capped_of(dict(person_id="ind-domestic", country="IND", name="X"), archived, sets) == "no"
+    assert m.capped_of(dict(person_id="noor", country="AFG", name="Noor Ahmad",
+                            wikipedia="Noor Ahmad"), archived, sets) == "yes"
+    assert m.capped_of(dict(person_id="rashid", country="AFG", name="Rashid Khan",
+                            wikipedia="Rashid Khan"), archived, sets) == ""     # for a hand
+    assert m.capped_of(dict(person_id="", country="IND", name="New Kid",
+                            wikipedia="New Kid"), archived, sets) == "no"
+
+
+def test_the_real_capped_flags(preset):
+    by = {c.name: c.person_id for cs in preset.squads.values() for c in cs}
+    for name in ("Rashid Khan", "Noor Ahmad", "Brydon Carse", "Jasprit Bumrah"):
+        assert by[name] in preset.capped, name
+    for name in ("Kartik Sharma", "Shreyas Gopal", "Aman Rao Perla", "Harnoor Pannu"):
+        assert by[name] not in preset.capped, name

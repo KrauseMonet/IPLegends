@@ -2086,6 +2086,73 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .auc-pos{font-family:var(--mono);font-size:10.5px;color:var(--gold);min-width:52px;letter-spacing:.06em}
 .auc-o-name{font-weight:700;font-size:14px}
 
+/* [A353] The squad sheet: the squad once the auction is over, in the franchise's own colours
+   (--team / --team-deep / --team-ink from crests.css), signings first and priced loudest. */
+.ss{position:relative;z-index:1;margin-top:22px;border-radius:18px;overflow:hidden;padding:22px 24px 24px;
+  border:1px solid color-mix(in srgb,var(--team,var(--gold)) 45%,transparent);
+  background:radial-gradient(120% 90% at 100% 0,color-mix(in srgb,var(--team,var(--gold)) 38%,transparent),transparent 60%),
+    linear-gradient(135deg,var(--team-deep,#0a1730),#050b1a 85%)}
+.ss-top{display:flex;align-items:center;gap:18px}
+.ss-crest{width:84px;height:84px;object-fit:contain;flex:none;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45))}
+.ss-id{flex:1;min-width:0}
+.ss-kicker{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--team-ink,var(--gold))}
+.ss-id h3{font-family:var(--display);font-weight:400;font-size:clamp(30px,4.4vw,52px);line-height:1;margin:6px 0 0;
+  text-transform:uppercase;letter-spacing:.01em;color:#fff}
+.ss-owner{font-size:13px;color:var(--ink-2);margin-top:6px}
+.ss-dl{flex:none;width:auto;margin:0}
+.ss-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:20px 0 4px}
+.ss-stat{background:rgba(5,11,26,.55);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px}
+.ss-stat b{display:block;font-family:var(--display);font-weight:400;font-size:26px;line-height:1.05;color:#fff}
+.ss-stat:first-child b{color:var(--team-ink,var(--gold))}
+.ss-stat b small{font-family:var(--mono);font-size:12px;color:var(--ink-3)}
+.ss-stat span{display:block;margin-top:6px;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+.ss-lbl{display:flex;align-items:center;gap:10px;margin:20px 0 10px;font-family:var(--mono);font-size:11px;
+  letter-spacing:.2em;text-transform:uppercase;color:var(--team-ink,var(--gold))}
+.ss-lbl em{font-style:normal;color:var(--ink-3)}
+.ss-lbl::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.14)}
+.ss-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ss-buy{position:relative;display:flex;align-items:center;gap:12px;padding:11px 14px 11px 16px;border-radius:12px;
+  background:rgba(5,11,26,.58);border:1px solid rgba(255,255,255,.09);box-shadow:inset 4px 0 0 var(--team,var(--gold))}
+.ss-buy.fill{box-shadow:inset 4px 0 0 #5d6f92}
+.ss-buy.top{grid-column:1/-1;padding:16px 18px 16px 20px;border-color:var(--team,var(--gold));background:rgba(5,11,26,.72)}
+.ss-flag{position:absolute;top:8px;left:20px;font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--team-ink,var(--gold))}
+.ss-buy.top .ss-buy-main{padding-top:12px}
+.ss-buy-main{flex:1;min-width:0}
+.ss-name{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14.5px;color:#fff;min-width:0}
+.ss-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ss-buy.top .ss-name{font-size:20px}
+.ss-sub{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px}
+.ss-yr{font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+.ss-os{font-style:normal;font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.06em;padding:1px 5px;
+  border-radius:4px;background:rgba(255,255,255,.12);color:var(--ink-2)}
+.ss-tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:4px;
+  background:rgba(255,255,255,.08);color:var(--ink-2)}
+.ss-tag.how-rtm{background:color-mix(in srgb,var(--team,var(--gold)) 30%,transparent);color:#fff}
+.ss-tag.how-traded{background:rgba(94,220,180,.16);color:var(--mint)}
+.ss-price{flex:none;font-family:var(--display);font-weight:400;font-size:24px;line-height:1;color:var(--team-ink,var(--gold))}
+.ss-buy.fill .ss-price{color:var(--ink-3)}
+.ss-buy.top .ss-price{font-size:40px}
+.ss-kept{display:flex;flex-wrap:wrap;gap:6px}
+.ss-keep{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;font-weight:600;font-size:13px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#fff}
+.ss-keep b,.ss-keep em{font-family:var(--mono);font-size:11px;font-style:normal;color:var(--team-ink,var(--gold))}
+.ss-none{color:var(--ink-2);margin:0}
+@media (max-width:700px){
+  .ss{padding:16px 14px 18px;border-radius:14px}
+  .ss-top{flex-wrap:wrap;gap:12px}
+  .ss-crest{width:56px;height:56px}
+  .ss-dl{width:100%;order:3}
+  .ss-stats{grid-template-columns:repeat(2,1fr)}
+  .ss-grid{grid-template-columns:1fr}
+  .ss-kicker{letter-spacing:.12em}
+  .ss-name span{white-space:normal}
+  .ss-price{font-size:21px}
+  .ss-buy.top .ss-name{font-size:17px}
+  .ss-buy.top .ss-price{font-size:27px}
+  .ss-stat b{font-size:22px}
+}
+
 @media (max-width:900px){
   .auc-floor,.auc-twelve{grid-template-columns:1fr}
   .auc-franchises{grid-template-columns:repeat(2,1fr)}

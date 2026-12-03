@@ -2606,6 +2606,8 @@ class AuctionSquadOut(BaseModel):
     price: int
     retained: bool = False
     legend: bool = False           # [A215] a career legend the player brought, free
+    how: Literal["retained", "legend", "bought", "rtm", "fill", "traded"] = Field(
+        default="bought", description="[A353] how he came to the squad, for the squad sheet")
 
 
 class AuctionPoolOut(BaseModel):
@@ -2785,6 +2787,8 @@ class AuctionOut(BaseModel):
     squad_min: int | None = Field(default=None, description="[A297] the squad a mini auction "
                                   "must reach; null where every place must be filled")
     purse_total: int = auction.PURSE
+    squad_final: bool = Field(default=False, description="[A353] the bidding and fill round "
+                              "are over, so your squad is final: what the squad sheet waits for")
     trade: TradeWindowOut | None = Field(default=None, description="[A174] auction rooms: "
                                          "the trade window, while it is open")
     pre_retain: PreRetainOut | None = Field(default=None, description="[A350] a mini room's "
@@ -2866,6 +2870,7 @@ def _auction_out(r: auction_session.Replay) -> AuctionOut:
     with _mini_view(r.mini):
         out = _auction_shown(r)
     out.ratings_hidden = r.mini
+    out.squad_final = r.phase in ("twelve", "complete")
     return out
 
 
@@ -2891,8 +2896,9 @@ def _auction_shown(r: auction_session.Replay) -> AuctionOut:
                               retained=t.retained, rtm=t.rtm,
                               size=t.squad_size if r.mini else None)
                for t in a.teams],
-        squad=[AuctionSquadOut(card=_card(c), price=p, retained=i < you.retained)
-               for i, (c, p) in enumerate(zip(you.squad, you.paid))],
+        squad=[AuctionSquadOut(card=_card(c), price=p, retained=i < you.retained, how=h)
+               for i, (c, p, h) in enumerate(zip(you.squad, you.paid,
+                                                 auction.acquisitions(a, you)))],
         recent=_recent(r, auction_report.whispers(a)),
         sold=sum(1 for s in a.sales if s.winner is not None),
         top_price=_top_price(a),
@@ -3840,8 +3846,9 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
                               size=t.squad_size if mini else None)
                for t in a.teams],
         squad=[AuctionSquadOut(card=_card(c), price=pr, retained=i < you.retained,
-                               legend=any(c is lg for lg in you.legends))
-               for i, (c, pr) in enumerate(zip(you.squad, you.paid))] if you else [],
+                               legend=any(c is lg for lg in you.legends), how=h)
+               for i, (c, pr, h) in enumerate(zip(you.squad, you.paid,
+                                                  auction.acquisitions(a, you)))] if you else [],
         recent=_recent(r, _room_whispers(r)),
         sold=sum(1 for x in a.sales if x.winner is not None),
         top_price=_top_price(a),
@@ -3860,6 +3867,7 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
     pause = room_auction.pause_state(room)
     if pause is not None:
         out.paused, out.paused_left = True, pause["left"]
+    out.squad_final = you is not None and r.phase in ("twelve", "complete")   # [A353]
     if you is not None and not mini:       # a mini auction has no board's brief (A297)
         out.brief = _brief_out(auction_report.judge(
             auction_report.board_brief(deck, room.seed, you.short, room.game == "mega"),
@@ -5000,8 +5008,9 @@ def room_auction_squad(code: str, team: str) -> RoomTeamSquadOut:
         raise HTTPException(status_code=404, detail=f"no team {team!r} in this auction")
     with _mini_view(room.game == "mini"):
         squad = [AuctionSquadOut(card=_card(c), price=pr, retained=i < t.retained,
-                                 legend=any(c is lg for lg in t.legends))
-                 for i, (c, pr) in enumerate(zip(t.squad, t.paid))]
+                                 legend=any(c is lg for lg in t.legends), how=h)
+                 for i, (c, pr, h) in enumerate(zip(t.squad, t.paid,
+                                                    auction.acquisitions(r.auction, t)))]
     return RoomTeamSquadOut(team=t.short, purse=t.purse, squad=squad)
 
 

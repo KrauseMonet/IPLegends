@@ -1927,6 +1927,7 @@ function renderWait(){
     ? 'The auction is over. The season is about to start.'
     : `Waiting on ${who}…`;
   reportButton(el);
+  ssRender('aucWait', d.squad_final);   // [A353] only once the squad is final
 }
 
 // --- the morning after [A232] ------------------------------------------------------------------
@@ -1960,6 +1961,7 @@ function renderTwelve(){
   const sim = $('#aucSimMode');
   if (sim) sim.classList.toggle('hide', AUCTION_ROOM);
   if (!TWELVE) TWELVE = (d.twelve || d.suggestion || []).slice();
+  ssRender('aucTwelve');          // [A353] the squad sheet, above the batting order
   drawTwelve();
 }
 

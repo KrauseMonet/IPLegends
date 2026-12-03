@@ -1191,6 +1191,38 @@ def _fill(auction: Auction, human: Human | None) -> None:
                                   [Bid(team.index, MIN_PRICE)]))
 
 
+# --- how each player came to a squad [A353] ---------------------------------------------
+
+ACQUIRED = ("retained", "legend", "bought", "rtm", "fill", "traded")
+
+
+def acquisitions(auction: "Auction", team: Team) -> list[str]:
+    """How each player in `team.squad` got there, in squad order, read from what the
+    auction already recorded: kept before it (`retained`), a career legend brought free
+    (`legend`), won under the hammer (`bought`) or through a Right to Match card (`rtm`),
+    taken in the fill round (`fill`), or arrived in a trade (`traded`, A174) -- a player
+    this team holds with no sale to it behind him. The squad sheet shows it [A353]."""
+    out = []
+    for i, card in enumerate(team.squad):
+        if any(card is lg for lg in team.legends):
+            out.append("legend")
+            continue
+        if i < team.retained:
+            out.append("retained")
+            continue
+        sale = next((s for s in reversed(auction.sales)
+                     if s.winner == team.index and s.lot.card is card), None)
+        if sale is None:
+            out.append("traded")
+        elif sale.round == "fill":
+            out.append("fill")
+        elif sale.rtm is not None and sale.rtm.matched:     # matched: the holder is this buyer
+            out.append("rtm")
+        else:
+            out.append("bought")
+    return out
+
+
 # --- trades [A174] -----------------------------------------------------------------------
 #
 # After the fill round an auction ROOM may open a trade window between its people: one

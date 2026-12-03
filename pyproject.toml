@@ -16,6 +16,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "mwparserfromhell>=0.7.2",
+    "pdfplumber>=0.11.11",
     "pillow>=12.3.0",
     "pytest>=8.0",
 ]

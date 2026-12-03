@@ -107,11 +107,10 @@ function setBidStyle(style){
 // [A297] What the setup screen says for each format.
 const FORMAT_INTRO = {
   mini: ['IPL 2027 mini auction · 16 December',
-         'The real retained squads and the money each franchise has left, as announced on ' +
-         '17 November. Fill your gaps from 358 players: the released, last year\'s unsold, ' +
-         'and newcomers who starred in this season\'s leagues. Our list until the official ' +
-         'register lands on 3 December. No ratings: you get each player\'s 2026 figures, or ' +
-         'whether he went unsold last year or is new to the list, and the judging is yours.'],
+         'The real retained squads and the money each franchise has left, and the BCCI\'s ' +
+         'own list of 282 players in its own sets, at their real reserve prices. No ratings: ' +
+         'you get each player\'s 2026 figures, or his Syed Mushtaq Ali Trophy, league and T20I ' +
+         'figures if he has none, and the judging is yours.'],
   mega: ['Mega auction · 19 seasons in one room',
          '₹120 crore. Eighteen players. Every lot is one real season of one player, drawn at ' +
          'random, so the Kohli on offer might be 2016 or 2022. Nine franchises bid against you, ' +

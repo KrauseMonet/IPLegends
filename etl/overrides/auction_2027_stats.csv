@@ -1,0 +1,331 @@
+sr,name,cricsheet_id,comp,label,season,team,last,matches,innings,runs,balls,outs,high,high_not_out,fifties,hundreds,wickets,balls_bowled,conceded,best
+1,Bevon Jacobs,972f217b,psl,PSL,2026,Quetta Gladiators,2026-04-21,6,6,102,75,4,49,yes,0,0,0,0,0,
+1,Bevon Jacobs,972f217b,ssm,Super Smash,2025-26,Auckland,2026-01-16,7,6,361,219,4,88,yes,5,0,0,0,0,
+1,Bevon Jacobs,972f217b,t20i,T20I,career,New Zealand,2026-11-01,16,14,319,221,10,62,yes,2,0,0,0,0,
+2,Daryl Mitchell,eade4650,psl,PSL,2026,Rawalpindiz,2026-04-23,9,9,255,204,7,65,,2,0,4,86,150,3/32
+2,Daryl Mitchell,eade4650,t20i,T20I,career,New Zealand,2026-11-01,105,92,2008,1407,72,89,yes,9,0,9,109,196,2/27
+3,Jake Fraser-McGurk,9b6e1b3f,bbl,Big Bash,2025-26,Melbourne Renegades,2026-01-17,10,10,163,118,10,42,,0,0,0,0,0,
+3,Jake Fraser-McGurk,9b6e1b3f,t20i,T20I,career,Australia,2026-11-29,12,12,165,115,12,50,,1,0,0,0,0,
+4,Karun Nair,944533a5,sma,SMAT,2026-27,Karnataka,2026-11-26,6,6,194,133,4,61,yes,2,0,1,26,24,1/14
+5,Pathum Nissanka,8ee36b18,ilt,ILT20,2025-26,Gulf Giants,2025-12-18,6,6,243,130,6,81,,3,0,0,0,0,
+5,Pathum Nissanka,8ee36b18,t20i,T20I,career,Sri Lanka,2026-09-19,90,89,2639,2060,85,107,,18,2,0,0,0,
+6,Shimron Hetmyer,48a1d7b7,ilt,ILT20,2025-26,Desert Vipers,2025-12-16,7,6,111,69,6,48,,0,0,0,0,0,
+6,Shimron Hetmyer,48a1d7b7,ilt,ILT20,2026-27,Desert Vipers,2026-12-02,6,6,93,77,5,25,,0,0,0,0,0,
+6,Shimron Hetmyer,48a1d7b7,cpl,CPL,2026,Guyana Amazon Warriors,2026-09-18,12,12,367,186,8,111,yes,0,2,0,0,0,
+6,Shimron Hetmyer,48a1d7b7,mlc,MLC,2026,Seattle Orcas,2026-07-11,10,10,164,120,8,79,yes,1,0,0,0,0,
+6,Shimron Hetmyer,48a1d7b7,t20i,T20I,career,West Indies,2026-10-17,84,73,1654,1162,66,85,,9,0,0,0,0,
+7,Sineth Jayawardena,e4bf3570,t20i,T20I,career,Sri Lanka,2026-10-13,4,4,63,58,4,38,,0,0,0,0,0,
+8,Ben Stokes,e087956b,t20i,T20I,career,England,2022-11-13,41,34,576,445,25,52,yes,1,0,23,570,809,3/26
+9,Deepak Hooda,73ad96ed,sma,SMAT,2026-27,Baroda,2026-12-02,9,7,46,39,6,17,,0,0,2,50,54,2/6
+9,Deepak Hooda,73ad96ed,t20i,T20I,career,India,2023-02-01,20,17,368,250,12,104,,0,1,5,89,73,4/10
+10,Dian Forrester,23393635,sat,SA20,2025-26,Joburg Super Kings,2026-01-22,10,8,175,106,3,80,yes,1,0,0,6,9,
+10,Dian Forrester,23393635,mlc,MLC,2026,Texas Super Kings,2026-07-12,4,4,52,36,3,24,,0,0,4,78,91,2/28
+10,Dian Forrester,23393635,psl,PSL,2026,Rawalpindiz,2026-04-26,6,6,132,77,3,44,yes,0,0,2,34,72,2/9
+10,Dian Forrester,23393635,ntb,T20 Blast,2026,Kent,2026-05-31,3,2,69,52,1,35,yes,0,0,3,30,33,3/25
+10,Dian Forrester,23393635,t20i,T20I,career,South Africa,2026-03-25,5,5,83,77,3,21,yes,0,0,0,6,4,
+11,Duan Jansen,8dc152d1,sat,SA20,2025-26,Joburg Super Kings,2026-01-22,5,2,33,28,1,18,yes,0,0,7,96,147,4/23
+11,Duan Jansen,8dc152d1,ntb,T20 Blast,2026,Gloucestershire,2026-07-15,7,6,34,21,4,15,yes,0,0,16,154,192,4/25
+11,Duan Jansen,8dc152d1,t20i,T20I,career,South Africa,2026-09-06,4,3,51,35,0,25,yes,0,0,11,90,136,3/21
+12,Nathan Smith,05b1aef8,t20i,T20I,career,New Zealand,2026-11-01,6,2,8,7,0,6,yes,0,0,6,102,176,2/14
+13,Rachin Ravindra,ba5e1069,mlc,MLC,2026,Washington Freedom,2026-07-18,6,6,129,73,6,60,,1,0,11,78,105,4/29
+13,Rachin Ravindra,ba5e1069,ssm,Super Smash,2025-26,Wellington,2026-01-11,3,3,46,35,3,26,,0,0,2,36,52,2/24
+13,Rachin Ravindra,ba5e1069,t20i,T20I,career,New Zealand,2026-03-08,50,45,759,560,36,69,,4,0,25,384,440,4/27
+14,Shamar Springer,4175d211,cpl,CPL,2026,Antigua and Barbuda Falcons,2026-09-20,10,6,50,41,4,19,yes,0,0,12,143,229,3/13
+14,Shamar Springer,4175d211,t20i,T20I,career,West Indies,2026-10-17,11,6,100,60,4,39,,0,0,12,172,316,2/17
+15,Wanindu Hasaranga,a97c8ec2,cpl,CPL,2026,St Kitts and Nevis Patriots,2026-09-10,8,8,104,61,3,45,,0,0,8,168,205,2/18
+15,Wanindu Hasaranga,a97c8ec2,lpl,LPL,2026,Kandy Royals,2026-08-05,9,9,119,74,9,29,,0,0,6,210,299,2/29
+15,Wanindu Hasaranga,a97c8ec2,t20i,T20I,career,Sri Lanka,2026-09-19,93,77,749,624,61,71,,1,0,155,2076,2500,4/9
+16,Connor Esterhuizen,ef9acbcc,sat,SA20,2025-26,Pretoria Capitals,2026-01-25,11,11,166,157,11,52,,1,0,0,0,0,
+16,Connor Esterhuizen,ef9acbcc,mlc,MLC,2026,San Francisco Unicorns,2026-06-24,2,2,24,21,2,20,,0,0,0,0,0,
+16,Connor Esterhuizen,ef9acbcc,t20i,T20I,career,South Africa,2026-09-06,10,9,326,210,8,88,,3,0,0,0,0,
+17,Kusal Mendis,5d1e7582,ilt,ILT20,2025-26,Sharjah Warriorz,2025-12-10,1,1,23,15,1,23,,0,0,0,0,0,
+17,Kusal Mendis,5d1e7582,ilt,ILT20,2026-27,Sharjah Warriorz,2026-12-01,1,1,4,6,1,4,,0,0,0,0,0,
+17,Kusal Mendis,5d1e7582,psl,PSL,2026,Peshawar Zalmi,2026-05-03,11,11,550,327,10,109,,4,1,0,0,0,
+17,Kusal Mendis,5d1e7582,lpl,LPL,2026,Colombo Kaps,2026-07-19,2,2,81,57,1,79,,1,0,0,0,0,
+17,Kusal Mendis,5d1e7582,t20i,T20I,career,Sri Lanka,2026-10-13,105,105,2605,1997,99,87,yes,20,0,0,0,0,
+18,Rahul Tripathi,77255a9e,sma,SMAT,2026-27,Maharashtra,2026-11-16,2,2,39,31,1,35,yes,0,0,0,0,0,
+18,Rahul Tripathi,77255a9e,t20i,T20I,career,India,2023-02-01,5,5,97,67,5,44,,0,0,0,0,0,
+19,Shai Hope,1fc6ef83,sat,SA20,2025-26,Pretoria Capitals,2026-01-25,11,11,276,205,10,118,yes,0,1,0,0,0,
+19,Shai Hope,1fc6ef83,cpl,CPL,2026,Guyana Amazon Warriors,2026-09-18,12,12,332,293,7,56,yes,1,0,0,0,0,
+19,Shai Hope,1fc6ef83,t20i,T20I,career,West Indies,2026-10-17,73,70,1927,1350,58,102,yes,12,3,0,0,0,
+21,Anrich Nortje,acdc62f5,sat,SA20,2025-26,Sunrisers Eastern Cape,2026-01-25,11,2,8,5,1,4,yes,0,0,18,243,284,4/13
+21,Anrich Nortje,acdc62f5,t20i,T20I,career,South Africa,2026-03-01,46,14,30,50,8,12,,0,0,54,960,1180,4/7
+22,Avesh Khan,eef2536f,sma,SMAT,2026-27,Madhya Pradesh,2026-11-26,7,2,3,5,1,2,yes,0,0,9,148,238,3/47
+22,Avesh Khan,eef2536f,t20i,T20I,career,India,2024-11-10,24,5,27,20,2,16,,0,0,26,475,697,4/18
+23,Deepak Chahar,23eeb873,sma,SMAT,2026-27,Rajasthan,2026-12-02,9,4,25,19,3,11,yes,0,0,12,162,190,4/20
+23,Deepak Chahar,23eeb873,t20i,T20I,career,India,2023-12-01,24,7,53,28,2,31,,0,0,31,516,719,6/7
+24,Jaydev Unadkat,1e66c162,sma,SMAT,2026-27,Saurashtra,2026-11-26,7,3,48,37,2,40,,0,0,10,156,176,3/23
+24,Jaydev Unadkat,1e66c162,t20i,T20I,career,India,2018-03-18,10,0,0,0,0,0,,0,0,14,208,301,3/38
+25,Matheesha Pathirana,64839cb3,ilt,ILT20,2025-26,Sharjah Warriorz,2025-12-19,3,1,1,1,0,1,yes,0,0,5,72,103,3/19
+25,Matheesha Pathirana,64839cb3,t20i,T20I,career,Sri Lanka,2026-02-16,24,9,9,21,5,6,,0,0,32,449,628,4/40
+26,Trent Boult,a818c1be,sat,SA20,2025-26,MI Cape Town,2026-01-18,10,3,1,4,1,1,yes,0,0,8,210,344,3/28
+26,Trent Boult,a818c1be,mlc,MLC,2026,MI New York,2026-07-15,10,6,57,33,3,22,yes,0,0,8,223,316,3/18
+26,Trent Boult,a818c1be,t20i,T20I,career,New Zealand,2024-06-17,59,14,55,57,7,16,,0,0,78,1341,1740,4/13
+27,Tushar Deshpande,46a9bea1,sma,SMAT,2026-27,Mumbai,2026-12-02,8,4,4,8,3,2,,0,0,9,168,303,2/29
+27,Tushar Deshpande,46a9bea1,t20i,T20I,career,India,2024-07-14,2,0,0,0,0,0,,0,0,2,36,55,1/25
+28,Allah Mohammad Ghazanfar,9ca68676,ilt,ILT20,2025-26,MI Emirates,2026-01-04,13,5,7,10,4,6,yes,0,0,15,286,336,3/24
+28,Allah Mohammad Ghazanfar,9ca68676,ilt,ILT20,2026-27,MI Emirates,2026-12-02,4,0,0,0,0,0,,0,0,3,90,124,3/15
+28,Allah Mohammad Ghazanfar,9ca68676,cpl,CPL,2026,Barbados Tridents,2026-09-16,4,1,3,3,0,3,yes,0,0,4,78,106,3/17
+30,Maheesh Theekshana,f24c6701,ilt,ILT20,2025-26,Sharjah Warriorz,2025-12-14,3,0,0,0,0,0,,0,0,1,54,87,1/42
+30,Maheesh Theekshana,f24c6701,cpl,CPL,2026,St Lucia Kings,2026-09-09,10,3,12,15,1,6,yes,0,0,9,235,315,2/18
+30,Maheesh Theekshana,f24c6701,psl,PSL,2026,Hyderabad Kingsmen,2026-04-08,3,2,2,4,1,2,yes,0,0,4,72,98,2/24
+30,Maheesh Theekshana,f24c6701,lpl,LPL,2026,Dambulla Sixers,2026-08-02,7,5,45,38,2,16,yes,0,0,4,138,194,1/11
+30,Maheesh Theekshana,f24c6701,t20i,T20I,career,Sri Lanka,2026-10-11,84,41,147,212,26,32,yes,0,0,84,1884,2252,3/17
+31,Mujeeb Ur Rahman,7d92277a,sat,SA20,2025-26,Paarl Royals,2026-01-13,7,1,0,1,1,0,,0,0,5,168,196,2/22
+31,Mujeeb Ur Rahman,7d92277a,ilt,ILT20,2026-27,Desert Vipers,2026-12-02,6,4,8,10,1,5,yes,0,0,3,138,160,1/24
+31,Mujeeb Ur Rahman,7d92277a,cpl,CPL,2026,Barbados Tridents,2026-09-06,7,3,12,14,2,5,,0,0,11,168,231,3/22
+31,Mujeeb Ur Rahman,7d92277a,lpl,LPL,2026,Colombo Kaps,2026-08-07,10,2,4,6,1,3,,0,0,13,240,335,3/34
+32,Himmat Singh,ebcfef83,sma,SMAT,2026-27,Delhi,2026-12-02,9,8,157,90,5,63,yes,1,0,0,0,0,
+33,Mahipal Lomror,da934ee8,sma,SMAT,2026-27,Rajasthan,2026-12-02,9,9,275,175,6,74,,2,0,1,22,26,1/3
+34,Nitish Rana,fb2d1dda,sma,SMAT,2026-27,Delhi,2026-12-02,8,8,170,110,8,40,,0,0,1,45,77,1/5
+34,Nitish Rana,fb2d1dda,t20i,T20I,career,India,2021-07-29,2,2,15,27,2,9,,0,0,0,0,0,
+35,Pukhraj Mann,4a9a8c3d,sma,SMAT,2026-27,Himachal Pradesh,2026-11-26,7,6,210,133,6,66,,2,0,0,0,0,
+36,Sahil Parakh,926c7443,sma,SMAT,2026-27,Maharashtra,2026-11-26,7,7,254,125,7,66,,3,0,0,0,0,
+37,Shahrukh Khan,7dcb9bc9,sma,SMAT,2026-27,Tamil Nadu,2026-11-24,6,6,118,91,5,46,yes,0,0,1,60,122,1/51
+38,Uday Saharan,09919b95,sma,SMAT,2026-27,Punjab,2026-12-02,9,9,230,132,7,73,,2,0,0,0,0,
+39,Yash Dhull,dd7e9b3b,sma,SMAT,2026-27,Delhi,2026-12-02,9,9,378,219,8,125,,2,1,0,0,0,
+40,Khilan Patel,de85a35e,sma,SMAT,2026-27,Gujarat,2026-11-24,4,4,124,49,4,84,,1,0,0,6,9,
+41,Krish Bhagat,e48a4814,sma,SMAT,2026-27,Punjab,2026-12-02,7,2,53,45,2,38,,0,0,9,119,225,4/44
+42,M Hemanth Reddy,82eb91c3,sma,SMAT,2026-27,Andhra,2026-12-02,9,9,274,157,9,68,,3,0,0,6,14,
+43,Manvanth Kumar,73aee6dd,sma,SMAT,2026-27,Karnataka,2026-11-26,7,6,91,64,5,42,,0,0,10,125,151,5/25
+44,Nehal Wadhera,d1a60072,sma,SMAT,2026-27,Himachal Pradesh,2026-11-26,7,7,82,58,5,35,,0,0,2,30,37,1/5
+45,Prashant Veer,e148e6bd,sma,SMAT,2026-27,Uttar Pradesh,2026-11-26,7,7,75,68,5,27,yes,0,0,6,121,160,2/31
+46,Sukhdeep Singh Bajwa,889e817b,sma,SMAT,2026-27,Punjab,2026-12-02,9,5,47,24,3,20,yes,0,0,14,198,307,2/18
+47,Vikalp Tiwari,16e94e65,sma,SMAT,2026-27,Chhattisgarh,2026-11-26,6,6,237,124,5,119,yes,1,1,0,24,42,
+48,Abishek Porel,ad3b6e95,sma,SMAT,2026-27,Bengal,2026-11-26,7,7,252,157,7,69,,3,0,0,0,0,
+49,Bipin Saurabh,4cb5e3d1,sma,SMAT,2026-27,Bihar,2026-11-26,5,5,157,98,5,84,,1,0,0,0,0,
+50,Mohammed Azharuddeen,4ae89f36,sma,SMAT,2026-27,Keralam,2026-12-02,7,7,375,215,6,101,,3,1,0,0,0,
+51,Ravi Singh,548516a6,sma,SMAT,2026-27,Railways,2026-11-26,7,7,308,158,6,112,yes,1,1,0,0,0,
+52,SDNV Prasad,5b7c8d40,sma,SMAT,2026-27,Andhra,2026-12-02,9,9,211,134,5,52,yes,2,0,0,0,0,
+54,Tejasvi Dahiya,f12fe2a1,sma,SMAT,2026-27,Delhi,2026-12-02,9,9,323,160,8,95,,2,0,0,0,0,
+56,Abhilash Shetty,6b3fb8f8,sma,SMAT,2026-27,Karnataka,2026-11-22,5,4,2,7,3,1,yes,0,0,6,97,125,4/26
+57,Mohammed Izhar,6a0fd443,sma,SMAT,2026-27,Bihar,2026-11-16,2,1,1,2,0,1,yes,0,0,2,42,29,2/18
+61,Pratyush Kumar,87657dc6,sma,SMAT,2026-27,Jharkhand,2026-11-24,3,1,1,1,0,1,yes,0,0,3,60,94,3/29
+62,Raj Limbani,04d1cdd2,sma,SMAT,2026-27,Baroda,2026-12-02,9,1,17,16,1,17,,0,0,12,186,237,4/25
+63,Satyanarayana Raju,c27b5a0e,sma,SMAT,2026-27,Andhra,2026-12-02,9,3,4,8,1,3,yes,0,0,21,205,240,4/14
+64,Badal Rawat,5b437ef5,sma,SMAT,2026-27,Puducherry,2026-11-26,7,5,2,4,0,1,yes,0,0,9,162,191,3/12
+65,Bailapudi Yeswanth,13343b2e,sma,SMAT,2026-27,Andhra,2026-12-02,9,1,1,2,1,1,,0,0,9,216,214,2/15
+67,Kartik Chadha,a0b59259,sma,SMAT,2026-27,Punjab,2026-11-22,3,0,0,0,0,0,,0,0,4,66,107,3/30
+68,Kumar Kartikeya,f6d8a7ab,sma,SMAT,2026-27,Madhya Pradesh,2026-11-26,7,3,5,12,3,4,,0,0,10,158,181,3/17
+69,Mayank Markande,a9fd84fb,t20i,T20I,career,India,2019-02-24,1,0,0,0,0,0,,0,0,0,24,31,
+71,Shivam Shukla,4de4c0e9,sma,SMAT,2026-27,Madhya Pradesh,2026-11-26,7,4,15,19,2,10,yes,0,0,4,144,160,1/18
+72,Dan Lawrence,4b685e2d,sat,SA20,2025-26,Paarl Royals,2026-01-23,8,7,198,144,7,63,,1,0,2,54,85,2/19
+72,Dan Lawrence,4b685e2d,ilt,ILT20,2025-26,Desert Vipers,2026-01-04,12,10,237,179,6,56,,1,0,2,96,87,1/2
+72,Dan Lawrence,4b685e2d,ntb,T20 Blast,2026,Surrey,2026-07-15,13,11,240,162,7,94,yes,1,0,9,138,160,3/28
+73,James Coles,9c643d7b,sat,SA20,2025-26,Sunrisers Eastern Cape,2026-01-25,6,5,152,89,4,61,,1,0,5,90,110,2/34
+73,James Coles,9c643d7b,ntb,T20 Blast,2026,Sussex,2026-07-08,6,6,157,122,5,50,,1,0,5,132,203,2/32
+73,James Coles,9c643d7b,t20i,T20I,career,England,2026-12-02,4,2,49,46,2,33,,0,0,0,54,82,
+74,Keemo Paul,75224f22,cpl,CPL,2026,Jamaica Kingsmen,2026-09-20,13,9,144,113,8,65,,1,0,10,258,402,3/29
+74,Keemo Paul,75224f22,t20i,T20I,career,West Indies,2026-10-17,24,15,182,156,9,29,,0,0,29,480,759,5/15
+75,Michael Bracewell,e38bce7a,psl,PSL,2026,Peshawar Zalmi,2026-05-03,11,8,190,110,7,83,,1,0,5,132,204,3/18
+75,Michael Bracewell,e38bce7a,t20i,T20I,career,New Zealand,2026-11-01,51,33,516,356,22,65,,3,0,37,677,886,3/5
+76,Nikhil Chaudhary,1f84183a,bbl,Big Bash,2025-26,Hobart Hurricanes,2026-01-23,12,11,307,200,10,79,,1,0,0,54,43,
+76,Nikhil Chaudhary,1f84183a,cpl,CPL,2026,St Kitts and Nevis Patriots,2026-08-20,2,2,33,28,2,18,,0,0,0,12,15,
+76,Nikhil Chaudhary,1f84183a,mlc,MLC,2026,Washington Freedom,2026-07-18,10,10,164,130,6,32,,0,0,9,162,260,2/29
+76,Nikhil Chaudhary,1f84183a,t20i,T20I,career,Australia,2026-12-02,8,7,171,129,7,66,,1,0,5,91,120,2/21
+77,Tom Curran,e86754b2,bbl,Big Bash,2025-26,Melbourne Stars,2026-01-21,10,5,60,32,3,38,,0,0,16,216,280,4/10
+77,Tom Curran,e86754b2,ilt,ILT20,2026-27,Desert Vipers,2026-12-02,6,5,47,31,5,18,,0,0,7,120,143,2/16
+77,Tom Curran,e86754b2,psl,PSL,2026,Quetta Gladiators,2026-04-15,5,5,76,54,4,31,,0,0,0,72,132,
+77,Tom Curran,e86754b2,ntb,T20 Blast,2026,Surrey,2026-07-15,13,8,104,63,7,49,yes,0,0,9,222,336,3/34
+77,Tom Curran,e86754b2,t20i,T20I,career,England,2021-07-18,30,13,64,56,6,14,yes,0,0,29,588,907,4/36
+78,Wiaan Mulder,c96f6ac5,sat,SA20,2025-26,Joburg Super Kings,2026-01-22,10,10,137,117,10,43,,0,0,9,164,263,2/34
+78,Wiaan Mulder,c96f6ac5,mlc,MLC,2026,Texas Super Kings,2026-07-05,8,8,160,110,4,43,yes,0,0,4,135,244,2/50
+78,Wiaan Mulder,c96f6ac5,ntb,T20 Blast,2026,Essex,2026-06-09,6,5,67,50,4,29,,0,0,7,108,170,3/26
+78,Wiaan Mulder,c96f6ac5,t20i,T20I,career,South Africa,2026-03-25,15,12,152,145,10,36,,0,0,13,174,272,2/10
+79,Will Sutherland,bc2d4f2e,bbl,Big Bash,2025-26,Melbourne Renegades,2026-01-17,10,10,120,100,8,38,,0,0,7,181,276,3/33
+81,Mahli Beardman,b5a12740,bbl,Big Bash,2025-26,Perth Scorchers,2026-01-25,11,1,0,0,0,0,yes,0,0,13,216,291,3/20
+81,Mahli Beardman,b5a12740,t20i,T20I,career,Australia,2026-01-29,1,0,0,0,0,0,,0,0,2,24,33,2/33
+82,Riley Meredith,64775749,bbl,Big Bash,2025-26,Hobart Hurricanes,2026-01-23,12,3,4,5,2,3,yes,0,0,14,240,383,3/40
+82,Riley Meredith,64775749,psl,PSL,2026,Hyderabad Kingsmen,2026-04-01,3,2,22,34,0,19,yes,0,0,5,66,117,3/38
+82,Riley Meredith,64775749,ntb,T20 Blast,2026,Somerset,2026-07-18,8,3,11,16,1,6,yes,0,0,14,168,229,3/17
+82,Riley Meredith,64775749,t20i,T20I,career,Australia,2026-12-02,11,2,1,4,0,1,yes,0,0,17,251,402,3/30
+83,Shamar Joseph,97290faf,ilt,ILT20,2026-27,Gulf Giants,2026-11-24,1,0,0,0,0,0,,0,0,3,18,9,3/9
+83,Shamar Joseph,97290faf,cpl,CPL,2026,Guyana Amazon Warriors,2026-09-18,11,2,12,21,2,7,,0,0,13,204,303,3/22
+83,Shamar Joseph,97290faf,t20i,T20I,career,West Indies,2026-10-17,28,7,39,23,0,21,yes,0,0,39,549,903,5/33
+84,Shivam Mavi,c38d3503,sma,SMAT,2026-27,Uttar Pradesh,2026-11-24,2,1,19,8,0,19,yes,0,0,3,30,48,2/34
+84,Shivam Mavi,c38d3503,t20i,T20I,career,India,2023-02-01,6,2,28,18,2,26,,0,0,7,84,123,4/22
+85,Sonny Baker,78c12883,ntb,T20 Blast,2026,Hampshire,2026-07-18,8,2,3,4,1,3,yes,0,0,21,185,247,5/21
+85,Sonny Baker,78c12883,t20i,T20I,career,England,2026-09-19,4,0,0,0,0,0,,0,0,6,95,96,3/12
+86,Spencer Johnson,83c3e8e3,t20i,T20I,career,Australia,2026-12-02,13,2,0,3,2,0,,0,0,21,250,350,5/26
+87,Umran Malik,81c08fa3,sma,SMAT,2026-27,Jammu & Kashmir,2026-11-14,1,0,0,0,0,0,,0,0,1,24,53,1/53
+87,Umran Malik,81c08fa3,t20i,T20I,career,India,2023-02-01,8,2,5,2,0,4,yes,0,0,11,139,243,3/48
+89,Abhinav Manohar,0890552f,sma,SMAT,2026-27,Karnataka,2026-11-24,3,3,28,34,3,19,,0,0,1,3,0,1/0
+90,Ashwin Hebbar,b11d8647,sma,SMAT,2026-27,Andhra,2026-12-02,9,7,215,124,5,63,yes,1,0,0,0,0,
+91,Atharva Taide,1ac746c8,sma,SMAT,2026-27,Vidarbha,2026-12-02,7,7,428,276,6,88,,5,0,0,0,0,
+92,Balasubramaniam Sachin,248dec76,sma,SMAT,2026-27,Tamil Nadu,2026-11-26,7,7,282,197,7,82,,2,0,0,0,0,
+93,Kodimela Himateja,7bdcc4d2,sma,SMAT,2026-27,Hyderabad (India),2026-11-26,6,6,315,198,5,81,yes,3,0,1,24,32,1/9
+94,Shikhar Mohan,fbfa9af0,sma,SMAT,2026-27,Jharkhand,2026-11-26,7,7,184,120,7,100,,0,1,0,0,0,
+95,Vihaan Malhotra,ab302ce2,sma,SMAT,2026-27,Punjab,2026-11-26,7,7,242,157,6,86,,2,0,0,12,17,
+96,Emanjot Singh Chahal,1a4900b4,sma,SMAT,2026-27,Punjab,2026-12-02,3,0,0,0,0,0,,0,0,6,62,73,4/29
+97,Karan Lal,72147266,sma,SMAT,2026-27,Bengal,2026-11-26,7,7,219,121,6,82,yes,2,0,6,68,82,3/14
+98,Mangesh Yadav,721906a8,sma,SMAT,2026-27,Madhya Pradesh,2026-11-26,1,1,1,5,1,1,,0,0,0,6,16,
+99,Md Kounain Quraishi,26d4bd85,sma,SMAT,2026-27,Jharkhand,2026-11-26,7,5,80,54,5,52,,1,0,2,48,51,1/16
+100,Nachiket Bhute,5f06c5a8,sma,SMAT,2026-27,Vidarbha,2026-12-02,7,5,56,36,4,45,,0,0,12,162,226,4/22
+101,Samant Jakhar,ec181c76,sma,SMAT,2026-27,Haryana,2026-11-26,7,6,98,67,6,33,,0,0,8,88,177,5/23
+102,Sanvir Singh,b0f2baf4,sma,SMAT,2026-27,Punjab,2026-11-30,5,4,57,42,3,34,yes,0,0,1,24,43,1/27
+103,Yudhvir Singh,4885bbe6,sma,SMAT,2026-27,Jammu & Kashmir,2026-11-20,4,4,44,19,3,36,yes,0,0,4,78,153,2/37
+104,Andries Gous,d1305df0,ilt,ILT20,2025-26,Desert Vipers,2025-12-30,6,6,228,131,4,120,yes,1,1,0,0,0,
+104,Andries Gous,d1305df0,ilt,ILT20,2026-27,Desert Vipers,2026-12-02,6,6,103,102,6,35,,0,0,0,0,0,
+104,Andries Gous,d1305df0,cpl,CPL,2026,St Lucia Kings,2026-08-19,4,4,113,85,4,82,,1,0,0,0,0,
+104,Andries Gous,d1305df0,mlc,MLC,2026,Washington Freedom,2026-07-18,13,13,547,331,12,132,,3,1,0,0,0,
+104,Andries Gous,d1305df0,psl,PSL,2026,Islamabad United,2026-04-02,2,2,13,13,2,11,,0,0,0,0,0,
+104,Andries Gous,d1305df0,t20i,T20I,career,United States of America,2026-02-10,27,26,770,539,25,81,,6,0,0,0,0,
+105,Aryan Juyal,5f2732f7,sma,SMAT,2026-27,Uttar Pradesh,2026-11-26,7,7,197,123,6,83,,2,0,0,0,0,
+106,Harvansh Pangalia,75a16532,sma,SMAT,2026-27,Saurashtra,2026-11-26,7,7,193,127,6,80,yes,1,0,0,0,0,
+107,Harvik Desai,9c86350f,sma,SMAT,2026-27,Saurashtra,2026-11-26,7,7,194,132,7,51,,1,0,0,0,0,
+108,Kunal Chandela,d38c03d4,sma,SMAT,2026-27,Uttarakhand,2026-11-26,6,6,138,97,4,72,yes,1,0,0,6,5,
+109,Kunal Singh Rathore,e3851766,sma,SMAT,2026-27,Rajasthan,2026-12-02,9,9,180,103,6,116,yes,0,1,0,0,0,
+110,Robin Minz,bafd0398,sma,SMAT,2026-27,Jharkhand,2026-11-16,2,2,9,12,2,8,,0,0,0,0,0,
+111,Ruchit Ahir,a24c3894,sma,SMAT,2026-27,Saurashtra,2026-11-26,7,7,61,47,4,21,yes,0,0,0,0,0,
+112,Chetan Sakariya,2cdce1be,sma,SMAT,2026-27,Saurashtra,2026-11-26,7,2,23,27,1,22,yes,0,0,11,150,205,3/33
+112,Chetan Sakariya,2cdce1be,t20i,T20I,career,India,2021-07-29,2,1,5,9,0,5,yes,0,0,1,22,34,1/34
+113,Harsh Raj,18582dcd,sma,SMAT,2026-27,Jharkhand,2026-11-24,5,3,8,8,2,7,,0,0,9,108,144,3/16
+114,Ishant Sharma,5bb1a1c4,sma,SMAT,2026-27,Delhi,2026-11-30,6,2,5,4,0,4,yes,0,0,1,90,151,1/39
+114,Ishant Sharma,5bb1a1c4,t20i,T20I,career,India,2013-10-10,14,3,8,9,1,5,yes,0,0,8,278,400,2/34
+115,M Nidheesh,96513a65,sma,SMAT,2026-27,Keralam,2026-12-02,9,2,27,17,2,20,,0,0,17,204,303,5/27
+118,Simarjeet Singh,30df8c66,sma,SMAT,2026-27,Delhi,2026-12-02,5,1,0,5,1,0,,0,0,3,90,135,1/17
+119,Vivek Shelar,386a79ff,sma,SMAT,2026-27,Maharashtra,2026-11-26,5,1,0,1,1,0,,0,0,12,114,169,4/29
+120,Amit Kumar,d0487eb9,sma,SMAT,2026-27,Jharkhand,2026-11-26,1,0,0,0,0,0,,0,0,3,24,29,3/29
+121,Jhathavedh Subramanyan,eb19d010,sma,SMAT,2026-27,Tamil Nadu,2026-11-26,1,0,0,0,0,0,,0,0,1,24,24,1/24
+122,Karthik B Nair,3dc70ddd,sma,SMAT,2026-27,Keralam,2026-12-02,9,3,21,21,2,13,,0,0,13,210,286,2/21
+126,Vignesh Puthur,1e030637,sma,SMAT,2026-27,Keralam,2026-11-22,1,0,0,0,0,0,,0,0,0,12,22,
+128,Daniel Sams,caf69bf7,bbl,Big Bash,2025-26,Sydney Thunder,2026-01-16,10,10,89,56,7,23,yes,0,0,12,187,314,4/51
+128,Daniel Sams,caf69bf7,cpl,CPL,2026,Barbados Tridents,2026-09-16,10,6,41,38,4,17,,0,0,15,216,273,4/20
+128,Daniel Sams,caf69bf7,psl,PSL,2026,Lahore Qalandars,2026-04-25,5,4,85,44,1,35,yes,0,0,2,90,158,1/30
+128,Daniel Sams,caf69bf7,ntb,T20 Blast,2026,Somerset,2026-07-18,14,10,143,90,8,48,yes,0,0,20,278,383,3/16
+128,Daniel Sams,caf69bf7,t20i,T20I,career,Australia,2022-10-09,10,7,106,62,4,41,,0,0,7,180,305,2/33
+129,David Wiese,aa8d28ae,sat,SA20,2025-26,Durban's Super Giants,2026-01-13,6,4,33,24,3,15,,0,0,4,90,172,1/11
+129,David Wiese,aa8d28ae,ilt,ILT20,2026-27,Gulf Giants,2026-12-01,5,4,70,35,1,44,yes,0,0,5,84,97,3/19
+129,David Wiese,aa8d28ae,lpl,LPL,2026,Jaffna Kings,2026-07-26,5,4,47,52,3,22,,0,0,2,30,60,1/5
+129,David Wiese,aa8d28ae,t20i,T20I,career,South Africa,2024-06-15,51,37,588,449,24,66,yes,3,0,58,1012,1190,5/23
+130,Matthew Forde,83d17bbc,ilt,ILT20,2025-26,Gulf Giants,2025-12-18,3,2,7,6,2,7,,0,0,1,72,98,1/40
+130,Matthew Forde,83d17bbc,cpl,CPL,2026,St Lucia Kings,2026-09-09,10,9,68,49,7,24,yes,0,0,16,205,312,5/23
+130,Matthew Forde,83d17bbc,t20i,T20I,career,West Indies,2026-10-06,26,15,139,98,10,29,yes,0,0,22,460,660,3/19
+131,Mohammad Nabi,62af8546,ilt,ILT20,2025-26,Dubai Capitals,2026-01-01,10,7,157,124,4,38,yes,0,0,12,216,221,3/23
+131,Mohammad Nabi,62af8546,ilt,ILT20,2026-27,Sharjah Warriorz,2026-12-01,5,3,95,68,3,53,,1,0,1,12,28,1/17
+131,Mohammad Nabi,62af8546,cpl,CPL,2026,Guyana Amazon Warriors,2026-09-08,7,4,73,65,3,25,yes,0,0,13,150,145,4/17
+131,Mohammad Nabi,62af8546,bpl,BPL,2025-26,Noakhali Express,2026-01-11,5,5,95,83,4,42,yes,0,0,4,96,99,2/23
+132,Nqobani Mokoena,201facae,sat,SA20,2025-26,Paarl Royals,2026-01-23,10,2,4,6,2,4,,0,0,13,192,308,4/34
+132,Nqobani Mokoena,201facae,t20i,T20I,career,South Africa,2026-09-06,6,3,26,24,2,26,yes,0,0,6,123,175,3/26
+133,Roston Chase,3feda4fa,sat,SA20,2025-26,Pretoria Capitals,2026-01-25,6,5,52,40,4,24,,0,0,4,124,150,1/11
+133,Roston Chase,3feda4fa,cpl,CPL,2026,St Lucia Kings,2026-09-09,10,9,120,103,8,34,,0,0,15,234,261,3/24
+133,Roston Chase,3feda4fa,t20i,T20I,career,West Indies,2026-10-17,65,46,856,720,37,67,yes,4,0,46,1010,1298,3/12
+134,Adam Milne,350bb1b1,sat,SA20,2025-26,Sunrisers Eastern Cape,2026-01-18,8,2,6,7,2,6,,0,0,11,141,179,4/25
+134,Adam Milne,350bb1b1,ilt,ILT20,2026-27,Sharjah Warriorz,2026-12-01,5,2,11,17,1,9,,0,0,7,117,171,2/19
+134,Adam Milne,350bb1b1,mlc,MLC,2026,Texas Super Kings,2026-07-11,8,4,9,17,2,5,,0,0,10,180,226,2/10
+134,Adam Milne,350bb1b1,t20i,T20I,career,New Zealand,2026-11-01,59,22,84,87,10,16,yes,0,0,70,1211,1716,5/26
+135,Blessing Muzarabani,449f4e3c,ilt,ILT20,2026-27,Gulf Giants,2026-11-22,1,0,0,0,0,0,,0,0,1,6,18,1/18
+135,Blessing Muzarabani,449f4e3c,t20i,T20I,career,Zimbabwe,2026-09-06,89,29,63,85,15,9,yes,0,0,101,1873,2179,4/17
+136,Dilshan Madushanka,de7d833e,lpl,LPL,2026,Jaffna Kings,2026-08-05,9,1,4,11,0,4,yes,0,0,14,192,281,3/30
+136,Dilshan Madushanka,de7d833e,t20i,T20I,career,Sri Lanka,2026-09-19,20,6,1,12,6,1,,0,0,18,392,629,3/24
+137,Fazalhaq Farooqi,e9c7f0d0,ilt,ILT20,2025-26,MI Emirates,2026-01-04,11,0,0,0,0,0,,0,0,14,249,328,4/14
+137,Fazalhaq Farooqi,e9c7f0d0,ilt,ILT20,2026-27,MI Emirates,2026-12-02,6,0,0,0,0,0,,0,0,5,132,163,2/23
+137,Fazalhaq Farooqi,e9c7f0d0,ntb,T20 Blast,2026,Glamorgan,2026-05-23,2,0,0,0,0,0,,0,0,6,48,72,4/34
+137,Fazalhaq Farooqi,e9c7f0d0,lpl,LPL,2026,Dambulla Sixers,2026-07-25,3,0,0,0,0,0,,0,0,6,72,100,3/39
+138,Gerald Coetzee,3204c99f,sat,SA20,2025-26,Durban's Super Giants,2026-01-17,3,3,15,9,2,13,,0,0,4,66,106,2/31
+138,Gerald Coetzee,3204c99f,t20i,T20I,career,South Africa,2026-03-25,18,14,128,93,12,23,,0,0,22,370,570,3/31
+139,Ottneil Baartman,6b9eb501,sat,SA20,2025-26,Paarl Royals,2026-01-23,9,3,7,8,1,6,yes,0,0,20,178,271,5/16
+139,Ottneil Baartman,6b9eb501,mlc,MLC,2026,Seattle Orcas,2026-07-10,9,4,2,6,2,1,yes,0,0,18,198,247,4/33
+139,Ottneil Baartman,6b9eb501,t20i,T20I,career,South Africa,2026-03-25,21,6,14,35,4,12,,0,0,29,437,591,4/11
+140,Umesh Yadav,cc1e8c68,sma,SMAT,2026-27,Punjab,2026-12-02,6,1,0,2,1,0,,0,0,6,124,191,2/36
+140,Umesh Yadav,cc1e8c68,t20i,T20I,career,India,2022-10-04,9,2,22,21,1,20,yes,0,0,12,180,280,2/19
+141,Will O'Rourke,cb9b8664,t20i,T20I,career,New Zealand,2025-07-24,7,1,0,0,1,0,,0,0,7,162,188,3/27
+142,Ajay Mandal,31ee319e,sma,SMAT,2026-27,Chhattisgarh,2026-11-26,6,6,156,102,6,66,,2,0,3,95,165,1/22
+143,Aman Mokhade,e2f3201a,sma,SMAT,2026-27,Vidarbha,2026-12-02,2,2,69,46,2,68,,1,0,1,1,0,1/0
+144,Ankit Kumar,9765545f,sma,SMAT,2026-27,Haryana,2026-11-26,7,7,317,189,7,116,,1,1,0,0,0,
+145,Anmolpreet Singh,1399b39c,sma,SMAT,2026-27,Punjab,2026-12-02,8,8,219,143,6,78,yes,2,0,0,0,0,
+147,Manan Vohra,c03e2850,sma,SMAT,2026-27,Chandigarh,2026-11-26,7,7,130,115,7,59,,1,0,0,0,0,
+148,Paul Walter,57590dbb,ilt,ILT20,2026-27,Sharjah Warriorz,2026-12-01,5,5,204,126,5,75,,1,0,4,48,61,2/24
+148,Paul Walter,57590dbb,ntb,T20 Blast,2026,Essex,2026-07-15,13,13,382,242,11,78,,3,0,0,24,48,
+150,Arjun Rajput,ba87f6ab,sma,SMAT,2026-27,Punjab,2026-11-16,1,1,0,2,1,0,,0,0,1,12,25,1/25
+153,Kartik Yadav,3f906330,sma,SMAT,2026-27,Uttar Pradesh,2026-11-26,1,0,0,0,0,0,,0,0,1,24,29,1/29
+154,Mohit Ulva,f301c88c,sma,SMAT,2026-27,Saurashtra,2026-11-26,2,2,30,19,2,22,,0,0,4,48,95,2/38
+156,Tripuresh Singh,3c29632a,sma,SMAT,2026-27,Madhya Pradesh,2026-11-24,6,4,24,19,4,21,,0,0,8,90,156,3/28
+157,Varun Bisht,c489ef5c,sma,SMAT,2026-27,Vidarbha,2026-12-02,7,5,70,43,3,27,,0,0,2,30,51,1/5
+162,Dinesh Bana,224fe44d,sma,SMAT,2026-27,Haryana,2026-11-22,5,5,57,30,4,42,,0,0,0,0,0,
+163,Hardik Tamore,3082eac3,sma,SMAT,2026-27,Mumbai,2026-11-26,6,6,176,110,6,42,,0,0,0,0,0,
+165,Tushar Raheja,cd649e47,sma,SMAT,2026-27,Tamil Nadu,2026-11-26,6,6,51,38,5,31,,0,0,0,0,0,
+167,KM Asif,798cc28e,sma,SMAT,2026-27,Keralam,2026-12-02,9,1,0,0,0,0,yes,0,0,9,192,289,3/40
+168,Kuldip Yadav,030f3089,sma,SMAT,2026-27,Mizoram,2026-11-26,7,4,4,21,4,3,,0,0,8,156,229,3/34
+171,Sahil Bhaskar,2098d644,sma,SMAT,2026-27,Punjab,2026-11-16,2,1,0,1,1,0,,0,0,2,48,83,2/46
+172,Sayan Ghosh,d4b8ea98,sma,SMAT,2026-27,Bengal,2026-11-26,7,1,1,3,0,1,yes,0,0,13,154,182,4/28
+182,Chris Green,19b9f399,bbl,Big Bash,2025-26,Sydney Thunder,2026-01-16,10,9,84,54,5,34,yes,0,0,4,179,232,1/8
+182,Chris Green,19b9f399,sat,SA20,2025-26,Sunrisers Eastern Cape,2026-01-25,4,1,1,2,1,1,,0,0,4,66,105,3/29
+182,Chris Green,19b9f399,cpl,CPL,2026,Barbados Tridents,2026-09-16,11,8,143,102,4,57,yes,1,0,7,246,269,4/20
+182,Chris Green,19b9f399,psl,PSL,2026,Islamabad United,2026-05-01,10,5,69,43,3,29,,0,0,8,162,183,3/19
+182,Chris Green,19b9f399,ntb,T20 Blast,2026,Lancashire,2026-05-29,3,3,76,54,2,35,,0,0,3,72,122,1/27
+182,Chris Green,19b9f399,t20i,T20I,career,Australia,2023-12-01,1,1,2,3,0,2,yes,0,0,0,24,36,
+183,Dunith Wellalage,736123bb,psl,PSL,2026,Lahore Qalandars,2026-04-11,1,1,20,24,1,20,,0,0,0,24,40,
+183,Dunith Wellalage,736123bb,lpl,LPL,2026,Jaffna Kings,2026-08-08,10,8,162,126,5,56,,1,0,14,186,229,3/11
+183,Dunith Wellalage,736123bb,t20i,T20I,career,Sri Lanka,2026-10-09,18,14,175,150,9,43,,0,0,20,393,508,3/9
+184,Eathan Bosch,28d6c44d,sat,SA20,2025-26,Durban's Super Giants,2026-01-17,6,2,15,9,2,9,,0,0,7,92,168,4/46
+184,Eathan Bosch,28d6c44d,ntb,T20 Blast,2026,Middlesex,2026-07-12,9,8,134,105,6,31,,0,0,7,168,307,2/37
+184,Eathan Bosch,28d6c44d,t20i,T20I,career,South Africa,2026-09-06,4,3,11,9,1,7,yes,0,0,3,78,96,2/22
+185,Jason Smith,91cd48e0,sat,SA20,2025-26,MI Cape Town,2026-01-18,10,9,99,67,9,41,,0,0,0,0,0,
+185,Jason Smith,91cd48e0,t20i,T20I,career,South Africa,2026-03-25,11,10,124,104,6,31,,0,0,0,0,0,
+186,Zak Foulkes,30f92334,t20i,T20I,career,New Zealand,2026-03-25,22,14,100,67,7,27,yes,0,0,22,423,634,3/20
+187,Billy Stanlake,6834d1f2,bbl,Big Bash,2025-26,Hobart Hurricanes,2026-01-23,5,2,8,4,0,7,yes,0,0,5,84,118,3/34
+187,Billy Stanlake,6834d1f2,t20i,T20I,career,Australia,2026-11-27,20,3,9,16,2,7,,0,0,27,444,590,4/8
+188,Dushmantha Chameera,327b58d3,ilt,ILT20,2026-27,Dubai Capitals,2026-12-02,5,2,0,3,2,0,,0,0,7,96,134,2/25
+188,Dushmantha Chameera,327b58d3,lpl,LPL,2026,Dambulla Sixers,2026-08-02,8,3,22,28,1,18,,0,0,12,168,269,5/55
+188,Dushmantha Chameera,327b58d3,t20i,T20I,career,Sri Lanka,2026-10-09,81,41,131,173,26,24,yes,0,0,99,1759,2408,5/24
+189,Kwena Maphaka,107c26fb,sat,SA20,2025-26,Durban's Super Giants,2026-01-17,7,3,2,9,1,1,yes,0,0,4,114,203,1/10
+189,Kwena Maphaka,107c26fb,t20i,T20I,career,South Africa,2026-09-06,22,6,19,24,2,12,yes,0,0,20,436,650,4/20
+190,Lizaad Williams,a1d95bd8,sat,SA20,2025-26,Pretoria Capitals,2026-01-25,9,4,4,5,2,4,,0,0,10,186,274,3/25
+190,Lizaad Williams,a1d95bd8,lpl,LPL,2026,Jaffna Kings,2026-08-08,8,1,0,2,0,0,yes,0,0,16,170,272,3/14
+190,Lizaad Williams,a1d95bd8,t20i,T20I,career,South Africa,2025-11-01,20,10,14,26,6,5,,0,0,24,389,623,3/35
+191,Matthew Fisher,7068c81e,ssm,Super Smash,2025-26,Northern Districts,2026-01-18,7,1,1,2,1,1,,0,0,8,162,208,3/19
+191,Matthew Fisher,7068c81e,t20i,T20I,career,New Zealand,2026-10-30,3,0,0,0,0,0,,0,0,3,54,116,2/40
+192,Aarya Desai,8053c798,sma,SMAT,2026-27,Gujarat,2026-11-26,5,5,88,61,5,47,,0,0,0,0,0,
+193,Adarsh Singh,fe04825d,sma,SMAT,2026-27,Uttar Pradesh,2026-11-26,4,4,52,45,4,29,,0,0,0,0,0,
+194,Danish Malewar,9e6032fa,sma,SMAT,2026-27,Vidarbha,2026-12-02,7,7,152,95,6,67,yes,1,0,0,0,0,
+196,Rohan Kunnummal,a6004ded,sma,SMAT,2026-27,Keralam,2026-12-02,8,8,307,181,8,75,,3,0,0,0,0,
+198,Salman Nizar,47ff3985,sma,SMAT,2026-27,Keralam,2026-12-02,9,8,269,180,3,69,,2,0,0,0,0,
+201,Arjun Azad,05f904a0,sma,SMAT,2026-27,Chandigarh,2026-11-26,7,7,174,111,7,47,,0,0,0,0,0,
+202,Aryaman Singh,29d8f4f5,sma,SMAT,2026-27,Himachal Pradesh,2026-11-26,7,3,36,25,2,30,yes,0,0,9,155,170,3/19
+203,Maxwell Swaminathan,1a310194,sma,SMAT,2026-27,Mumbai,2026-11-26,6,3,32,18,2,28,,0,0,9,114,148,3/23
+204,Pugazhendi Akash,37185bd8,sma,SMAT,2026-27,Puducherry,2026-11-26,7,7,146,68,6,42,,0,0,3,66,79,3/20
+205,Ritik Tada,21b7d47e,sma,SMAT,2026-27,Madhya Pradesh,2026-11-26,2,2,11,8,2,10,,0,0,0,0,0,
+206,Sunny Sandhu,59de09fb,sma,SMAT,2026-27,Tamil Nadu,2026-11-26,4,4,55,28,4,44,,0,0,5,52,80,4/44
+207,Yash Kadam,9caa1cad,sma,SMAT,2026-27,Vidarbha,2026-12-02,7,6,161,103,3,70,yes,1,0,12,162,199,2/19
+213,Rakshan Readdi,adee5bbd,sma,SMAT,2026-27,Hyderabad (India),2026-11-26,6,2,6,10,1,5,,0,0,11,138,198,3/24
+214,Vidwath Kaverappa,d4d929b0,sma,SMAT,2026-27,Karnataka,2026-11-26,2,0,0,0,0,0,,0,0,5,36,52,4/28
+216,Blair Tickner,48ad3373,ssm,Super Smash,2025-26,Central Districts,2026-01-26,3,0,0,0,0,0,,0,0,7,66,83,4/23
+216,Blair Tickner,48ad3373,t20i,T20I,career,New Zealand,2026-11-01,19,4,11,23,2,5,yes,0,0,21,365,574,4/27
+217,Jayden Seales,ded9ff1e,cpl,CPL,2026,Antigua and Barbuda Falcons,2026-09-20,10,2,3,8,1,3,yes,0,0,5,168,261,1/10
+217,Jayden Seales,ded9ff1e,t20i,T20I,career,West Indies,2026-01-29,8,2,4,4,1,4,yes,0,0,6,156,281,3/32
+218,Matthew Potts,894b2d25,ntb,T20 Blast,2026,Durham,2026-07-12,11,6,43,34,3,19,,0,0,19,239,371,3/18
+218,Matthew Potts,894b2d25,t20i,T20I,career,England,2025-06-06,1,0,0,0,0,0,,0,0,2,24,48,2/48
+219,Reece Topley,8db7f47f,bbl,Big Bash,2025-26,Sydney Thunder,2025-12-30,5,3,15,16,2,5,yes,0,0,5,78,133,3/41
+219,Reece Topley,8db7f47f,ntb,T20 Blast,2026,Surrey,2026-07-15,13,3,6,8,3,6,,0,0,20,273,368,3/16
+219,Reece Topley,8db7f47f,t20i,T20I,career,England,2024-11-09,35,10,17,20,2,9,,0,0,33,706,978,3/22
+220,Richard Gleeson,402f8494,sat,SA20,2025-26,Joburg Super Kings,2026-01-14,5,1,1,4,1,1,,0,0,9,103,174,3/2
+220,Richard Gleeson,402f8494,ilt,ILT20,2026-27,Sharjah Warriorz,2026-12-01,4,0,0,0,0,0,,0,0,7,94,161,2/23
+220,Richard Gleeson,402f8494,psl,PSL,2026,Islamabad United,2026-05-01,9,2,1,3,1,1,yes,0,0,12,190,226,3/9
+220,Richard Gleeson,402f8494,ntb,T20 Blast,2026,Warwickshire,2026-07-12,8,2,1,2,2,1,,0,0,11,184,268,4/19
+220,Richard Gleeson,402f8494,t20i,T20I,career,England,2022-09-30,6,2,2,4,2,2,,0,0,9,126,187,3/15
+225,Rahul Raj Namala,34aee48b,sma,SMAT,2026-27,Uttarakhand,2026-11-26,1,1,1,7,1,1,,0,0,0,0,0,
+226,Atharva Ankolekar,d6cd318e,sma,SMAT,2026-27,Mumbai,2026-12-02,8,6,37,22,4,15,yes,0,0,13,159,248,3/17
+230,Jordan Thompson,1d2f290a,ilt,ILT20,2026-27,MI Emirates,2026-11-28,2,1,3,6,1,3,,0,0,2,36,39,2/27
+230,Jordan Thompson,1d2f290a,ntb,T20 Blast,2026,Warwickshire,2026-07-12,12,7,78,58,6,37,,0,0,12,212,373,2/16
+232,Sairaj Patil,79b35258,sma,SMAT,2026-27,Mumbai,2026-11-30,7,4,74,42,2,40,,0,0,10,96,157,3/27
+236,Jitender Rana,773340d5,sma,SMAT,2026-27,Himachal Pradesh,2026-11-20,4,1,1,1,0,1,yes,0,0,3,54,84,2/13
+237,Lalit Yadav,e0c30d35,sma,SMAT,2026-27,Odisha,2026-11-26,5,3,33,22,2,28,,0,0,4,108,176,3/36
+242,Shubham Khajuria,d8a90827,sma,SMAT,2026-27,Jammu & Kashmir,2026-11-26,7,7,197,128,7,63,,2,0,0,0,0,
+245,Aman Khan,378daa89,sma,SMAT,2026-27,Puducherry,2026-11-26,7,7,217,150,6,69,,3,0,5,102,155,2/22
+246,Atit Sheth,4312e8f9,sma,SMAT,2026-27,Baroda,2026-12-02,8,2,59,36,1,45,,0,0,11,189,284,3/15
+247,Chiragvir Dhindsa,48b74711,sma,SMAT,2026-27,Chandigarh,2026-11-26,7,6,41,35,5,27,,0,0,6,144,132,2/20
+249,Mayank Rawat,2b801189,sma,SMAT,2026-27,Delhi,2026-11-24,2,2,14,14,1,14,,0,0,3,42,65,2/19
+250,Praveen Dubey,ed5a5510,sma,SMAT,2026-27,Karnataka,2026-11-24,6,5,98,68,4,30,yes,0,0,0,42,67,
+251,Tanush Kotian,5724e517,sma,SMAT,2024-25,Mumbai,2024-12-15,3,0,0,0,0,0,,0,0,2,42,52,1/16
+252,Yuvraj Chaudhary,1730e08e,sma,SMAT,2026-27,Uttarakhand,2026-11-26,5,5,145,101,5,59,,1,0,1,48,94,1/32
+258,Sunil Kumar,a8b0d073,sma,SMAT,2026-27,Jammu & Kashmir,2026-11-26,7,3,6,12,0,5,yes,0,0,4,162,233,2/32
+259,Divyansh Joshi,989006c5,sma,SMAT,2026-27,Uttar Pradesh,2026-11-24,6,6,116,82,6,65,,1,0,0,12,39,
+261,R Rajkumar,bf944ed9,sma,SMAT,2026-27,Tamil Nadu,2026-11-26,7,7,109,66,7,36,,0,0,5,72,113,2/26
+262,Rajandeep Singh,9813ef6c,sma,SMAT,2026-27,Jharkhand,2026-11-24,6,5,29,38,4,14,,0,0,2,57,90,1/9
+263,Sammar Gajjar,ba19f1be,sma,SMAT,2026-27,Saurashtra,2026-11-26,7,7,69,53,6,49,,0,0,1,84,109,1/6
+265,Vanshaj Sharma,c99b9c89,sma,SMAT,2026-27,Jammu & Kashmir,2026-11-26,4,2,5,10,1,5,,0,0,6,96,121,4/28
+267,Amshi de Silva,dbe38f35,ilt,ILT20,2026-27,Abu Dhabi Knight Riders,2026-12-02,3,1,4,3,0,4,yes,0,0,3,60,94,1/16
+267,Amshi de Silva,dbe38f35,mlc,MLC,2026,Texas Super Kings,2026-07-12,10,6,19,12,5,9,yes,0,0,13,211,306,4/28
+270,Harsh Tyagi,4a15018a,sma,SMAT,2024-25,Delhi,2024-12-13,2,1,9,6,0,9,yes,0,0,1,18,30,1/11
+274,Yash Rathod,5e941faa,sma,SMAT,2026-27,Vidarbha,2026-11-26,1,1,39,25,1,39,,0,0,0,0,0,

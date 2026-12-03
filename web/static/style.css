@@ -1983,7 +1983,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .auc-card-base{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
   color:var(--ink-3);margin-top:14px}
 .auc-card-base b{color:var(--ink);font-size:13px;letter-spacing:0;margin-left:6px}
-.auc-card-note{font-size:12.5px;line-height:1.45;color:var(--muted);margin:10px 0 2px;max-width:46ch}
+.auc-card-note{font-size:12.5px;line-height:1.45;color:var(--muted);margin:10px 0 2px;max-width:52ch;white-space:pre-line}
 
 .auc-stamp{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:10px;background:rgba(5,11,26,.72);pointer-events:none}
@@ -5843,3 +5843,18 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 .pm-picked{box-shadow:0 0 0 2px var(--gold),0 0 40px rgba(245,184,61,.35)}
 .cr-fr-watch.locked{color:var(--ink-3);border-style:dashed}
 .cr-fr-watch.locked::after{content:'★';margin-left:3px;font-size:9px;color:var(--gold)}
+/* [A356] the official list on the auction hub, in the BCCI's sets */
+.ah-set{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:10px}
+.ah-set>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px;padding:12px 14px;font-size:14px}
+.ah-set>summary::-webkit-details-marker{display:none}
+.ah-set>summary span{color:var(--ink-3);font-size:12.5px;white-space:nowrap}
+.ah-set[open]>summary{border-bottom:1px solid var(--line)}
+.ah-reg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;padding:12px}
+.ah-reg-row{padding:10px 12px;border-radius:10px;border:1px solid var(--line);display:grid;gap:5px;min-width:0}
+.ah-reg-top{font-weight:750;color:var(--ink);font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 0}
+.ah-reg-top .auc-band{margin-left:8px}
+.ah-base{margin-left:auto;font:700 12.5px var(--mono);color:var(--gold)}
+.ah-reg-facts{font-size:12px;color:var(--ink-3);display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.ah-tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--ink-2)}
+.ah-tag .ah-chip{width:18px;height:18px}
+.ah-reg-note{font-size:12px;line-height:1.45;color:var(--muted);white-space:pre-line}

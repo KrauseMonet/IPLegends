@@ -162,5 +162,6 @@ def fills(card: Card) -> set[str]:
 
 
 def released(preset) -> list[Card]:
-    """Players released after playing IPL 2026 (status 'played' on the list, A298)."""
-    return [c for c, _b, _cap in preset.lots if preset.status.get(c.person_id) == "played"]
+    """Players back in the auction from an IPL 2026 squad: status 'played' (A298) or, on the
+    official list [A356], 'idle' -- bought for 2026 without playing a match."""
+    return [c for c, _b, _cap in preset.lots if preset.status.get(c.person_id) in ("played", "idle")]

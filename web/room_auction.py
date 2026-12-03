@@ -539,7 +539,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             economy: "au.Economy | None" = None,
             premoves: bool = False) -> RoomAuctionReplay:
     """[A301] `mini` plays the 2027 mini auction: the real retained squads, purses and
-    places (`game.mini2027.Preset`), our provisional list, the mini computer bidding
+    places (`game.mini2027.Preset`), the official list (A356), the mini computer bidding
     (`game.auction.mini_ceiling`), and a fill round that stops at a squad of 18 -- exactly
     `game.auction.run_mini_auction`'s rules, with people in the seats. No Right to Match, no
     legends, no trades after the auction.
@@ -614,7 +614,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             t.squad.append(lg)
             t.paid.append(0)
     if mini:
-        lots = au.mini_catalogue(preset.lots, seed)
+        lots = au.mini_catalogue(preset.lots, seed, preset.sets)
         auction = au.Auction(seed, lots, teams, register=[], reserve=[lot.card for lot in lots],
                              market=au.mini_market(preset))
         auction.pre_trades = pre_trades           # [A350] announced and listed for the room

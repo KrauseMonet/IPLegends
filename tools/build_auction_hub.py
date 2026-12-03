@@ -5,10 +5,10 @@
 
 WHAT. Everything a fan wants before the auction, shown rather than written [A326]: a stat strip,
 each franchise's money, places and six need meters (`game.auction_hub.NEEDS`), where the
-shortages are across the league, and the players released after IPL 2026 matched to the teams
-short of what they do. Plain HTML because that is what a search engine and AdSense read (A253);
-`auction_hub.js` adds only the countdown. The full provisional list is NOT shown: it waits for
-the official register on 3 December (the user's call, 2026-11-27).
+shortages are across the league, the players released after IPL 2026 matched to the teams
+short of what they do, and [A356] the BCCI's official list of 3 December in its own sets, with
+each player's reserve price and his domestic, league and T20I figures. Plain HTML because that
+is what a search engine and AdSense read (A253); `auction_hub.js` adds only the countdown.
 
 FROM WHAT. `data/mini2027.json.gz` (`tools.snapshot_mini`), the same preset the mock auction
 plays, plus the Almanack's compare file for each player's page and country. No database and
@@ -16,9 +16,8 @@ no network, so `--check` runs anywhere. Re-run it after `tools.snapshot_mini`: a
 without rebuilding this page would leave the hub describing a different list from the game.
 
 NO RATINGS. The mini auction shows none (A298) and this is the same event, so nothing here
-ranks a player: released players are ordered by how much they played in 2026, never by the
-auction's set order (cut strongest first), and no base price is shown until the official register gives real ones -- a base
-price for a player with no real one comes from the auction's tier rule, which follows the card.
+ranks a player: released players are ordered by how much they played in 2026, and the
+register follows the BCCI's own sets and order, with the BCCI's own reserve prices.
 """
 from __future__ import annotations
 
@@ -63,18 +62,28 @@ def people() -> dict[str, tuple[str, str]]:
 
 
 def list_rows() -> list[dict]:
-    return read_override(OVERRIDES / "auction_2027_list.csv")
+    """[A356] The BCCI's official list, in its own order."""
+    return sorted(read_override(OVERRIDES / "auction_2027_official.csv"), key=lambda r: int(r["sr"]))
 
 
-def former_teams() -> dict[str, str]:
-    """person id -> the short code of the franchise that released him after IPL 2026."""
-    short = {n: s for s, n in au.FRANCHISES}
+def official_rows(preset) -> dict[str, dict]:
+    """person id -> his row of the official list. The preset's lots ARE the list, in its order
+    (`game.mini2027.build_preset`), so they pair one for one; each pair's set must agree, or
+    the page refuses to build rather than describe a player by someone else's row."""
+    rows = list_rows()
+    if len(rows) != len(preset.lots):
+        raise SystemExit("the preset's lots are not the official list: rebuild tools.snapshot_mini")
     out = {}
-    for r in list_rows():
-        last = r.get("ipl_last", "")
-        if r["source"] == "released" and last.startswith("2026 "):
-            out[r["person_id"]] = short.get(canonical(last[5:]), "")
+    for (c, _b, _cap), r in zip(preset.lots, rows):
+        if preset.sets.get(c.person_id) != r["set"]:
+            raise SystemExit(f"{c.name} is not row {r['sr']} ({r['name']}): rebuild the preset")
+        out[c.person_id] = r
     return out
+
+
+def former_teams(preset) -> dict[str, str]:
+    """person id -> the short code of his IPL 2026 franchise, as the official list gives it."""
+    return {p: r["team_2026"] for p, r in official_rows(preset).items() if r.get("team_2026")}
 
 
 class Who:
@@ -250,9 +259,12 @@ def fits(card, teams: list[hub.TeamView], former: str) -> list[str]:
     return [s for *_, s in sorted(ranked)][:BEST_FITS]
 
 
-def line_for(card) -> str:
+def line_for(card, status: str = "played") -> str:
     """His 2026 figures in the discipline he is there for: batting for a batter or keeper,
-    bowling for a bowler, both for an all-rounder."""
+    bowling for a bowler, both for an all-rounder. [A356] A player bought for 2026 who never
+    played has none."""
+    if status != "played":
+        return "did not play in 2026"
     if card.role == "bowler":
         card = replace(card, bat_balls=None)
     elif card.role in ("batter", "keeper"):
@@ -315,7 +327,7 @@ def trades_section(preset, who: Who) -> str:
 
 def released_section(preset, teams: list[hub.TeamView], who: Who) -> str:
     rel = hub.released(preset)
-    former = former_teams()
+    former = former_teams(preset)
     by: dict[str, list] = {n: [] for n in hub.NEEDS}
     for c in rel:
         g = primary(c)
@@ -335,7 +347,7 @@ def released_section(preset, teams: list[hub.TeamView], who: Who) -> str:
             tiles.append(
                 f'<div class="ah-rel"><div class="ah-rel-top">{who.name(c)}{marks(c)}{band_tag(c)}</div>'
                 f'<div class="ah-rel-ex">{"Ex " + crest_chip(ex, 18) + " " + ex if ex else ""}'
-                f'<span>{esc(line_for(c))}</span></div>'
+                f'<span>{esc(line_for(c, preset.status.get(c.person_id, "")))}</span></div>'
                 f'<div class="ah-rel-fit"><span>Best fits</span>{"".join(crest_chip(s) for s in fit) or "<em>no team short</em>"}</div></div>')
         need_by = "".join(crest_chip(t.short, gap=shortfall(t, need)) for t in short) or "<em>nobody short</em>"
         blocks.append(
@@ -343,10 +355,66 @@ def released_section(preset, teams: list[hub.TeamView], who: Who) -> str:
             f'<div class="ah-group-need"><span>Short</span>{need_by}</div></div>'
             f'<div class="ah-rels">{"".join(tiles)}</div></div>')
     intro = para(
-        f"The {plural(len(rel), 'player')} released after IPL 2026, with the three teams most short "
-        f"of what each does (never his old team). The full list comes with the official register "
-        f"on 3 December.")
+        f"The {plural(len(rel), 'player')} on the official list who were in an IPL 2026 squad, with "
+        f"the three teams most short of what each does (never the old team).")
     return section("Released, and where they fit", intro + "".join(blocks))
+
+
+SET_KIND = {"BA": "batters", "AL": "all-rounders", "WK": "wicketkeepers", "FA": "fast bowlers",
+            "SP": "spinners"}
+STATUS_TAG = {"unsold": "Unsold in 2026", "new": "New"}
+
+
+def set_title(code: str, number: str) -> str:
+    """'UAL3', '27' -> 'Set 27 · UAL3 · Uncapped all-rounders'."""
+    uncapped = code.startswith("U")
+    kind = SET_KIND.get(code.lstrip("U").rstrip("0123456789"), "players")
+    return f"Set {number} · {code} · {'Uncapped' if uncapped else 'Capped'} {kind}"
+
+
+def register_section(preset, who: Who) -> str:
+    """[A356] The official list in the BCCI's sets and order: each player's country, age, what
+    he does, the BCCI's reserve price, and the note the auction floor shows him with."""
+    rows = official_rows(preset)
+    former = former_teams(preset)
+    blocks, current, players = [], None, []
+
+    def flush():
+        if current:
+            n = rows[players[0].person_id]["set_no"]
+            blocks.append(f'<details class="ah-set"><summary><b>{esc(set_title(current, n))}</b>'
+                          f'<span>{plural(len(players), "player")}</span></summary>'
+                          f'<div class="ah-reg">{"".join(reg_row(c) for c in players)}</div></details>')
+
+    def reg_row(c) -> str:
+        r = rows[c.person_id]
+        status = preset.status.get(c.person_id, "")
+        ex = former.get(c.person_id, "")
+        tag = (f'<span class="ah-tag">Ex {crest_chip(ex, 16)} {ex}</span>' if ex
+               else f'<span class="ah-tag">{STATUS_TAG[status]}</span>' if status in STATUS_TAG else "")
+        age = preset.ages.get(c.person_id)
+        facts = " · ".join(x for x in (who.country(c), f"{age:.0f}" if age else "",
+                                         ROLE.get(c.role, "")) if x)
+        note = preset.notes.get(c.person_id, "")
+        if status == "played":                      # his 2026 figures, as the floor shows them
+            note = f"{note}\n2026: {line_for(c)}."
+        return (f'<div class="ah-reg-row"><div class="ah-reg-top">{who.name(c)}{marks(c)}{band_tag(c)}'
+                f'<b class="ah-base">{money(int(r["reserve_lakh"]))}</b></div>'
+                f'<div class="ah-reg-facts">{esc(facts)}{tag}</div>'
+                f'<div class="ah-reg-note">{esc(note)}</div></div>')
+
+    for c, _base, _capped in preset.lots:
+        code = preset.sets.get(c.person_id)
+        if code != current:
+            flush()
+            current, players = code, []
+        players.append(c)
+    flush()
+    intro = para(f"The BCCI's list of 3 December: {plural(len(preset.lots), 'player')} in "
+                 f"{len(blocks)} sets, called in this order, each at the reserve price the BCCI lists. "
+                 "Players with no IPL 2026 season are shown with their Syed Mushtaq Ali Trophy, T20 "
+                 "league and T20I figures.")
+    return section("The auction list", intro + "".join(blocks))
 
 
 def notes_section(teams: list[hub.TeamView]) -> str:
@@ -358,10 +426,12 @@ def notes_section(teams: list[hub.TeamView]) -> str:
             f"league's median retained squad ({wants['pace']} and {wants['spin']} specialist bowlers), a count "
             "that cannot see quality: a team that lost its best seamer but kept enough others reads as covered. "
             'Retained squads from Wikipedia\'s 2027 personnel-changes page and the '
-            'retention lists published on 17 November; money and places left from the JioHotstar '
-            'Retention Special broadcast table of the same day, which every squad here matches for '
-            'places and overseas places. Nothing on this page rates a player: the mock auction plays every '
-            'one of them, but, like the auction floor itself, it shows no ratings.</p>\n')
+            'retention lists published on 17 November; money and places left from the BCCI\'s media '
+            'advisory of 25 November, with Marco Jansen\'s ₹7 cr and his places back with Punjab after he '
+            'retired. The list, its sets and its reserve prices are the BCCI\'s own of 3 December; the '
+            'figures beside each player come from Cricsheet\'s records of the Syed Mushtaq Ali Trophy, '
+            'the T20 leagues and T20 internationals. Nothing on this page rates a player: the mock '
+            'auction plays every one of them, but, like the auction floor itself, it shows no ratings.</p>\n')
 
 
 def build() -> str:
@@ -371,7 +441,8 @@ def build() -> str:
     teams = hub.teams(preset)
     who = Who()
     body = (hero(teams, hub.released(preset)) + teams_section(teams, who)
-            + trades_section(preset, who) + released_section(preset, teams, who) + notes_section(teams)
+            + trades_section(preset, who) + released_section(preset, teams, who)
+            + register_section(preset, who) + notes_section(teams)
             + '    <script src="/static/auction_hub.js"></script>\n')
     return page(PATH, "IPL 2027 auction: squads, purses and needs",
                 "Before the IPL 2027 auction on 16 December: each franchise's money and places left, what "

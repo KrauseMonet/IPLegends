@@ -2741,7 +2741,7 @@ class AuctionOut(BaseModel):
                    "trade", "twelve", "ready", "wait", "complete", "pretrade", "preretain"]
     mega: bool = False
     mini: bool = Field(default=False, description="[A297] the 2027 mini auction: real "
-                       "retained squads and purses, and our provisional list")
+                       "retained squads and purses, and the official list [A356]")
     you: str
     franchise: str
     lot: AuctionLotOut | None = None

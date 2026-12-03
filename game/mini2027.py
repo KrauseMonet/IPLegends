@@ -45,6 +45,66 @@ STATUSES = ("played", "unsold", "new", "idle")
 
 LIST_ROLE = {"Batter": "batter", "Bowler": "bowler", "All-Rounder": "allrounder",
              "Wicketkeeper": "keeper"}
+# [A356] the official list's 'Specialism'
+SPECIALISM = {"BATTER": "batter", "BOWLER": "bowler", "ALL-ROUNDER": "allrounder",
+              "WICKETKEEPER": "keeper"}
+SPIN_WORDS = ("spin", "orthodox", "chinaman", "wrist")
+
+
+def bowling_style_of(text: str) -> str | None:
+    """'RIGHT ARM Off Spin' -> spin, 'LEFT ARM Fast Medium' -> pace, blank -> None (A23)."""
+    t = (text or "").lower()
+    if any(w in t for w in SPIN_WORDS):
+        return "spin"
+    if "fast" in t or "medium" in t:
+        return "pace"
+    return None
+
+
+def link_id(link: dict) -> str:
+    """[A356] A Cricsheet link's id as decided: a hand's `cricsheet_checked` wins (`none`
+    removes it), and a `name only` link counts only once a hand has confirmed it -- its one
+    key is a name, and a name alone never links a player (CLAUDE.md)."""
+    hand = (link.get("cricsheet_checked") or "").strip()
+    if hand == "none":
+        return ""
+    if hand:
+        return hand
+    return "" if link.get("how") == "name only" else (link.get("cricsheet_id") or "")
+
+
+def _n(row: dict, key: str) -> int:
+    return int(row.get(key) or 0)
+
+
+def stat_words(row: dict) -> str:
+    """[A356] One competition's figures as a fan reads them, with no rating: 'SMAT 2026-27:
+    6 matches, 214 runs at a strike rate of 148 (HS 71), 3 wickets at 7.90 an over'."""
+    m, balls, bowled = _n(row, "matches"), _n(row, "balls"), _n(row, "balls_bowled")
+    parts = [f"{m} match{'es' if m != 1 else ''}"]
+    if balls:
+        runs = _n(row, "runs")
+        bat = f"{runs} run{'s' if runs != 1 else ''} at a strike rate of {100 * runs / balls:.0f}"
+        if _n(row, "high") >= 50:
+            bat += f" (HS {row['high']}{'*' if row.get('high_not_out') else ''})"
+        parts.append(bat)
+    if bowled >= 6:
+        w = _n(row, "wickets")
+        bowl = f"{w} wicket{'s' if w != 1 else ''} at {6 * _n(row, 'conceded') / bowled:.2f} an over"
+        if w >= 3 and row.get("best"):
+            bowl += f" (best {row['best']})"
+        parts.append(bowl)
+    label = "T20I career" if row.get("season") == "career" else f"{row['label']} {row['season']}"
+    return f"{label}: {', '.join(parts)}."
+
+
+def stats_lines(rows: list[dict]) -> list[str]:
+    """SMAT first, then the leagues latest first, then the T20I career."""
+    smat = [r for r in rows if r["comp"] == "sma"]
+    leagues = sorted((r for r in rows if r["comp"] not in ("sma", "t20i")),
+                     key=lambda r: r.get("last", ""), reverse=True)
+    t20i = [r for r in rows if r["comp"] == "t20i"]
+    return [stat_words(r) for r in smat + leagues + t20i]
 
 
 def history(deck: Deck) -> dict[str, dict[int, Card]]:
@@ -235,6 +295,9 @@ class Preset:
     released: dict[str, list[tuple[Card, int]]] = field(default_factory=dict)
     # [A348] retained players who are capped: where a released one goes in the catalogue
     capped: frozenset[str] = frozenset()
+    # [A356] person -> the official set he is called in (BA1, UAL3 ...): the catalogue keeps
+    # the BCCI's sets and order. Empty for a list of our own, which cuts its own sets.
+    sets: dict[str, str] = field(default_factory=dict)
 
 
 def listed(row: dict) -> bool:
@@ -265,6 +328,13 @@ def season_words(evidence: str) -> str:
     text = "; ".join(parts)
     text = re.sub(r"^(\d+) m \(", lambda m: f"{m.group(1)} match{'es' if m.group(1) != '1' else ''} (", text)
     return f"This season: {text}." if text else ""
+
+
+def _name_key(name: str) -> str:
+    """A name compared on its letters alone, accents dropped."""
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return "".join(ch for ch in plain if ch.isalpha())
 
 
 def age_on(birth: str) -> float:
@@ -318,8 +388,19 @@ def thin_season_positions(counts: dict[int, int]) -> frozenset[int] | None:
 
 def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
                  purse_rows: list[dict], birth_rows: list[dict], base_price,
-                 position_rows: list[dict] = (), released_rows: list[dict] = ()) -> Preset:
+                 position_rows: list[dict] = (), released_rows: list[dict] = (), *,
+                 link_rows: list[dict] = (), stats_rows: list[dict] = (),
+                 unsold_rows: list[dict] = ()) -> Preset:
     """`base_price(card)` is the auction's own tier rule, for a player with no real base.
+
+    [A356] When `list_rows` is the OFFICIAL list (`etl.auction2027`, rows carry `sr`), the
+    lots are its 282 players in its own order, each in its official set, at his real reserve
+    price, capped as the BCCI lists him; a player with no IPL record takes his role and pace
+    or spin from the list and is carded at the FULL debut level (every player on it was
+    shortlisted by a franchise, so A297's weaker half for last year's unsold is dropped). A
+    player with no IPL 2026 season to show is described by his domestic, league and T20I
+    figures (`stats_rows`, `etl.stats2027`), linked through `link_rows`. `unsold_rows` are
+    last year's unsold players (our provisional list's 'unsold' rows), for his status.
 
     [A302] A card's batting band is where the player batted LAST SEASON, IPL 2026, when he
     played it -- his projected card keeps that season's positions, and [A303] a season of
@@ -398,6 +479,69 @@ def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
             notes[pid] = f"In a {SEASON - 1} squad without playing a match. Yet to play in the IPL."
         return card
 
+    links = {r["sr"]: r for r in link_rows}
+    stats_by_sr: dict[str, list[dict]] = defaultdict(list)
+    for s in stats_rows:
+        stats_by_sr[s["sr"]].append(s)
+    unsold_ids = {pid_of(r) for r in unsold_rows if r.get("source") == "unsold"} - {""}
+    unsold_names = {_name_key(r["name"]) for r in unsold_rows if r.get("source") == "unsold"}
+
+    def official_card(row: dict) -> Card:
+        """[A356] A player on the official list: his card, status and note."""
+        pid = pid_of(row)
+        link = links.get(row["sr"], {})
+        cs = link_id(link)
+        figures = stats_lines([s for s in stats_by_sr.get(row["sr"], ()) if s["cricsheet_id"] == cs])
+        other = band_positions(parse_positions(link.get("positions", ""))) if cs else None
+        was_unsold = (pid and pid in unsold_ids) or _name_key(row["name"]) in unsold_names
+        team = row.get("team_2026", "")
+        if pid in hist:
+            h = hist[pid]
+            last = h[max(h)]
+            card = projected_card(h, shown[pid], None)
+            where = f"{last.season_year} with {last.franchise}" if last.franchise else str(last.season_year)
+            if last.season_year != SEASON - 1 and other:
+                card = replace(card, positions=other)
+            thin = thin_season_positions(parse_positions(link.get("ipl2026", "")))
+            if thin:
+                card = replace(card, positions=thin)
+            if last.season_year == SEASON - 1:
+                status[pid], lead = "played", f"IPL {where}."
+                figures = []                        # his 2026 IPL figures are shown instead
+            elif team:
+                status[pid], lead = "idle", (f"With {team} in {SEASON - 1} without playing a "
+                                             f"match. Last IPL season: {where}.")
+            elif was_unsold:
+                status[pid], lead = "unsold", f"Unsold at the {SEASON - 1} auction. Last IPL season: {where}."
+            else:
+                status[pid], lead = "new", f"Back in the auction. Last IPL season: {where}."
+            if status[pid] != "played" and not figures:
+                figures = ["No recent T20 figures outside the IPL."]
+        else:
+            role = SPECIALISM[row["specialism"]]
+            card = replace(newcomer_card(newcomer_id(row["name"], cs), row["name"], role,
+                                         row["country"] != "India", pools, None),
+                           bowling_style=bowling_style_of(row.get("bowling", "")))
+            if other:
+                card = replace(card, positions=other)
+            pid = card.person_id
+            games = _n(row, "ipl_2026")
+            if team and games:                      # named in an XI, never batted or bowled (A27)
+                status[pid], lead = "idle", (f"Played {games} match{'es' if games != 1 else ''} "
+                                             f"for {team} in {SEASON - 1} without batting or bowling.")
+            elif team:
+                status[pid], lead = "idle", f"With {team} in {SEASON - 1} without playing a match."
+            elif was_unsold:
+                status[pid], lead = "unsold", f"Unsold at the {SEASON - 1} auction. Yet to play in the IPL."
+            else:
+                status[pid], lead = "new", "Yet to play in the IPL."
+            if not figures:
+                figures = (["T20 record elsewhere not yet confirmed."]
+                           if link.get("how") == "name only" and not cs
+                           else ["No senior T20 figures in the Cricsheet records we hold."])
+        notes[pid] = "\n".join([lead, *figures])
+        return card
+
     squads: dict[str, list[Card]] = defaultdict(list)
     salary: dict[str, int] = {}
     capped_ids: set[str] = set()
@@ -417,7 +561,19 @@ def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
         cap[s] = sum(c.overseas is True for c in squads[s]) + int(r["overseas_slots"])
     taken = {c.person_id for cs in squads.values() for c in cs}
     lots = []
-    for r in list_rows:
+    sets: dict[str, str] = {}
+    pdf_births: dict[str, str] = {}
+    official = bool(list_rows) and "sr" in list_rows[0]
+    for r in (sorted(list_rows, key=lambda x: int(x["sr"])) if official else list_rows):
+        if official:
+            card = official_card(r)
+            if card.person_id in taken:
+                raise ValueError(f"{r['name']} is both retained and on the official list")
+            taken.add(card.person_id)
+            lots.append((card, int(r["reserve_lakh"]), r["status"] == "Capped"))
+            sets[card.person_id] = r["set"]
+            pdf_births[card.person_id] = r["birth_date"]
+            continue
         if not listed(r):
             continue
         card = card_for(r, None)
@@ -439,12 +595,13 @@ def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
         rel_cards[r["short"]].append((card, int(float(r["salary"]))))
     everyone = taken | {c.person_id for cs in rel_cards.values() for c, _ in cs}
     births = {b["person_id"]: b["birth_date"] for b in birth_rows if b.get("birth_date")}
+    births.update(pdf_births)                 # [A356] the official list's own date of birth
     ages = {p: round(age_on(births[p]), 2) for p in everyone if p in births}
     debutants = frozenset(p for p in everyone if p not in hist)
     return Preset(dict(squads), purse, size, cap, lots, ages, debutants,
                   {p: t for p, t in notes.items() if p in everyone},
                   {p: t for p, t in status.items() if p in everyone},
-                  salary, dict(rel_cards), frozenset(capped_ids))
+                  salary, dict(rel_cards), frozenset(capped_ids), sets)
 
 
 def resignable(released_rows: list[dict], list_rows: list[dict], retained: set[str]) -> list[dict]:

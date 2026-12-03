@@ -22,18 +22,24 @@ from game.mini2027 import Preset, build_preset
 from tools.snapshot_deck import _card_doc, _card_from, deck_from, read_document
 
 SNAPSHOT = pathlib.Path(__file__).resolve().parent.parent / "data" / "mini2027.json.gz"
-FORMAT_VERSION = 4      # [A298] status; [A346] salaries and released players; [A348] capped
+FORMAT_VERSION = 5      # [A298] status; [A346] salaries and released players; [A348] capped;
+                        # [A356] the official list and its sets
 
 
-def build() -> Preset:
+def build(with_released: bool = True) -> Preset:
+    """[A356] The lots are the OFFICIAL list (`etl.auction2027`), described by the figures
+    `etl.stats2027` wrote; our provisional list is read only for who went unsold in 2026."""
     return build_preset(deck_from(read_document()),
                         read_override(OVERRIDES / "retained_2027.csv"),
-                        read_override(OVERRIDES / "auction_2027_list.csv"),
+                        read_override(OVERRIDES / "auction_2027_official.csv"),
                         read_override(OVERRIDES / "purse_2027.csv"),
                         read_override(OVERRIDES / "birth_dates.csv"),
                         au.base_price,
                         read_override(OVERRIDES / "positions_2027.csv"),
-                        read_override(OVERRIDES / "released_2027.csv"))
+                        read_override(OVERRIDES / "released_2027.csv") if with_released else (),
+                        link_rows=read_override(OVERRIDES / "auction_2027_links.csv"),
+                        stats_rows=read_override(OVERRIDES / "auction_2027_stats.csv"),
+                        unsold_rows=read_override(OVERRIDES / "auction_2027_list.csv"))
 
 
 def to_document(p: Preset) -> dict:
@@ -45,6 +51,7 @@ def to_document(p: Preset) -> dict:
         "ages": p.ages, "debutants": sorted(p.debutants), "notes": p.notes,
         "status": p.status, "salary": p.salary, "capped": sorted(p.capped),
         "released": {s: [[_card_doc(c), pay] for c, pay in cs] for s, cs in sorted(p.released.items())},
+        "sets": p.sets,
     }
 
 
@@ -56,6 +63,7 @@ def from_document(d: dict) -> Preset:
         ages=d["ages"], debutants=frozenset(d["debutants"]), notes=d["notes"],
         status=d["status"], salary=d["salary"], capped=frozenset(d["capped"]),
         released={s: [(_card_from(c), pay) for c, pay in cs] for s, cs in d["released"].items()},
+        sets=d["sets"],
     )
 
 

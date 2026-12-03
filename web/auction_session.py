@@ -7,7 +7,7 @@ scratch up to wherever it next needs the human.
     A{seed}-{SHORT}-{token}.{token}...       an open auction (everyone starts from scratch)
     AR{seed}-{SHORT}-{token}.{token}...      a mega auction: retentions and Right to Match
     AM{seed}-{SHORT}-{token}.{token}...      [A297] the 2027 mini auction: the real retained
-                                             squads and purses, and our provisional list
+                                             squads and purses, and the official list [A356]
 
 The two are different games and are told apart by the prefix, never by a token, so a state
 saved before retentions existed replays exactly as it did.

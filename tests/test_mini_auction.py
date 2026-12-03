@@ -579,7 +579,8 @@ def test_a_mini_auction_shows_no_rating_anywhere_from_the_floor_to_the_season(cl
     assert sets["ratings_hidden"]
     _no_ratings(sets)
     rows = [x for st in sets["sets"] for x in st["lots"]]
-    assert {x["history"] for x in rows} == {"played", "unsold", "new"}
+    # [A356] the official list has all four: idle is a player bought for 2026 who never played
+    assert {x["history"] for x in rows} == {"played", "unsold", "new", "idle"}
     d = post(f"/api/auction/{d['state']}/pass", {"scope": "all"}).json()
     while d["phase"] == "fill":
         _no_ratings(d)

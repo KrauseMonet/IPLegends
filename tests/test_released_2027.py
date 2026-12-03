@@ -173,15 +173,10 @@ def preset():
 
 def test_adding_released_players_moves_nothing_already_in_the_preset():
     import tools.snapshot_mini as sm
-    from etl.derive_people import OVERRIDES, read_override
-    from game import auction as au
-    from game.mini2027 import build_preset
-    from tools.snapshot_deck import deck_from, read_document
-    args = [deck_from(read_document())] + [read_override(OVERRIDES / f) for f in (
-        "retained_2027.csv", "auction_2027_list.csv", "purse_2027.csv", "birth_dates.csv")]
-    without = build_preset(*args, au.base_price, read_override(OVERRIDES / "positions_2027.csv"))
+    without = sm.build(with_released=False)
     full = sm.build()
     assert full.squads == without.squads and full.lots == without.lots
+    assert full.sets == without.sets
     assert (full.purse, full.squad_size, full.overseas_cap) == (without.purse, without.squad_size,
                                                                 without.overseas_cap)
     for p in without.status:

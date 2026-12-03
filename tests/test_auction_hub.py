@@ -14,6 +14,7 @@ import shutil
 import subprocess
 
 import pytest
+from dataclasses import replace
 
 from etl.feasibility import Card
 from game import auction as au
@@ -140,29 +141,41 @@ def test_every_real_team_is_counted(preset):
 
 
 def test_released_are_the_players_back_after_ipl_2026(preset):
+    # [A356] the official list's own '2026 Team' column, read here, not through the hub
     rel = hub.released(preset)
-    rows = {r["person_id"] for r in build.list_rows() if r["source"] == "released" and r.get("include") != "n"}
-    assert {c.person_id for c in rel} == rows
+    rows = [r for r in build.list_rows() if r.get("team_2026")]
+    assert len(rel) == len(rows) == 63
+    assert {c.person_id for c in rel} == set(build.former_teams(preset))
 
 
 def test_former_teams_name_the_franchise_that_released_him(preset):
-    former = build.former_teams()
+    former = build.former_teams(preset)
     names = {c.name: former[c.person_id] for c in hub.released(preset)}
     assert names["Pathum Nissanka"] == "DC" and names["Trent Boult"] == "MI"
-    assert names["Nehal Wadhera"] == "PBKS" and names["Avesh Khan"] == "LSG"
+    assert names["Rachin Ravindra"] == "KKR" and names["Avesh Khan"] == "LSG"
+
+
+def test_the_hub_pairs_each_lot_with_its_own_official_row(preset):
+    rows = build.official_rows(preset)
+    assert len(rows) == 282
+    assert all(preset.sets[p] == r["set"] for p, r in rows.items())
+    shuffled = replace(preset, lots=list(reversed(preset.lots)))
+    with pytest.raises(SystemExit):
+        build.official_rows(shuffled)
 
 
 def test_the_committed_page_is_current(preset):
     assert build.OUT.read_text() == build.build(), "run uv run python -m tools.build_auction_hub"
 
 
-def test_the_page_shows_released_players_not_the_whole_list_and_no_rating(preset):
+def test_the_page_shows_the_whole_official_list_with_reserve_prices_and_no_rating(preset):
     text = build.OUT.read_text()
     for c in hub.released(preset):
         assert build.esc(c.name) in text, c.name
-    others = [c.name for c, _, _ in preset.lots if preset.status.get(c.person_id) != "played"]
-    in_squads = {c.name for cs in preset.squads.values() for c in cs}
-    assert not [n for n in others if n not in in_squads and f">{build.esc(n)}<" in text]
+    for c, base, _capped in preset.lots:
+        assert build.esc(c.name) in text, c.name
+    assert text.count('class="ah-reg-row"') == 282 and text.count('class="ah-set"') == 39
+    assert text.count('class="ah-base">₹2 cr<') == 25           # the release's own count at ₹2 cr
     assert text.count('class="ah-team ') == 10 and text.count('<ul class="ah-meters"') == 10
     article = text[text.index("<article"):text.rindex("</article>")].lower()
     note = "nothing on this page rates a player"

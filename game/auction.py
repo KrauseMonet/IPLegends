@@ -1381,10 +1381,19 @@ def mini_ceiling(team: Team, lot: Lot, seed: int, round_no: int, market: Market)
     return ceiling if ceiling >= lot.base else 0
 
 
-def mini_catalogue(entries: list[tuple[Card, int, bool]], seed: int) -> list[Lot]:
+def mini_catalogue(entries: list[tuple[Card, int, bool]], seed: int,
+                   official: dict[str, str] | None = None) -> list[Lot]:
     """The list in sets, as a mini auction runs it: capped players first, a set of each
     category in turn, the strongest first; then the uncapped the same way. Within a set the
-    order is drawn."""
+    order is drawn.
+
+    [A356] With `official` (person -> set code, from the BCCI's list) the sets are the
+    official ones, called in the list's order. A player with no official set -- one a Pro
+    room's pre-auction moves released into the auction (A350) -- joins the first official
+    set of his own kind (capped or not, and `_category`), or a set of his own at the end
+    if the list has none of that kind."""
+    if official:
+        return _official_catalogue(entries, seed, official)
     sets: list[tuple[str, list[tuple[Card, int]]]] = []
     for prefix, capped in (("", True), ("U", False)):
         group = sorted([(c, b) for c, b, cap in entries if cap == capped],
@@ -1400,6 +1409,35 @@ def mini_catalogue(entries: list[tuple[Card, int, bool]], seed: int) -> list[Lot
     lots: list[Lot] = []
     for code, chunk in sets:
         for c, base in sorted(chunk, key=lambda cb: _mix(seed, _pid(cb[0].person_id), 2)):
+            lots.append(Lot(len(lots), c, code, base))
+    return lots
+
+
+def _official_catalogue(entries: list[tuple[Card, int, bool]], seed: int,
+                        official: dict[str, str]) -> list[Lot]:
+    order: list[str] = []
+    members: dict[str, list[tuple[Card, int]]] = {}
+    extra: list[tuple[Card, int, bool]] = []
+    for c, base, capped in entries:
+        code = official.get(c.person_id)
+        if code is None:
+            extra.append((c, base, capped))
+            continue
+        if code not in members:
+            order.append(code)
+            members[code] = []
+        members[code].append((c, base))
+    for c, base, capped in extra:
+        kind = ("" if capped else "U") + _category(c)
+        home = next((code for code in order if code.rstrip("0123456789") == kind), None)
+        if home is None:
+            home = f"{kind}+"
+            order.append(home)
+            members[home] = []
+        members[home].append((c, base))
+    lots: list[Lot] = []
+    for code in order:
+        for c, base in sorted(members[code], key=lambda cb: _mix(seed, _pid(cb[0].person_id), 2)):
             lots.append(Lot(len(lots), c, code, base))
     return lots
 
@@ -1431,7 +1469,7 @@ def run_mini_auction(preset, seed: int, human_short: str | None = None,
                      human: Human | None = None,
                      on_sale: Callable[[Sale], None] | None = None) -> Auction:
     teams = make_mini_teams(preset, seed, human_short)
-    lots = mini_catalogue(preset.lots, seed)
+    lots = mini_catalogue(preset.lots, seed, preset.sets)
     auction = Auction(seed, lots, teams, register=[], reserve=[lot.card for lot in lots],
                       market=mini_market(preset))
     for round_name in ROUNDS:

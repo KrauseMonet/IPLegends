@@ -32,7 +32,7 @@ DEPARTED = ("Ajinkya Rahane", "Travis Head", "Mohammed Shami", "Arshdeep Singh",
             "Deepak Chahar", "Trent Boult", "Khaleel Ahmed", "Hardik Pandya", "Shimron Hetmyer",
             "Harshal Patel", "Liam Livingstone", "Matt Henry", "Spencer Johnson",
             "Matheesha Pathirana", "Mayank Markande")
-CANDIDATES = ("Pathum Nissanka", "Jonny Bairstow", "Jake Fraser-McGurk", "Abishek Porel",
+CANDIDATES = ("Pathum Nissanka", "Jake Fraser-McGurk", "Abishek Porel",
               "Daryl Mitchell", "Nitish Rana", "Nehal Wadhera", "Mahipal Lomror", "Shahrukh Khan",
               "Trent Boult", "Avesh Khan", "Deepak Chahar", "Maheesh Theekshana", "Matheesha Pathirana",
               "Shimron Hetmyer", "Tushar Deshpande", "Shai Hope")
@@ -289,9 +289,11 @@ def compute(conn, figs: dict, f1, f2, pct, n, check_claims) -> None:
         "Mitchell struck slower than Hetmyer at the death":
             cand[pid["Daryl Mitchell"]]["death_r"] / cand[pid["Daryl Mitchell"]]["death_bf"]
             < cand[pid["Shimron Hetmyer"]]["death_r"] / cand[pid["Shimron Hetmyer"]]["death_bf"],
-        "no listed Indian spinner bowled 10+ middle overs at under 9 an over, 2024-26":
-            not [p for p in listed - listed_os if cand[p]["spin"] and cand[p]["mid_bb"] >= 60
-                 and 6 * cand[p]["mid_conc"] / cand[p]["mid_bb"] < 9],
+        # [A356] the official list added Vignesh Puthur; our provisional list had nobody
+        "the only listed Indian spinner with 10+ middle overs at under 9 an over, 2024-26, is Vignesh Puthur":
+            [p for p in listed - listed_os if cand[p]["spin"] and cand[p]["mid_bb"] >= 60
+             and 6 * cand[p]["mid_conc"] / cand[p]["mid_bb"] < 9] == [pid["Vignesh Puthur"]]
+            and cand[pid["Vignesh Puthur"]]["mid_bb"] // 6 == 10,
         "Harshal Patel took no wicket for Hyderabad in 2026": pl[(pid["Harshal Patel"], "SRH")]["w"] == 0,
         "Shaw last played in 2024, Dhoni and Harshit Rana before 2026":
             last_season["Prithvi Shaw"] == 2024 and last_season["MS Dhoni"] < YEAR

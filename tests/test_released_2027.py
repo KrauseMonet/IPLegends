@@ -296,8 +296,12 @@ def test_capped_reads_the_archives_but_an_afghans_absence_proves_nothing():
     assert m.capped_of(dict(person_id="ind-domestic", country="IND", name="X"), archived, sets) == "no"
     assert m.capped_of(dict(person_id="noor", country="AFG", name="Noor Ahmad",
                             wikipedia="Noor Ahmad"), archived, sets) == "yes"
+    # [A349] the user's rule: every Afghan player is capped, with or without a person id
     assert m.capped_of(dict(person_id="rashid", country="AFG", name="Rashid Khan",
-                            wikipedia="Rashid Khan"), archived, sets) == ""     # for a hand
+                            wikipedia="Rashid Khan"), archived, sets) == "yes"
+    assert m.capped_of(dict(person_id="", country="AFG", name="Unlinked Afghan"), archived, []) == "yes"
+    # an unlinked player of any other nation with no auction set stays unknown, for a hand
+    assert m.capped_of(dict(person_id="", country="IND", name="Nobody Known"), archived, []) == ""
     assert m.capped_of(dict(person_id="", country="IND", name="New Kid",
                             wikipedia="New Kid"), archived, sets) == "no"
 
@@ -308,3 +312,10 @@ def test_the_real_capped_flags(preset):
         assert by[name] in preset.capped, name
     for name in ("Kartik Sharma", "Shreyas Gopal", "Aman Rao Perla", "Harnoor Pannu"):
         assert by[name] not in preset.capped, name
+    # every Afghan on the list is capped too [A349], Ghazanfar among them
+    from etl.derive_people import OVERRIDES, read_override
+    afghan = {r["person_id"] for r in read_override(OVERRIDES / "nationality.csv")
+              if r.get("nationality") == "Afghanistan"}
+    on_list = {c.name: capped for c, _, capped in preset.lots if c.person_id in afghan}
+    assert "Allah Ghazanfar" in on_list and len(on_list) >= 3
+    assert all(on_list.values()), on_list

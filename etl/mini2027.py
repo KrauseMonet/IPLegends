@@ -249,16 +249,20 @@ def parse_sold_roles(wikitext: str) -> list[dict]:
 
 
 # Nations whose matches Cricsheet does not publish (A30), so absence from the archives
-# says nothing about a cap: Afghanistan's 158 withheld matches.
+# says nothing about a cap: Afghanistan's 158 withheld matches. [A349] The user's rule:
+# every Afghan player is capped -- an uncapped Afghan does not get picked in the IPL.
 UNARCHIVED_NATIONS = ("AFG",)
 
 
 def capped_of(row: dict, archived: dict[str, str], sets: list[dict]) -> str:
     """[A348] 'yes', 'no' or '' (unknown). In the Test/ODI/T20I archives means capped. Not in
     them means uncapped only when the archives could have shown him: an Afghan's absence
-    proves nothing (Rashid Khan would read uncapped), and nor does a player with no person
-    id. Those take the auction set he was last sold in, else stay unknown for a hand."""
+    proves nothing (Rashid Khan would read uncapped), so by the user's rule an Afghan is
+    capped [A349]; a player with no person id takes the auction set he was last sold in,
+    else stays unknown for a hand."""
     if row.get("person_id") and row["person_id"] in archived:
+        return "yes"
+    if row.get("country") in UNARCHIVED_NATIONS:       # [A349] every Afghan player is capped
         return "yes"
     if row.get("person_id") and row.get("country") not in UNARCHIVED_NATIONS:
         return "no"

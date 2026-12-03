@@ -630,10 +630,14 @@ def build() -> list[dict]:
     # 3. newcomers
     lines = league_lines()
     nationality, _ = national_teams(set(lines) | set(last))
-    # Capped = has played a Test, ODI or T20I; the archives say so for anyone with an IPL card.
+    # Capped = has played a Test, ODI or T20I; the archives say so for anyone with an IPL card
+    # -- except an Afghan, whose matches Cricsheet withholds (A30): by the user's rule every
+    # Afghan player is capped, since an uncapped Afghan does not get picked [A349].
+    afghan = {r["person_id"] for r in read_override(OVERRIDES / "nationality.csv")
+              if r.get("nationality") == "Afghanistan"}
     for r in rows:
         if r["person_id"] and not r["capped"]:
-            r["capped"] = "yes" if r["person_id"] in nationality else "no"
+            r["capped"] = "yes" if r["person_id"] in nationality or r["person_id"] in afghan else "no"
     register = register_names()
     # Last year's unsold overseas names are linked to this season's league lines where the
     # surname is unique, both as evidence and so a newcomer is never listed twice.

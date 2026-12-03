@@ -188,6 +188,10 @@ function renderVerdictAndBracket(d){
   // [A232] An auction season: what the season made of the buys.
   if (isAuctionState(d.state) && typeof loadAuctionVerdict === 'function')
     loadAuctionVerdict(`/api/season/${d.state}/verdict`, $('#aucVerdictHost'), 'solo:' + d.state);
+  // [A354] Up next: always on the page, and once per device as a card.
+  const from = isAuctionState(d.state) ? 'auction' : 'season';
+  $('#upNextHost').innerHTML = upNextHtml(from);
+  upNextNudge(from);
 }
 
 // A side as a results row names it: its mark, then its name -- yours resolved to your team.

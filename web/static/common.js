@@ -787,6 +787,216 @@ function copyUpiId(ctrl){
     .catch(() => slip(UPI_ID));   // same fallback shape copyLink/copyRoomCode already use
 }
 
+/* --- promos [A354] -------------------------------------------------------------------------
+   One popup for two jobs: what a pass adds, opened by a locked control a player pressed, and
+   where to go next, offered once after a game is finished. A pressed control always opens its
+   card; an unprompted card (a "nudge") obeys every rule in promoMayNudge, because a popup
+   nobody asked for is only welcome at the end of something:
+     - at most one unprompted card per visit;
+     - never to a visitor who arrived from another site (a search landing is the page Google
+       judges, and AdSense reviews), so only after moving around the site;
+     - once seen, a pass card rests PROMO_SNOOZE_DAYS and a "next game" card never returns;
+     - a pass card never reaches a pass holder, nor anybody before it is known who they are.
+   Never on the Almanack, articles or history pages: none of them calls a nudge. */
+const PROMO_STORE_KEY = 'iplegends_promo_v1';        // {key: ms until it may show again, or -1: never}
+const PROMO_VISIT_KEY = 'iplegends_promo_visit';     // sessionStorage: a nudge showed this visit
+const PROMO_SNOOZE_DAYS = 7;
+const PROMO_DELAY_MS = 1800;
+
+// What every pass adds, one line each. Each line names a feature that exists (A310-A314,
+// A319, A331, A345); a card leads with its own moment and lists these beneath it.
+const PASS_PERKS = [
+  ['🏏', 'Career boosts: a second ceiling spin, one release survived, faster focus work'],
+  ['💾', 'Five careers kept on your account, and every league match watched ball by ball'],
+  ['🏟️', 'Pro rooms for everyone you invite: house rules, a second legend, Run it back'],
+  ['🎨', 'Six metallic team colours and the Pass edition career card'],
+  ['🔁', 'What-if swaps on any real IPL match since 2008'],
+];
+
+// The moments a locked control opens, by key. Title and lead only: the rest is shared.
+const PASS_MOMENTS = {
+  'career-watch': {kicker: 'Watch every match', title: 'Every ball of your season',
+    lead: 'With a pass, every league match of your career plays ball by ball, not just the playoffs and the big moments.'},
+  'career-keep': {kicker: 'Keep this career', title: 'Five careers, any device',
+    lead: 'This career lives in this browser only. A pass keeps up to five on your account, opens them on any device, and starts a club dynasty.'},
+  'career-end': {kicker: 'Your career is over', title: 'Start a dynasty',
+    lead: 'With a pass, your next career joins a club dynasty: titles, eras and legends that carry from one career to the next, and five careers kept on your account.'},
+  'room-pro': {kicker: 'Pro room', title: 'One pass, the whole room',
+    lead: 'The host\'s pass makes it a Pro room, and everyone in it gets the perks: house rules, a second legend each, three trades, and Run it back.'},
+  'room-watch': {kicker: 'Host without playing', title: 'Run the auction, free a seat',
+    lead: 'In a Pro room the host can run the auction without a franchise, and anyone with the link can watch the bidding, every squad and every match.'},
+  'room-rules': {kicker: 'House rules', title: 'Your auction, your rules',
+    lead: 'In a Pro room the host sets the clocks, trades, retentions, purse, squad size, overseas places, eras and rival bidding.'},
+  'kit': {kicker: 'Pass colours', title: 'Wear a metallic kit',
+    lead: 'Rose gold, bronze, crimson, midnight, aurora and obsidian come with a pass, and stay yours even after it ends.'},
+  'whatif': {kicker: 'What if?', title: 'Rewrite any IPL match',
+    lead: 'Take a player out of either side and bring in any player-season since 2008. The engine plays it and gives you the odds.'},
+};
+
+function promoStore(){
+  try { return JSON.parse(localStorage.getItem(PROMO_STORE_KEY) || '{}') || {}; }
+  catch(e){ return {}; }
+}
+function promoRemember(key, until){
+  const s = promoStore(); s[key] = until;
+  try { localStorage.setItem(PROMO_STORE_KEY, JSON.stringify(s)); } catch(e){ /* blocked storage */ }
+}
+function promoShownThisVisit(){
+  try { return sessionStorage.getItem(PROMO_VISIT_KEY) === '1'; } catch(e){ return false; }
+}
+
+// A visit that began on another site: the referrer names a different origin. No referrer
+// (a bookmark, a typed address, the installed app) is not a landing from search.
+function promoFromAway(ref, origin){
+  if (!ref) return false;
+  try { return new URL(ref).origin !== origin; } catch(e){ return false; }
+}
+
+// Whether an unprompted card may show now. `pass` cards need to know who is looking.
+function promoMayNudge(key, pass, now){
+  if (document.querySelector('.promo')) return false;
+  if (promoShownThisVisit()) return false;
+  const until = promoStore()[key];
+  if (until === -1 || (typeof until === 'number' && until > now)) return false;
+  if (promoFromAway(document.referrer, location.origin)) return false;
+  if (pass){
+    if (typeof ME === 'undefined' || ME === null) return false;
+    if (ME.premium) return false;
+  }
+  return true;
+}
+
+// An unprompted card, after PROMO_DELAY_MS so the screen it follows is read first. Once
+// shown it is remembered: a pass card for PROMO_SNOOZE_DAYS, a next-game card for good.
+function promoNudge(key, card, pass){
+  setTimeout(() => {
+    if (!promoMayNudge(key, pass, Date.now())) return;
+    try { sessionStorage.setItem(PROMO_VISIT_KEY, '1'); } catch(e){ /* blocked storage */ }
+    promoRemember(key, pass ? Date.now() + PROMO_SNOOZE_DAYS * 864e5 : -1);
+    promoOpen(card);
+  }, PROMO_DELAY_MS);
+}
+
+function promoClose(){
+  const el = document.querySelector('.promo');
+  if (el) el.remove();
+}
+
+// A card: {kind: 'pass'|'next', kicker, title, lead, perks?, passes?, tiles?, crest?}.
+function promoOpen(card){
+  promoClose();
+  const el = document.createElement('div');
+  el.className = `promo promo-${card.kind}`;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-labelledby', 'promoTitle');
+  const perks = (card.perks || []).map(([i, t]) =>
+    `<li><span class="promo-ico" aria-hidden="true">${i}</span><span>${esc(t)}</span></li>`).join('');
+  const tiles = (card.tiles || []).map(t => `
+      <a class="promo-tile${t.crest ? ' crest-' + esc(t.crest) : ''}" href="${esc(t.href)}">
+        <span class="promo-tile-ico" aria-hidden="true">${t.icon || ''}</span>
+        <b>${esc(t.title)}</b><span>${esc(t.text)}</span><i>${esc(t.go || 'Play')} →</i></a>`).join('');
+  el.innerHTML = `<div class="promo-box">
+      <button class="promo-x" type="button" aria-label="Close" onclick="promoClose()">✕</button>
+      <div class="promo-head">
+        <div class="promo-glow" aria-hidden="true"></div>
+        <div class="promo-kicker">${card.kind === 'pass' ? '★ ' : ''}${esc(card.kicker)}</div>
+        <h2 class="promo-title" id="promoTitle">${esc(card.title)}</h2>
+        <p class="promo-lead">${esc(card.lead)}</p>
+      </div>
+      ${perks ? `<div class="promo-body"><div class="promo-label">Every pass also gives you</div>
+        <ul class="promo-perks">${perks}</ul></div>` : ''}
+      ${tiles ? `<div class="promo-tiles">${tiles}</div>` : ''}
+      ${card.kind === 'pass' ? `<div class="promo-passes" id="promoPasses">
+        <a class="promo-pass" href="/premium"><b>See the passes</b><span>from ₹99</span></a></div>
+        <p class="promo-fine">Paid by UPI, once. Switched on by hand when the payment is checked.
+        The daily challenge, the puzzles, the draft, the auction, seasons and joining any room stay free.</p>` : ''}
+      <div class="promo-foot"><button class="act quiet" type="button" onclick="promoClose()">Not now</button></div>
+    </div>`;
+  el.addEventListener('click', e => { if (e.target === el) promoClose(); });
+  document.body.appendChild(el);
+  const first = el.querySelector('.promo-tile, .promo-pass');
+  if (first) first.focus();
+  if (card.kind === 'pass') promoLoadPasses();
+}
+
+// The prices and the Founder count, read when the card opens -- never on page load. If the
+// request fails the card keeps its plain "See the passes" link.
+async function promoLoadPasses(){
+  let data;
+  try { data = await api('/api/premium'); } catch(e){ return; }
+  const box = document.getElementById('promoPasses');
+  if (!box || !data || !data.passes) return;
+  const live = data.passes.filter(p => !p.unavailable);
+  if (!live.length) return;
+  box.innerHTML = live.map(p => promoPassTile(p)).join('');
+}
+
+function promoPassTile(p){
+  const ends = p.ends_on ? `until ${new Date(p.ends_on + 'T00:00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'})}` : 'never ends';
+  const left = p.limit != null ? `<em>${p.left} of ${p.limit} left</em>` : '';
+  return `<a class="promo-pass pm-${esc(p.kind)}" href="/premium#pass-${esc(p.kind)}">
+    <b>${esc(p.name)}</b><span class="promo-price">₹${p.rupees}</span><span>${esc(ends)}</span>${left}</a>`;
+}
+
+// A locked control's card: always opens, because the player asked.
+function passPromo(moment){
+  const m = PASS_MOMENTS[moment];
+  if (!m) return;
+  promoOpen({kind: 'pass', ...m, perks: PASS_PERKS});
+}
+
+// The same card unprompted, under every nudge rule.
+function passNudge(moment){
+  const m = PASS_MOMENTS[moment];
+  if (m) promoNudge('pass:' + moment, {kind: 'pass', ...m, perks: PASS_PERKS}, true);
+}
+
+// Where to go after each finished game. Inline on the finish screen and, once per device,
+// as a card. Tiles only link to things that exist, and never back to the game just played.
+const UP_NEXT = {
+  season: [
+    {icon: '🔨', title: 'Run an auction', text: 'Ten franchises, one purse each. Bid for your twelve.', href: '/auction', go: 'Bid'},
+    {icon: '🌟', title: 'Build a career', text: 'One player, real seasons, every choice yours.', href: '/career', go: 'Start'},
+    {icon: '👥', title: 'Draft with friends', text: 'A room, a snake draft, one league to win.', href: '/rooms?play=draft', go: 'Open a room'},
+  ],
+  auction: [
+    {icon: '🌟', title: 'Build a career', text: 'One player, real seasons, every choice yours.', href: '/career', go: 'Start'},
+    {icon: '👥', title: 'Auction with friends', text: 'Bid against people, not just the computer.', href: '/rooms?play=auction', go: 'Open a room'},
+    {icon: '📅', title: "Today's daily challenge", text: 'One match, one target, everyone on the same board.', href: '/daily', go: 'Play'},
+  ],
+  daily: [
+    {icon: '🧩', title: "Today's puzzles", text: 'Five quick daily puzzles and one streak.', href: '/puzzles', go: 'Play'},
+    {icon: '🃏', title: 'Draft a season', text: 'Twelve picks, fourteen matches, a title.', href: '/draft', go: 'Draft'},
+    {icon: '🌟', title: 'Build a career', text: 'One player, real seasons, every choice yours.', href: '/career', go: 'Start'},
+  ],
+};
+const UP_NEXT_TITLE = {
+  season: 'Season done. What next?',
+  auction: 'Squad built. What next?',
+  daily: "Today's challenge done. What next?",
+};
+
+function upNextHtml(from){
+  const tiles = UP_NEXT[from];
+  if (!tiles) return '';
+  return `<div class="upnext"><div class="upnext-head">Up next</div>
+    <div class="upnext-tiles">${tiles.map(t => `
+      <a class="upnext-tile" href="${esc(t.href)}"><span class="promo-tile-ico" aria-hidden="true">${t.icon}</span>
+        <b>${esc(t.title)}</b><span>${esc(t.text)}</span><i>${esc(t.go)} →</i></a>`).join('')}</div></div>`;
+}
+
+// The once-per-device card after a finished game.
+function upNextNudge(from){
+  if (!UP_NEXT[from]) return;
+  promoNudge('next:' + from, {kind: 'next', kicker: 'Up next', title: UP_NEXT_TITLE[from],
+    lead: 'There is more on Fine Leg XI than the game you just played.', tiles: UP_NEXT[from]}, false);
+}
+
+if (typeof document !== 'undefined')
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') promoClose(); });
+/* --- end promos ------------------------------------------------------------------------- */
+
 // Written by JS rather than sitting in ten copies of the markup, so an unset UPI_ID means
 // it simply never appears. Deliberately NOT joined into the About/FAQ/Terms/Privacy row
 // with a separator -- those are legal boilerplate you scan past, and sharing their row made
@@ -999,7 +1209,7 @@ function openKitEditor({kit, title, note, onSave}){
   };
   el.querySelectorAll('.kit-swatch').forEach(b => b.onclick = () => {
     if (b.classList.contains('locked')){
-      slip('Pass colours come with a pass. See fineleg.app/premium.');
+      passPromo('kit');        // [A354]
       return;
     }
     cur.colour = b.dataset.colour; paint();

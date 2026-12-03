@@ -167,6 +167,7 @@ function rpPick(fs, out, btn){
   if (!rpHasPass()){
     box.innerHTML = rpLockHtml();
     li.after(box);
+    passPromo('whatif');     // [A354] the pressed swap says what a pass adds
     return;
   }
   box.innerHTML = `<input class="room-input" placeholder="Bring in… type a name" aria-label="Bring in a player" autocomplete="off">

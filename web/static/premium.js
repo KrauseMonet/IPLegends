@@ -31,7 +31,7 @@ function passCard(p){
   else if (held && (!held.ends_on || (p.ends_on && held.ends_on >= p.ends_on)))
     button = `<button class="act" disabled>You have this covered</button>`;
   else button = `<button class="act lead" onclick="pmBuy(this, '${esc(p.kind)}')">Get the ${esc(p.name)}</button>`;
-  return `<div class="pm-pass pm-${esc(p.kind)}">
+  return `<div class="pm-pass pm-${esc(p.kind)}" id="pass-${esc(p.kind)}">
     <div class="pm-name">${esc(p.name)}</div>
     <div class="pm-price">${rupees(p.rupees)}<span>one-time</span></div>
     <div class="pm-ends">${ends}</div>
@@ -99,6 +99,18 @@ function render(){
   renderActive();
   $('#pmPasses').innerHTML = PM.data.passes.map(passCard).join('');
   renderOrders();
+  pmFocusHash();
+}
+
+// [A354] A pass card in a popup links to `/premium#pass-<kind>`: that pass is brought into
+// view and marked, once, so the page opens on the pass that was tapped.
+function pmFocusHash(){
+  const m = /^#pass-([a-z]+)$/.exec(location.hash || '');
+  const el = m && document.getElementById('pass-' + m[1]);
+  if (!el || PM.focused) return;
+  PM.focused = true;
+  el.classList.add('pm-picked');
+  el.scrollIntoView({block: 'center'});
 }
 
 function pmShow(passId){

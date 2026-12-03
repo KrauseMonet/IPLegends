@@ -58,6 +58,8 @@ function roomIsWatching(){
 }
 window.roomIsWatching = roomIsWatching;
 
+function roomHasPass(){ return typeof ME !== 'undefined' && !!(ME && ME.premium); }
+
 function copyWatchLink(){
   const url = `${location.origin}/rooms?watch=${ROOM_CODE}`;
   navigator.clipboard.writeText(url)
@@ -72,8 +74,12 @@ function renderLobbyWatch(r){
   const auction = r.game !== 'draft';
   wrap.classList.toggle('hide', !(r.watch_open || (host && auction)));
   if (!r.watch_open){
-    if (host && auction) $('#lobbyWatch').innerHTML = `<div class="note">Make this a Pro room to run the
-      auction without playing in it, and to let anyone watch with a link.</div>`;
+    if (host && auction) $('#lobbyWatch').innerHTML = roomHasPass()
+      ? `<div class="note">Make this a Pro room to run the
+      auction without playing in it, and to let anyone watch with a link.</div>`
+      : `<div class="pass-teaser"><span><b>Host without playing.</b> In a Pro room you can run the auction
+      without a franchise, and anyone can watch with a link.</span>
+      <button class="act minor" onclick="passPromo('room-watch')">★ What a pass adds</button></div>`;
     $('#lobbyWatchCount').textContent = '';
     return;
   }
@@ -929,8 +935,12 @@ function renderLobbyRules(r){
   const opts = r.house_rule_options || [];
   const changed = r.house_rules || {};
   if (!r.pro){
-    el.innerHTML = host ? '<div class="note">Make this a Pro room to change the lot clock, '
-      + 'time to answer a bid, trades, and in a mega auction retentions and Right to Match cards.</div>' : '';
+    el.innerHTML = !host ? ''
+      : roomHasPass() ? '<div class="note">Make this a Pro room to change the lot clock, '
+      + 'time to answer a bid, trades, and in a mega auction retentions and Right to Match cards.</div>'
+      : `<div class="pass-teaser"><span><b>House rules.</b> In a Pro room you set the clocks, trades,
+          retentions, purse, squad size and more.</span>
+          <button class="act minor" onclick="passPromo('room-rules')">★ What a pass adds</button></div>`;
     return;
   }
   if (!host){
@@ -986,8 +996,9 @@ function renderLobbyPro(r){
          <button class="room-choice${r.pro ? ' sel' : ''}" onclick="setRoomPro(true, this)">Pro on</button>
          <button class="room-choice${r.pro ? '' : ' sel'}" onclick="setRoomPro(false, this)">Pro off</button>
        </div><div class="note" style="margin-top:6px">Everyone here gets ${proPerksText(r)}.</div>`
-    : `<div class="note">With a pass, make this a Pro room: everyone here gets ${proPerksText(r)}.
-         <a href="/premium">See passes</a></div>`;
+    : `<div class="pass-teaser"><span><b>Make this a Pro room.</b> With your pass, everyone here gets
+         ${proPerksText(r)}.</span>
+         <button class="act minor" onclick="passPromo('room-pro')">★ What a pass adds</button></div>`;
 }
 async function setRoomPro(on, ctrl){
   if (!ROOM || !!ROOM.pro === on) return;

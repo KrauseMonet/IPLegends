@@ -1015,6 +1015,19 @@ const crOvers = balls => balls % 6 ? `${Math.floor(balls / 6)}.${balls % 6}` : S
 
 // [A313] A pass holder's season carries every match's over log (`cards_full`), so any match
 // with a scorecard can be watched ball by ball, not only the playoffs and key moments.
+function crHasPass(){ return typeof ME !== 'undefined' && !!(ME && ME.premium); }
+// Shown only once it is known the player has no pass (ME loaded), never as a guess.
+function crPassKnownMissing(){ return typeof ME !== 'undefined' && !!ME && !ME.premium; }
+
+// [A354] A free player's career lives in this browser only; the season card says so once a
+// season, with what a pass would do about it.
+function crKeepTeaser(){
+  if (!crPassKnownMissing()) return '';
+  return `<div class="pass-teaser"><span><b>This career lives in this browser only.</b> A pass keeps
+    five careers on your account and starts a club dynasty.</span>
+    <button class="act minor" onclick="passPromo('career-keep')">★ What a pass adds</button></div>`;
+}
+
 function crCardsFull(){
   const sp = (CR.feed && CR.feed.sp) || (CR.data && CR.data.season_play);
   return !!(sp && sp.cards_full);
@@ -1022,8 +1035,12 @@ function crCardsFull(){
 
 function crFeedRow(l, n){
   const open = l.card != null ? ` onclick="crScorecard(${l.card})" title="Open the scorecard"` : '';
-  const watch = l.card != null && l.watch == null && crCardsFull()
-    ? ` <button class="cr-fr-watch" title="Watch it ball by ball" onclick="event.stopPropagation();crWatchCard(${l.card})">▶</button>` : '';
+  // [A354] Without a pass the ▶ is still there, locked: pressing it says what a pass adds.
+  const watch = l.card == null || l.watch != null ? ''
+    : crCardsFull()
+      ? ` <button class="cr-fr-watch" title="Watch it ball by ball" onclick="event.stopPropagation();crWatchCard(${l.card})">▶</button>`
+      : !crHasPass()
+        ? ` <button class="cr-fr-watch locked" title="Watch any match with a pass" onclick="event.stopPropagation();passPromo('career-watch')">▶</button>` : '';
   return `<li class="cr-fr ${l.result === 'W' ? 'won' : l.result === 'L' ? 'lost' : ''}${l.stage !== 'league' ? ' po' : ''}${open ? ' open' : ''}"${open}>
     <span class="cr-fr-n">${esc(crStageName(l.stage, n))}</span>
     <span class="cr-fr-res">${l.result}</span>
@@ -1394,6 +1411,7 @@ function crSeason(d, r){
         ${r.highlights.length ? `<div class="cr-hl"><div class="cr-label">Highlights</div>
           ${r.highlights.map(h => `<div><span>${esc(h.stage === 'league' ? 'League' : h.stage)} v ${esc(h.opponent)}</span><b>${esc(h.text)}</b></div>`).join('')}</div>` : ''}
       </div>
+      ${d.summary ? '' : crKeepTeaser()}
       ${!d.pending && d.summary ? `<p class="cr-warn">${d.summary.ending === 'released'
         ? 'Two poor seasons running, and no franchise came for you.' : 'That was the last season.'}</p>` : ''}
       <div class="foot-actions" style="justify-content:center">${next}${d.season_play && d.season_play.complete
@@ -1471,8 +1489,13 @@ function crEnd(d){
         <button class="act" onclick="pzShare(CR.data.share, 'Career copied. No names in it.')">Share as text</button>
         <button class="act" onclick="crNew()">Start a new career</button>
       </div>
+      ${crPassKnownMissing() ? `<div class="pass-teaser"><span><b>Make the next one a dynasty.</b> With a
+        pass your careers join one club's history, and five are kept on your account.</span>
+        <button class="act minor" onclick="passPromo('career-end')">★ What a pass adds</button></div>` : ''}
     </div>`;
   crKeep(d);
+  // [A354] Unprompted, under every nudge rule: a finished career is the moment to ask.
+  if (!crHasPass()) passNudge('career-end');
 }
 
 // --- the papers [A228] ------------------------------------------------------------------------

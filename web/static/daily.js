@@ -271,6 +271,7 @@ async function showDone(){
           title="Discard this attempt and play today again.">Reset attempt</button>` : ''}
       </div>
     </div>
+    ${upNextHtml('daily')}
     <div class="db">
       <div class="db-head"><span>Today's leaderboard</span><em>${board.length
         ? `${board.length} played` : ''}</em></div>
@@ -284,6 +285,7 @@ async function showDone(){
            it again. Every day you play counts toward a streak.`
         : `One attempt a day. Come back tomorrow for a new scenario and a new set of squads.`}</p>
     </div>`;
+  upNextNudge('daily');     // [A354] once per device
 }
 
 function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }

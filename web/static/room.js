@@ -464,6 +464,9 @@ function watchRoomVisibility(){
 // same server-assigned counter is what makes the two safe to interleave at all.
 let ROOM_RUN_SEEN = null;     // [A311] which run of the tournament this page has shown
 function applyRoom(room){
+  // [A360] Before the staleness check: the chat's newest id only grows, and a poll that
+  // carries no new room state can still carry a new message.
+  if (typeof chatOnRoom === 'function') chatOnRoom(room);
   if (room.version <= ROOM_VERSION_SEEN) return false;
   ROOM_VERSION_SEEN = room.version;
   // [A311] Run it back: a new run is a new tournament on the same squads, so whatever this

@@ -119,11 +119,11 @@ class FakeConn:
                 # of the right-hand side NULL -- that is what an outer join does, and
                 # `_load_room` has an explicit branch for it.
                 return FakeCursor([base + (None, None, None, game, None, None, None, None,
-                                           trades, legends, pro, perks, rules, spect)])
+                                           trades, legends, pro, perks, rules, spect, 0)])
             # The kit columns (migration 036) follow the franchise, as in the real SELECT.
             return FakeCursor([
                 base + (pid, name, is_cpu, game, franchise, kn, km, kc, trades, legends,
-                        pro, perks, rules, spect)
+                        pro, perks, rules, spect, 0)
                 for (_seat, pid, name, is_cpu, franchise, kn, km, kc) in seats
             ])
 

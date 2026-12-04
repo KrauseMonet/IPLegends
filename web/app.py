@@ -49,6 +49,7 @@ from web import admin as admin_lib
 from web.crests import all_crests, crest_url, unambiguous_crest
 from web import auction_session
 from web import room_auction
+from web import room_chat  # [A360]
 from web import auth
 from web import career_results
 from web import bingo_routes
@@ -1159,6 +1160,8 @@ class RoomStateOut(BaseModel):
     watchers: list[str] = Field(default_factory=list, description="[A345] the names of the "
                                 "people watching, not the host; never their ids")
     watchers_max: int = 0
+    chat_seq: int = Field(default=0, description="[A360] the newest chat message's id; a "
+                          "page fetches the chat only when this moves")
     you_watch: bool = Field(default=False, description="[A345] the caller is watching, "
                             "not seated")
     auction: "AuctionOut | None" = Field(
@@ -4101,7 +4104,8 @@ def _watch_fields(room: rooms.Room, caller_id: str | None) -> dict:
                 watch_open=rooms.can_watch(room), watchers=list(room.watchers.values()),
                 watchers_max=rooms.WATCHERS_MAX,
                 you_watch=caller_id is not None and caller_id in room.spectators
-                and caller_id not in room.players)
+                and caller_id not in room.players,
+                chat_seq=room.chat_seq)
 
 
 def _room_state_out(room: rooms.Room, deck, caller_id: str | None = None) -> RoomStateOut:
@@ -4807,6 +4811,120 @@ def watch_room(code: str, body: WatchRoomIn) -> CreatedRoomOut:
             raise HTTPException(status_code=status, detail=str(exc)) from exc
     return CreatedRoomOut(player_id=watcher_id,
                           room=_room_state_out(room, STATE["deck"], caller_id=watcher_id))
+
+
+# --- chat [A360] -----------------------------------------------------------------------
+#
+# A page fetches here only when the room poll's `chat_seq` moves (web/room_chat.py), so these
+# are not polled. Reading needs only the code, like the room itself (A345's stated limit);
+# posting and moderating need the caller's own id.
+
+class ChatMessageOut(BaseModel):
+    id: int
+    name: str
+    kind: str = Field(description="'text' or 'system'")
+    body: str | None = Field(description="null once the host has removed it")
+    hidden: bool
+    team: str | None = Field(description="an auction seat's franchise short")
+    kit_colour: str | None = Field(description="a draft seat's kit colour key")
+    host: bool
+    watcher: bool
+    mine: bool
+    at: float
+    can_mute: bool = Field(description="the caller is the host and may remove or mute")
+
+
+class ChatMuteOut(BaseModel):
+    id: int
+    name: str
+
+
+class ChatOut(BaseModel):
+    messages: list[ChatMessageOut]
+    may_post: bool
+    why_not: str | None = None
+    is_host: bool
+    watchers_can_post: bool
+    muted: list[ChatMuteOut] = Field(default_factory=list, description="the host's only")
+    seq: int
+
+
+class ChatPostIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    body: str = Field(min_length=1, max_length=2000)
+    after: int = Field(default=0, ge=0, description="the newest message the page holds")
+
+
+class ChatModIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    message: int = Field(ge=1)
+
+
+class ChatUnmuteIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    mute: int = Field(ge=1)
+
+
+class ChatWatchersIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    on: bool
+
+
+def _chat_call(code: str, player_id: str | None, act, after: int = 0) -> ChatOut:
+    """Load the room without a lock (chat touches nothing the room's moves depend on), run
+    `act`, and answer with the chat as it now is for the caller."""
+    with _db() as conn:
+        try:
+            room = rooms._load_room(conn, code, lock=False)
+            if act is not None:
+                act(conn, room)
+        except rooms.RoomError as exc:
+            status = 404 if "no room" in str(exc) else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+        if act is not None:
+            room = rooms._load_room(conn, code, lock=False)
+        out = room_chat.fetch(conn, room, player_id, after)
+    return ChatOut(**out)
+
+
+@app.get("/api/rooms/{code}/chat", response_model=ChatOut)
+def room_chat_get(code: str, player_id: str | None = None, after: int = 0) -> ChatOut:
+    return _chat_call(code, player_id, None, after)
+
+
+@app.post("/api/rooms/{code}/chat", response_model=ChatOut)
+def room_chat_post(code: str, body: ChatPostIn) -> ChatOut:
+    return _chat_call(code, body.player_id,
+                      lambda conn, room: room_chat.post(conn, room, body.player_id, body.body),
+                      body.after)
+
+
+@app.post("/api/rooms/{code}/chat/remove", response_model=ChatOut)
+def room_chat_remove(code: str, body: ChatModIn) -> ChatOut:
+    return _chat_call(code, body.player_id,
+                      lambda conn, room: room_chat.remove(conn, room, body.player_id,
+                                                          body.message))
+
+
+@app.post("/api/rooms/{code}/chat/mute", response_model=ChatOut)
+def room_chat_mute(code: str, body: ChatModIn) -> ChatOut:
+    return _chat_call(code, body.player_id,
+                      lambda conn, room: room_chat.mute(conn, room, body.player_id,
+                                                        body.message))
+
+
+@app.post("/api/rooms/{code}/chat/unmute", response_model=ChatOut)
+def room_chat_unmute(code: str, body: ChatUnmuteIn) -> ChatOut:
+    return _chat_call(code, body.player_id,
+                      lambda conn, room: room_chat.unmute(conn, room, body.player_id,
+                                                          body.mute))
+
+
+@app.post("/api/rooms/{code}/chat/watchers", response_model=ChatOut)
+def room_chat_watchers(code: str, body: ChatWatchersIn) -> ChatOut:
+    return _chat_call(code, body.player_id,
+                      lambda conn, room: room_chat.set_watchers(conn, room, body.player_id,
+                                                                body.on))
 
 
 @app.post("/api/rooms/{code}/unwatch")

@@ -169,6 +169,10 @@ class Room:
     # `_save_room`, so a watcher joining cannot be overwritten by a bid saved a moment
     # later from an older read.
     spectators: dict = field(default_factory=dict)
+    # [A360] The newest chat message's id, as READ (0 for none) -- a subquery in the same
+    # statement, so the poll learns there is something new to fetch at no extra round
+    # trip. Never written: messages live in `room_messages` (web/room_chat.py).
+    chat_seq: int = field(default=0, compare=False)
 
     @property
     def host_watching(self) -> bool:
@@ -303,7 +307,9 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                extract(epoch from (now() - r.updated_at)) as idle_seconds,
                p.player_id, p.name, p.is_cpu, r.game, p.franchise,
                p.kit_name, p.kit_monogram, p.kit_colour, r.trades, r.legends, r.pro, r.perks,
-               r.rules, r.spectators
+               r.rules, r.spectators,
+               (select coalesce(max(m.id), 0) from room_messages m
+                 where m.room_code = r.code) as chat_seq
           from rooms r
           left join room_players p on p.room_code = r.code
           {"cross join _lock_bound" if lock else ""}
@@ -333,7 +339,8 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                 legends=dict(rows[0][23]) if rows[0][23] is not None else None,
                 pro=bool(rows[0][24]), perks=bool(rows[0][25]),
                 rules=dict(rows[0][26]) if rows[0][26] is not None else None,
-                spectators=dict(rows[0][27] or {}))
+                spectators=dict(rows[0][27] or {}),
+                chat_seq=int(rows[0][28] or 0))
     for row in rows:
         player_id, name, is_cpu, franchise = row[14], row[15], row[16], row[18]
         kit_name, kit_monogram, kit_colour = row[19], row[20], row[21]

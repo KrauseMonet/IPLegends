@@ -66,6 +66,8 @@ class FakeConn:
         # `rooms.spectators` (migration 067) -- kept apart from the row tuple because only
         # its own one-column statements write it, never `_save_room` [A345].
         self.spectators: dict[str, dict] = {}
+        # [A365] the chat's system and event lines, as (room code, name, body)
+        self.messages: list[tuple] = []
 
     def execute(self, sql: str, params: tuple = ()) -> FakeCursor:
         sql_norm = " ".join(sql.split()).lower()
@@ -184,6 +186,20 @@ class FakeConn:
             for pid, row in seats.items():
                 seats[pid] = row[:4] + (None,) + row[5:]
             return FakeCursor([])
+
+        if sql_norm.startswith("insert into room_messages (room_code, sender, name, kind, body)"):
+            # [A365] a system or event line; kept so a test can read what was written
+            code, name, body = params
+            self.messages.append((code, name, body))
+            return FakeCursor([(len(self.messages),)])
+
+        if sql_norm.startswith("update rooms set host_id = %s, version = version + 1"):
+            # [A361] a host handover (`rooms._bump`)
+            host_id, code = params
+            row = list(self.rooms[code])
+            row[4], row[12] = host_id, row[12] + 1
+            self.rooms[code] = tuple(row)
+            return FakeCursor([(row[12],)])
 
         if sql_norm.startswith("update room_players set franchise = %s"):
             # [A363] one seat moving to a franchise a computer team gave up
@@ -1793,7 +1809,8 @@ def test_each_drafting_seat_is_told_what_its_twelve_still_needs(conn):
             if p.is_cpu:
                 assert p.needs is None
                 continue
-            seat = replay.seats[p.player_id]
+            # [A364] another seat arrives as a handle; the caller's own id stays as it is
+            seat = replay.seats[rooms.resolve_member(room, p.player_id)]
             held = [c for c in seat.order if c is not None] + (
                 [seat.impact] if seat.impact is not None else [])
             assert p.needs.keeper == any(c.keeper_eligible for c in held)

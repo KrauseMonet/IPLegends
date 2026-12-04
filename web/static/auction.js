@@ -1903,7 +1903,9 @@ function offerHtml(o, t){
   const acts = !open ? '' : incoming
     ? `<div class="acts"><button class="act lead" onclick="trdAnswer(${o.n}, true, this)">Accept</button>
          <button class="act minor" onclick="trdAnswer(${o.n}, false, this)">Decline</button></div>`
-    : `<div class="acts"><button class="act minor" onclick="trdWithdraw(${o.n}, this)">Withdraw</button></div>`;
+    : `<div class="acts"><button class="act minor" onclick="trdWithdraw(${o.n}, this)">Withdraw</button>${
+        window.chatPostOffer ? `<button class="act minor" onclick="window.chatPostOffer(${o.n})"
+          title="Show this offer to everyone in the room chat">Post to chat</button>` : ''}</div>`;
   return `<div class="trd-offer${incoming ? ' incoming' : ''}${open ? ' open' : ' closed'}">
     <div class="line">${giveLine}<span class="st ${o.status}">${statusWord}</span></div>${deltas}${acts}</div>`;
 }

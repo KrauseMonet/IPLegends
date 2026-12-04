@@ -1334,6 +1334,8 @@ def offer(room, deck: Deck, player_id: str, to: str, give: str,
     """[A174] Offer `give` (one of yours, by person id) for `get` (one of theirs). [A350]
     Before a mini auction `get` may be None: `to` buys him for his salary."""
     r, h = _trade_seat(room, deck, player_id)
+    from web.rooms import resolve_member
+    to = resolve_member(room, to) or to                        # [A364] a handle
     get = get or None
     if get is None and r.phase != "pretrade":
         raise AuctionRoomError("ask for one of their players in return")
@@ -1597,6 +1599,7 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
     if not is_auction(room):
         raise AuctionRoomError("this is not an auction room")
     before = rooms._mutable_state(room)
+    first = replay(room, deck)                     # [A365] what the chat's event lines start from
     resolve(room, deck)
     # `record` appends to the log BEFORE validating it, so a refused move leaves itself on
     # the object; put the caught-up state back before anything is saved.
@@ -1611,9 +1614,22 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
         room.moves, room.status, room.turn_started_at = caught_up
         if rooms._mutable_state(room) != before:
             rooms._save_room(conn, room)
+            note_chat(conn, room, deck, first)
         raise StaleAuctionMove(str(exc), room) from exc
     rooms._save_room(conn, room)
+    note_chat(conn, room, deck, first)
     return room
+
+
+def note_chat(conn, room, deck: Deck, first: RoomAuctionReplay) -> None:
+    """[A365] Sales, trades and stage changes since `first`, as event lines in the chat.
+    Never a reason for a move or a poll to fail."""
+    from web import room_chat
+    try:
+        after = replay(room, deck) if room.status != "failed" else None
+        room_chat.note_auction(conn, room, first, after)
+    except AuctionRoomError:
+        pass
 
 
 def start(room, deck: Deck, now: float | None = None) -> None:

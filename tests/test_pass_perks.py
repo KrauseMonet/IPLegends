@@ -111,9 +111,11 @@ def test_the_room_shows_every_seat_which_legends_are_perks(conn, routes):
     _, guest = rooms.join_room(conn, room.code, "Guest", DECK)
     rooms.set_legend(conn, room.code, host, _legend("A", "a" * 64), 0, holder=True)
     rooms.set_legend(conn, room.code, host, _legend("B", "b" * 64), 1, holder=True)
-    out = app_mod._room_state_out(rooms._load_room(conn, room.code), DECK, guest)
-    assert out.legends[host].perk is False
-    assert [x.perk for x in out.more_legends[host]] == [True]
+    loaded = rooms._load_room(conn, room.code)
+    out = app_mod._room_state_out(loaded, DECK, guest)
+    h = rooms.seat_handle(loaded, host)          # [A364] another seat, named by handle
+    assert out.legends[h].perk is False
+    assert [x.perk for x in out.more_legends[h]] == [True]
     assert out.perks is True
 
 

@@ -324,7 +324,8 @@ def test_the_routes(pg, monkeypatch):
                            json={"player_id": GUEST}).status_code == 400
         r = client.post(f"/api/rooms/{CODE}/host/hand",
                         json={"player_id": HOST, "target": GUEST})
-        assert r.status_code == 200 and r.json()["host_id"] == GUEST
+        # [A364] the host's own response names the new host by handle, not by id
+        assert r.status_code == 200 and r.json()["host_id"] == rooms.seat_handle(_load(pg), GUEST)
 
 
 # --- the page ---------------------------------------------------------------------------

@@ -4153,7 +4153,49 @@ def _watch_fields(room: rooms.Room, caller_id: str | None) -> dict:
 
 
 def _room_state_out(room: rooms.Room, deck, caller_id: str | None = None) -> RoomStateOut:
-    return _with_presence(_room_state_core(room, deck, caller_id), room, caller_id)
+    return _public_ids(_with_presence(_room_state_core(room, deck, caller_id), room, caller_id),
+                       room, caller_id)
+
+
+# [A364] Every field that carries a seat's or watcher's id, and the maps keyed by one. Each
+# is rewritten on the way out: the caller's own id stays, everybody else's becomes a handle
+# (rooms.seat_handle). One pass over the finished response, so a field added to a nested
+# model later is covered by naming it here rather than at every place it is built.
+_ID_FIELDS = frozenset({"player_id", "host_id", "active_player_id", "a_pid", "b_pid",
+                        "pending_toss_winner_pid"})
+_ID_KEYED = frozenset({"legends", "more_legends"})
+
+
+def _mask_ids(obj, pub):
+    if isinstance(obj, BaseModel):
+        for name in type(obj).model_fields:
+            v = getattr(obj, name, None)      # a field never set has nothing to mask
+            if name in _ID_FIELDS and isinstance(v, str):
+                setattr(obj, name, pub(v))
+            elif name in _ID_KEYED and isinstance(v, dict):
+                setattr(obj, name, {pub(k): _mask_ids(x, pub) for k, x in v.items()})
+            else:
+                _mask_ids(v, pub)
+    elif isinstance(obj, list):
+        for x in obj:
+            _mask_ids(x, pub)
+    elif isinstance(obj, dict):
+        for x in obj.values():
+            _mask_ids(x, pub)
+    return obj
+
+
+def _public_ids(out, room: rooms.Room, caller_id: str | None):
+    known = set(room.players) | set(room.spectators) | {room.host_id}
+    cache: dict[str, str] = {}
+
+    def pub(v: str) -> str:
+        if v == caller_id or v not in known:
+            return v
+        if v not in cache:
+            cache[v] = rooms.seat_handle(room, v)
+        return cache[v]
+    return _mask_ids(out, pub)
 
 
 def _with_presence(out: RoomStateOut, room: rooms.Room, caller_id: str | None) -> RoomStateOut:
@@ -4951,6 +4993,24 @@ class ChatMessageOut(BaseModel):
     mine: bool
     at: float
     can_mute: bool = Field(description="the caller is the host and may remove or mute")
+    private: bool = Field(default=False, description="[A366] a private message: only its "
+                          "sender and recipient ever receive it")
+    with_name: str | None = Field(default=None, description="[A366] the other side of a "
+                                  "private message, by name")
+    card: dict | None = Field(default=None, description="[A366] a trade card's facts")
+    event: bool = Field(default=False, description="[A365] an auction event line")
+
+
+class ChatReactionOut(BaseModel):
+    message: int
+    emoji: str
+    n: int
+    mine: bool
+
+
+class ChatDmOut(BaseModel):
+    to: str = Field(description="a handle (A364), never an id")
+    name: str
 
 
 class ChatMuteOut(BaseModel):
@@ -4966,12 +5026,39 @@ class ChatOut(BaseModel):
     watchers_can_post: bool
     muted: list[ChatMuteOut] = Field(default_factory=list, description="the host's only")
     seq: int
+    reactions: list[ChatReactionOut] = Field(default_factory=list, description="[A365] the "
+                                             "reactions of every message whose reactions "
+                                             "changed since `after`")
+    dm_off: bool = Field(default=False, description="[A366] you have turned private "
+                         "messages off")
+    dm_to: list[ChatDmOut] = Field(default_factory=list, description="[A366] whom you may "
+                                   "message privately")
 
 
 class ChatPostIn(BaseModel):
     player_id: str = Field(min_length=1, max_length=64)
     body: str = Field(min_length=1, max_length=2000)
     after: int = Field(default=0, ge=0, description="the newest message the page holds")
+    to: str | None = Field(default=None, max_length=64,
+                           description="[A366] a handle: makes it a private message")
+
+
+class ChatReactIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    message: int = Field(ge=1)
+    emoji: str = Field(min_length=1, max_length=8)
+    after: int = Field(default=0, ge=0)
+
+
+class ChatDmIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    on: bool
+
+
+class ChatCardIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    offer: int = Field(ge=0)
+    after: int = Field(default=0, ge=0)
 
 
 class ChatModIn(BaseModel):
@@ -5014,7 +5101,33 @@ def room_chat_get(code: str, player_id: str | None = None, after: int = 0) -> Ch
 @app.post("/api/rooms/{code}/chat", response_model=ChatOut)
 def room_chat_post(code: str, body: ChatPostIn) -> ChatOut:
     return _chat_call(code, body.player_id,
-                      lambda conn, room: room_chat.post(conn, room, body.player_id, body.body),
+                      lambda conn, room: room_chat.post(conn, room, body.player_id, body.body,
+                                                        to=body.to),
+                      body.after)
+
+
+@app.post("/api/rooms/{code}/chat/react", response_model=ChatOut)
+def room_chat_react(code: str, body: ChatReactIn) -> ChatOut:
+    """[A365] Add a reaction, or take it back."""
+    return _chat_call(code, body.player_id,
+                      lambda conn, room: room_chat.react(conn, room, body.player_id,
+                                                         body.message, body.emoji),
+                      body.after)
+
+
+@app.post("/api/rooms/{code}/chat/dm", response_model=ChatOut)
+def room_chat_dm(code: str, body: ChatDmIn) -> ChatOut:
+    """[A366] Turn private messages to you on or off in this room."""
+    return _chat_call(code, body.player_id,
+                      lambda conn, room: room_chat.set_dm(conn, room, body.player_id, body.on))
+
+
+@app.post("/api/rooms/{code}/chat/card", response_model=ChatOut)
+def room_chat_card(code: str, body: ChatCardIn) -> ChatOut:
+    """[A366] Post one of your own open trade offers into the chat."""
+    return _chat_call(code, body.player_id,
+                      lambda conn, room: room_chat.post_trade_card(
+                          conn, room, STATE["deck"], body.player_id, body.offer),
                       body.after)
 
 
@@ -5716,6 +5829,7 @@ def room_auction_trade_check(code: str, player_id: str, to: str, give: str,
         r = room_auction.replay(room, STATE["deck"])
     except room_auction.AuctionRoomError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    to = rooms.resolve_member(room, to) or to                   # [A364] a handle
     return TradeCheckOut(**room_auction.trade_check(r, player_id, to, give, get))
 
 
@@ -5898,7 +6012,7 @@ def _room_match_out(room: rooms.Room, replay, player_id: str | None, deck) -> Ro
     own seat for a fixture's toss, the host's for advancing the round).
     [A301] A mini room's match phase shows no ratings either."""
     with _mini_view(room.game == "mini"):
-        return _room_match_shown(room, replay, player_id, deck)
+        return _public_ids(_room_match_shown(room, replay, player_id, deck), room, player_id)
 
 
 def _room_match_shown(room: rooms.Room, replay, player_id: str | None, deck) -> RoomMatchOut:

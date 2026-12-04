@@ -59,6 +59,9 @@ it is why this cannot be a small patch.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
 import random
 import secrets
 import string
@@ -282,6 +285,28 @@ PRE_MARK = "pre"
 BID_START = "bid_start"
 
 
+# [A364] A seat's or watcher's id is the only proof of who somebody is in a room (A233),
+# so a page is sent only its OWN id; everybody else appears as a handle, a keyed hash of
+# their id in this room. A handle cannot be turned back into an id (the id is 8 random
+# bytes), so knowing one lets you name a seat -- as a kick, a handover or a trade must --
+# and never act as it. Derived on the fly, never stored.
+
+def seat_handle(room, member: str) -> str:
+    key = (os.environ.get("SESSION_SECRET") or "fineleg-rooms").encode()
+    return "h" + hmac.new(key, f"seat:{room.code}:{member}".encode(),
+                          hashlib.sha256).hexdigest()[:16]
+
+
+def resolve_member(room, value: str | None) -> str | None:
+    """The member a page named: a handle, or (from an older page) a raw id."""
+    if not value:
+        return None
+    members = list(room.players) + list(room.spectators)
+    if value in members:
+        return value
+    return next((m for m in members if seat_handle(room, m) == value), None)
+
+
 def pre_flow(room) -> bool:
     return bool(room.moves) and room.moves[0].get("k") == PRE_MARK
 
@@ -356,8 +381,12 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                p.player_id, p.name, p.is_cpu, r.game, p.franchise,
                p.kit_name, p.kit_monogram, p.kit_colour, r.trades, r.legends, r.pro, r.perks,
                r.rules, r.spectators,
-               (select coalesce(max(m.id), 0) from room_messages m
-                 where m.room_code = r.code) as chat_seq,
+               -- [A365] a reaction (or one taken back) moves this too: both tables draw
+               -- their ids from one sequence
+               greatest((select coalesce(max(m.id), 0) from room_messages m
+                          where m.room_code = r.code),
+                        (select coalesce(max(x.id), 0) from room_message_reactions x
+                          where x.room_code = r.code)) as chat_seq,
                extract(epoch from r.scheduled_at) as scheduled_at,
                (select coalesce(json_object_agg(x.member, json_build_object(
                          'age', extract(epoch from now() - x.seen_at), 'ready', x.ready)),
@@ -1141,6 +1170,7 @@ def kick_player(conn, code: str, host_id: str, target_id: str) -> Room:
     scope as `leave_room`: lobby only, and the host itself can never be the target
     (nobody to hand the room off to)."""
     room = _load_room(conn, code)
+    target_id = resolve_member(room, target_id) or target_id     # [A364] a handle
     if host_id != room.host_id:
         raise RoomError("only the host can remove another seat")
     if room.status != "lobby" and not in_pre_auction(room):
@@ -1627,8 +1657,10 @@ def room_state(conn, code: str, deck: Deck) -> Room:
             return room
         from web import room_auction
         room = _load_room(conn, code, lock=True)
+        first = room_auction.replay(room, deck)            # [A365] for the chat's event lines
         if room_auction.resolve(room, deck):
             _save_room(conn, room)
+            room_auction.note_chat(conn, room, deck, first)
         return room
     if (room.status != "drafting"
             or time.time() - room.turn_started_at <= room.timer_seconds + CLOCK_GRACE_S):
@@ -1750,6 +1782,7 @@ def set_ready(conn, code: str, player_id: str, on: bool) -> Room:
 def hand_host(conn, code: str, player_id: str, target_id: str) -> Room:
     """The host hands the room to another seated player."""
     room = _load_room(conn, code)
+    target_id = resolve_member(room, target_id) or target_id     # [A364] a handle
     if player_id != room.host_id:
         raise RoomError("only the host can hand over the room")
     t = room.players.get(target_id)

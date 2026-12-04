@@ -185,6 +185,15 @@ class FakeConn:
                 seats[pid] = row[:4] + (None,) + row[5:]
             return FakeCursor([])
 
+        if sql_norm.startswith("update room_players set franchise = %s"):
+            # [A363] one seat moving to a franchise a computer team gave up
+            short, code, player_id = params
+            seats = self.players.get(code, {})
+            if player_id in seats:
+                row = seats[player_id]
+                seats[player_id] = row[:4] + (short,) + row[5:]
+            return FakeCursor([])
+
         if sql_norm.startswith("delete from room_players"):
             code, player_id = params
             self.players.get(code, {}).pop(player_id, None)

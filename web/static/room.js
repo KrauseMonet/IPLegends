@@ -603,7 +603,7 @@ function roomOnline(ok){
 }
 
 async function startRoomDraft(ctrl){
-  await busyClick(ctrl, ROOM && ROOM.game !== 'draft' ? 'Opening the auction…' : 'Starting…', async () => {
+  await busyClick(ctrl, ROOM && ROOM.game !== 'draft' ? 'Opening…' : 'Starting…', async () => {
     const myGen = ++ROOM_GEN;
     try {
       const room = await roomApi(`/api/rooms/${ROOM_CODE}/start`, {method:'POST',
@@ -737,7 +737,10 @@ function renderRoomLobby(r){
   if (Object.keys(r.house_rules || {}).length) chips.push('★ House rules');
   if (auction && r.game !== 'mini') chips.push(r.perks ? 'Pass perks on' : 'Pass perks off');
   $('#lobbyChips').innerHTML = chips.map(c => `<span class="dr-chip">${esc(c)}</span>`).join('');
-  $('#lobbyStartBtn').textContent = auction ? 'Start auction' : 'Start draft';
+  // [A363] A mega or Pro mini room opens into its untimed pre-auction stage first.
+  const preStage = r.game === 'mega' || (r.game === 'mini' && r.pro && ruleOf(r, 'premoves') !== 0);
+  $('#lobbyStartBtn').textContent = !auction ? 'Start draft'
+    : r.game === 'mega' ? 'Open retentions' : preStage ? 'Open trades & retentions' : 'Start auction';
   $('#lobbyFranchiseWrap').classList.toggle('hide', !auction);
   if (auction) renderLobbyFranchises(r);
   renderLobbyPro(r);
@@ -1264,8 +1267,11 @@ function renderRoomAuction(r){
 // [A241] And a Right to Match answer, which names its lot, round and question.
 // [A249] And the host's pause: a repeat of either way is a no-op on the server.
 // [A350] And a retention before a mini auction: the same choice again is ignored.
+// [A363] And the host's lock (it names the stage) and start of the bidding: once done, a
+// repeat is refused. NOT a retention before a mini auction any more: it can now be changed,
+// so a delayed copy of an older one could overwrite a newer one.
 const AUCTION_RETRYABLE = new Set(['bid', 'limit', 'pass', 'rtm', 'offer', 'answer', 'withdraw',
-                                   'ready', 'pause', 'pre-retain']);
+                                   'ready', 'pause', 'lock', 'bid-start']);
 
 // The two hooks auction.js calls in room mode.
 window.roomAuctionPost = async (path, body) => {
@@ -1300,6 +1306,31 @@ window.roomAuctionReportUrl = () => `/api/rooms/${ROOM_CODE}/auction/report?`   
 window.roomTradeCheckUrl = (to, give, get) => `/api/rooms/${ROOM_CODE}/auction/trade-check?`
   + new URLSearchParams({player_id: MY_PID, to, give, get});                  // [A174]
 window.roomIsHost = () => !!(ROOM && MY_PID && ROOM.host_id === MY_PID);   // [A171]
+// [A363] What the pre-auction bar needs from the room: the schedule, the franchises a
+// computer team holds (a late arrival may switch to one), and the people the host may remove.
+window.roomPreInfo = () => {
+  if (!ROOM) return null;
+  const when = ROOM.scheduled_at ? roomCountdownText(ROOM.scheduled_at) : null;
+  return {
+    scheduled: ROOM.scheduled_at ? (when ? `Scheduled ${roomWhen(ROOM.scheduled_at)} · in ${when}`
+                                         : `Scheduled ${roomWhen(ROOM.scheduled_at)}`) : '',
+    cpuFranchises: ROOM.players.filter(p => p.is_cpu && p.franchise).map(p => p.franchise),
+    people: ROOM.players.filter(p => !p.is_cpu && p.player_id !== ROOM.host_id)
+                        .map(p => ({id: p.player_id, name: p.name, franchise: p.franchise})),
+    mine: (ROOM.players.find(p => p.player_id === MY_PID) || {}).franchise || null,
+  };
+};
+window.roomPreSwitch = async short => {
+  const room = await roomApi(`/api/rooms/${ROOM_CODE}/franchise`, {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({player_id: MY_PID, short})});
+  applyRoom(room); renderRoom();
+};
+window.roomPreKick = async target => {
+  const room = await roomApi(`/api/rooms/${ROOM_CODE}/kick`, {method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({player_id: MY_PID, target_id: target})});
+  applyRoom(room); renderRoom();
+};
 window.roomAuctionDeadline = () => (ROOM ? ROOM.turn_started_at - serverClock() : 0);
 
 async function kickRoomPlayer(targetId, ctrl){

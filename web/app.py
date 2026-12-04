@@ -2779,6 +2779,9 @@ class PreRetainOut(BaseModel):
     min_price: int = auction.MIN_PRICE
     seconds: int = room_auction.RETAIN_SECONDS
     submitted: bool = False
+    release: list[str] = Field(default=[], description="[A363] your retention as made, so it "
+                               "can be changed before the bidding")
+    resign: list[str] = []
 
 
 class BriefOut(BaseModel):
@@ -2807,8 +2810,16 @@ def _supply_out(a) -> list[BandSupplyOut]:
 class AuctionOut(BaseModel):
     state: str
     phase: Literal["retain", "bid", "rtm_use", "rtm_match", "rtm_raise", "rtm_watch", "fill",
-                   "trade", "twelve", "ready", "wait", "complete", "pretrade", "preretain"]
+                   "trade", "twelve", "ready", "wait", "complete", "pretrade", "preretain",
+                   "gate"]
     mega: bool = False
+    pre_auction: bool = Field(default=False, description="[A363] a room before its bidding: "
+                              "no clock, retentions can be changed, the host starts the bidding")
+    your_retention: list[int] | None = Field(default=None, description="[A363] indexes into "
+                                             "retention_pool of the retention you have made, "
+                                             "while it can still be changed")
+    pre_stage: str | None = Field(default=None, description="[A363] before the bidding: "
+                                  "pretrade, retain, preretain or gate")
     mini: bool = Field(default=False, description="[A297] the 2027 mini auction: real "
                        "retained squads and purses, and the official list [A356]")
     you: str
@@ -3898,6 +3909,7 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         phase = "wait"
     if phase == "twelve" and (caller_id not in r.team_of or caller_id in r.twelves):
         phase = "wait"
+    pre = rooms.in_pre_auction(room)                                       # [A363]
     if phase == "retain" and (you_idx is None or you_idx in r.retained):
         phase = "wait"
     if phase.startswith("rtm") and r.rtm_team != you_idx:
@@ -3949,7 +3961,19 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         out.brief = _brief_out(auction_report.judge(
             auction_report.board_brief(deck, room.seed, you.short, room.game == "mega"),
             a, you))
-    if r.phase == "retain" and phase == "retain":
+    out.pre_auction = pre
+    out.pre_stage = r.phase if pre else None
+    if pre and you_idx is not None and r.pools and r.phase in ("retain", "gate"):
+        # [A363] a retention made can be changed until the bidding starts
+        pool = r.pools[you_idx]
+        out.retention_pool = [AuctionPoolOut(index=i, card=_card(c))
+                              for i, c in enumerate(pool[:RETENTION_POOL_SHOWN])]
+        out.max_bid = you.budget
+        if you_idx in r.retained:
+            ids = [id(c) for c in r.retained[you_idx]]
+            out.your_retention = [next(i for i, c in enumerate(pool) if id(c) == x)
+                                  for x in ids]
+    elif r.phase == "retain" and phase == "retain":
         pool = r.pools[you_idx]
         out.retention_pool = [AuctionPoolOut(index=i, card=_card(c))
                               for i, c in enumerate(pool[:RETENTION_POOL_SHOWN])]
@@ -3998,10 +4022,12 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         out.trade = _trade_window_out(room, r, you_idx)
     elif phase == "preretain":
         out.pre_retain = _pre_retain_out(r, you)
+    if pre and you is not None and r.preset is not None and r.phase in ("preretain", "gate"):
+        out.pre_retain = _pre_retain_out(r, you)          # [A363] changeable until the bidding
     # [A350] trades made before a mini auction stay on the wire after it opens
     out.trades = [_trade_out(r, t, owners)
                   for t in (r.trades or getattr(a, "pre_trades", None) or [])]
-    if r.preset is not None:         # [A350] before a mini auction: the preset's purses
+    if r.preset is not None and r.phase in ("pretrade", "preretain"):   # [A350] the preset's purses
         for t in out.teams:
             t.purse = r.preset.purse[t.short]
             t.players = len(r.preset.squads[t.short])
@@ -4020,7 +4046,9 @@ def _pre_retain_out(r, you) -> PreRetainOut:
                   for c, pay in p.released.get(you.short, [])],
         purse=p.purse[you.short], squad_size=p.squad_size[you.short],
         overseas_cap=p.overseas_cap[you.short], squad_min=auction.MINI_SQUAD_MIN,
-        submitted=you.index in r.pre_retained)
+        submitted=you.index in r.pre_retained,
+        release=list(r.pre_retained[you.index].release) if you.index in r.pre_retained else [],
+        resign=list(r.pre_retained[you.index].resign) if you.index in r.pre_retained else [])
 
 
 def _room_whispers(r) -> dict[int, list[str]]:
@@ -5629,6 +5657,25 @@ def room_auction_ready(code: str, body: RoomReadyIn):
 @app.post("/api/rooms/{code}/auction/trade-end", response_model=RoomStateOut)
 def room_auction_trade_end(code: str, body: HostActionIn):
     return _auction_move(code, body.player_id, room_auction.end_trades)
+
+
+class RoomLockIn(BaseModel):
+    player_id: str
+    stage: Literal["pretrade", "retain", "preretain"] | None = Field(
+        default=None, description="the stage being locked; a lock for another is refused")
+
+
+@app.post("/api/rooms/{code}/auction/lock", response_model=RoomStateOut)
+def room_auction_lock(code: str, body: RoomLockIn):
+    """[A363] The host moves the pre-auction stage on: closes trades, or locks retentions
+    (anyone who has not chosen gets the default)."""
+    return _auction_move(code, body.player_id, room_auction.lock_stage, body.stage)
+
+
+@app.post("/api/rooms/{code}/auction/bid-start", response_model=RoomStateOut)
+def room_auction_bid_start(code: str, body: HostActionIn):
+    """[A363] The host opens the first lot; anything still open before it is locked."""
+    return _auction_move(code, body.player_id, room_auction.start_bidding)
 
 
 class RoomPreRetainIn(BaseModel):

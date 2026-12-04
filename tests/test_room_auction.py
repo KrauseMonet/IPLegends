@@ -559,7 +559,10 @@ def test_a_retention_nobody_submits_is_what_a_computer_team_would_keep(deck, clo
     expected = ra.retention_suggestion(before, before.team_of[guest])
     clock.now = load(conn, code).turn_started_at + rooms.CLOCK_GRACE_S + 1
     rooms.room_state(conn, code, deck)
-    assert load(conn, code).moves[-1] == {"k": "retain", "seat": guest, "picks": expected}
+    # [A363] a retention names the franchise it was made for
+    fr = before.auction.teams[before.team_of[guest]].short
+    assert load(conn, code).moves[-1] == {"k": "retain", "seat": guest, "fr": fr,
+                                          "picks": expected}
 
 
 def walk_to_rtm(conn, code, deck, host, guest, clock, kinds=("rtm_use",)):

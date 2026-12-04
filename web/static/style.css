@@ -4641,6 +4641,17 @@ html{scroll-padding-top:80px}
   background:color-mix(in srgb,var(--gold,#d4a843) 14%,var(--panel))}
 .auc-pausebar .act{flex:none}
 #roomAuction.paused section .act{opacity:.35;pointer-events:none}
+/* [A363] before the bidding: the stage, no clock, and the host's Lock / Start bidding */
+.auc-prebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;
+  margin:0 0 12px;padding:10px 14px;border:1px solid color-mix(in srgb,var(--gold,#d4a843) 55%,var(--line));
+  border-radius:12px;background:color-mix(in srgb,var(--gold,#d4a843) 9%,var(--panel))}
+.auc-prebar .pb-main{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 260px}
+.auc-prebar .pb-stage{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold,#d4a843);font-weight:700}
+.auc-prebar .pb-note{font-size:13px;color:var(--ink-2)}
+.auc-prebar .pb-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.auc-prebar select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;
+  padding:7px 9px;font:inherit;font-size:13px}
+@media (max-width:560px){.auc-prebar .pb-acts{width:100%}.auc-prebar .pb-acts .act.lead{flex:1 1 100%}}
 
 /* --- history pages (tools.build_history) and guides: written record, plain HTML --- */
 .hx .report h1.call{margin:0;font-size:24px;letter-spacing:.16em;color:var(--ink)}

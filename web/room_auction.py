@@ -68,7 +68,7 @@ from dataclasses import dataclass, field
 
 import game.auction as au
 from etl.feasibility import Card, Deck, order_errors
-from web.rooms import CLOCK_GRACE_S, StaleMove
+from web.rooms import BID_START, CLOCK_GRACE_S, PRE_MARK, StaleMove, in_pre_auction, pre_flow
 
 LOT_SECONDS = 15         # ratified by the user: fifteen seconds a lot...
 BID_WINDOW = 10          # ...and a bid guarantees everyone this long to answer it [A158]
@@ -100,6 +100,9 @@ PAUSE_MAX_S = 300        # [A249] ratified: a pause resumes by itself after five
 RESUME_FLOOR = BID_WINDOW   # [A249] a resume leaves at least this long on the clock
 CONTROL_KINDS = ("pause", "resume")
 
+# [A363] New mega and Pro mini rooms open into the untimed pre-auction stage. The timed
+# flow stays for rooms opened before it, and for the older tests, which pin it.
+PRE_AUCTION_ON = True
 AUCTION_GAMES = ("auction", "mega", "mini")   # 'mega' adds retentions and Right to Match
                                                # [A140]; 'mini' is the 2027 mini auction [A301]
 
@@ -129,7 +132,7 @@ class StaleAuctionMove(StaleMove, AuctionRoomError):
 class RoomAuctionReplay:
     auction: au.Auction
     team_of: dict[str, int]                 # human player_id -> team index
-    phase: str      # pretrade | preretain | retain | bid | rtm_use | rtm_raise | rtm_match | fill | trade | twelve | complete | failed
+    phase: str      # pretrade | preretain | retain | gate | bid | rtm_use | rtm_raise | rtm_match | fill | trade | twelve | complete | failed
     lot: au.Lot | None = None
     round_no: int = 0
     bids: list[au.Bid] = field(default_factory=list)
@@ -225,6 +228,8 @@ class RoomAuctionReplay:
             return [pid for pid, i in self.team_of.items() if i not in self.trade_ready]
         if self.phase == "preretain":
             return [pid for pid, i in self.team_of.items() if i not in self.pre_retained]
+        if self.phase == "gate":
+            return []                     # [A363] the host starts the bidding
         if self.phase.startswith("rtm"):
             return [self.pid_of[self.rtm_team]]
         return []
@@ -371,7 +376,7 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
     economy = None if mini else house_rules.economy(room)          # [A334]
     pre = premoves_on(room)                                         # [A350]
     key = (room.code, room.seed, len(room.moves), tuple(sorted(humans.items())), mega, mini, trades,
-           limit, house, economy, pre,
+           limit, house, economy, pre, pre_flow(room),       # [A363] which flow it opened in
            tuple(sorted((pid, c.person_id, c.display, c.bat_scoring, c.bowl_scoring)
                         for pid, cs in legends.items() for c in cs)))
     hit = _CACHE.get(key)
@@ -550,12 +555,21 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
     if max_retentions is None:          # [A331] read when called, never frozen at import
         max_retentions = au.MAX_RETENTIONS
     preset = mini_preset() if mini else None
-    pos = 0
+    # [A363] Opened under the pre-auction flow: no clock before bidding, retentions are a
+    # SET (each seat's latest counts, so a seat may change its mind until bidding starts,
+    # and a seat that has left or moved franchise simply has none), and the first lot waits
+    # for the host's BID_START.
+    pre = bool(moves) and moves[0].get("k") == PRE_MARK
+    pos = 1 if pre else 0
     pre_trades: list = []
+    pre_kept: dict = {}
+    pre_preset = None
     if mini and premoves and humans:
-        paused, preset, pos, pre_trades = _pre_moves(seed, preset, humans, moves, trades_per_team)
+        paused, adjusted, pos, pre_trades, pre_kept, pre_preset = _pre_moves(
+            seed, preset, humans, moves, trades_per_team, start=pos, pre=pre)
         if paused is not None:
             return paused
+        preset = adjusted
     teams = (au.make_mini_teams(preset, seed, humans=frozenset(humans.values())) if mini
              else au.make_teams(seed, humans=frozenset(humans.values()), economy=economy))
     by_short = {t.short: t.index for t in teams}
@@ -578,6 +592,23 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         # the computer teams then keep theirs from what is left.
         pools = {t.index: au.retention_pool(deck, t.franchise) for t in teams}
         retained: dict[int, list[Card]] = {}
+        if pre:
+            end = _pre_end(moves, pos)
+            latest: dict[int, dict] = {}
+            for mv in moves[pos:end]:
+                if mv.get("k") != "retain":
+                    raise AuctionRoomError("expected a retention before the bidding")
+                h = team_of.get(mv.get("seat"))
+                if h is None or mv.get("fr", teams[h].short) != teams[h].short:
+                    continue                  # left, or picked for a franchise since given up
+                latest[h] = mv
+            for h, mv in latest.items():
+                retained[h] = _retained_cards(pools[h], teams[h], mv["picks"], max_retentions)
+            if len(retained) < len(human_idx):
+                return RoomAuctionReplay(au.Auction(seed, [], teams), team_of, "retain",
+                                         pools=pools, retained=dict(retained),
+                                         max_retentions=max_retentions)
+            pos = end
         while len(retained) < len(human_idx):
             if pos >= len(moves):
                 return RoomAuctionReplay(au.Auction(seed, [], teams), team_of, "retain",
@@ -627,6 +658,16 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
                              outside=_reserve(whole) if deck is not whole else [])
     if mega:
         auction.retention_lost = lost
+    if pre:
+        # [A363] Everything before the bidding is settled; the first lot waits for the host.
+        if pos < len(moves) and moves[pos].get("k") == BID_START:
+            pos += 1
+        else:
+            return RoomAuctionReplay(auction, team_of, "gate",
+                                     pools=pools if mega else {},
+                                     retained=dict(retained) if mega else {},
+                                     max_retentions=max_retentions, preset=pre_preset,
+                                     pre_retained=dict(pre_kept), trades=list(pre_trades))
     flags: dict[int, set] = {i: set() for i in human_idx}
 
     for round_no, round_name in enumerate(au.ROUNDS):
@@ -868,6 +909,10 @@ def _trade_window(state: RoomAuctionReplay, moves: list[dict], pos: int,
         for o in state.offers:
             if o.state == "open" and {o.a, o.b} & {offer.a, offer.b}:
                 o.state = "void"
+    # [A363] A window that closed because everyone was done carries a recorded close, so a
+    # person who joins later (before the bidding) cannot reopen it.
+    if pos < len(moves) and moves[pos].get("k") == "trade_close":
+        pos += 1
     return pos
 
 
@@ -900,14 +945,38 @@ class _PreBook:
         return pay[offer.give.person_id], pay[offer.get.person_id] if offer.get is not None else 0
 
 
+def _pre_end(moves: list[dict], pos: int) -> int:
+    """[A363] Where the pre-auction section ends: at the host's BID_START, or the log's end."""
+    for i in range(pos, len(moves)):
+        if moves[i].get("k") == BID_START:
+            return i
+    return len(moves)
+
+
+def _retained_cards(pool: list[Card], team: au.Team, picks: list[int],
+                    max_retentions: int | None) -> list[Card]:
+    if any(not 0 <= i < len(pool) for i in picks):
+        raise AuctionRoomError("no such player to retain")
+    chosen = [pool[i] for i in picks]
+    errors = au.retention_errors(team, chosen, max_retentions) + legend_errors(team, chosen)
+    if errors:
+        raise AuctionRoomError("; ".join(errors))
+    return chosen
+
+
 def _pre_moves(seed: int, preset, humans: dict[str, str], moves: list[dict],
-               trades_per_team: int):
+               trades_per_team: int, start: int = 0, pre: bool = False):
     """[A350] Before a Pro mini room's auction: a trade window between the people (when
     there are two or more), then every person's retention, SEALED -- each only touches his
     own squad and purse, so nobody's choice can depend on anybody else's.
 
     Returns (the paused state, None once both steps are done; the preset they leave; where
-    the auction's own moves begin; the trades completed)."""
+    the auction's own moves begin; the trades completed; each person's retention; the
+    preset as the trades left it, before any retention).
+
+    [A363] `pre`: the retentions are a set, each seat's latest one counting, up to the host's
+    BID_START -- so a seat may change its retention until the bidding starts, and a seat that
+    has left has none."""
     from game import premoves as pm
     book = _PreBook(seed, humans)
     teams = book.board(preset)
@@ -916,17 +985,36 @@ def _pre_moves(seed: int, preset, humans: dict[str, str], moves: list[dict],
     human_idx = set(team_of.values())
     state = RoomAuctionReplay(au.Auction(seed, [], teams), team_of, "pretrade",
                               trades_per_team=trades_per_team, preset=preset)
-    pos = 0
+    pos = start
     if len(human_idx) >= 2:
         pos = _trade_window(state, moves, pos, human_idx, team_of, pre=book)
         if pos is None:
-            return state, state.preset, 0, state.trades
+            return state, state.preset, 0, state.trades, {}, state.preset
     ret = RoomAuctionReplay(state.auction, team_of, "preretain", offers=state.offers,
                             trades=state.trades, trade_ready=state.trade_ready,
                             trades_per_team=trades_per_team, preset=state.preset)
+    if pre:
+        end = _pre_end(moves, pos)
+        latest: dict[int, dict] = {}
+        for mv in moves[pos:end]:
+            if mv.get("k") != "pre_retain":
+                raise AuctionRoomError("expected a retention before the bidding")
+            h = team_of.get(mv.get("seat"))
+            if h is not None:
+                latest[h] = mv
+        for h, mv in latest.items():
+            r = pm.Retention(ret.auction.teams[h].short, tuple(mv.get("release") or ()),
+                             tuple(mv.get("resign") or ()))
+            errors = pm.retention_errors(ret.preset, r)
+            if errors:
+                raise AuctionRoomError("; ".join(errors))
+            ret.pre_retained[h] = r
+        if len(ret.pre_retained) < len(human_idx):
+            return ret, ret.preset, pos, ret.trades, dict(ret.pre_retained), ret.preset
+        pos = end
     while len(ret.pre_retained) < len(human_idx):
         if pos >= len(moves):
-            return ret, ret.preset, pos, ret.trades
+            return ret, ret.preset, pos, ret.trades, dict(ret.pre_retained), ret.preset
         mv = moves[pos]
         pos += 1
         h = team_of.get(mv.get("seat"))
@@ -941,7 +1029,7 @@ def _pre_moves(seed: int, preset, humans: dict[str, str], moves: list[dict],
     adjusted = ret.preset
     for h in sorted(ret.pre_retained):
         adjusted = pm.apply_retention(adjusted, ret.pre_retained[h])
-    return None, adjusted, pos, ret.trades
+    return None, adjusted, pos, ret.trades, dict(ret.pre_retained), ret.preset
 
 
 def _earlier(mv: dict, lot_index: int, round_no: int) -> bool:
@@ -1036,6 +1124,9 @@ def record(room, deck: Deck, move: dict, now: float | None = None) -> RoomAuctio
         room.status = "complete"
     elif after.stage() != before.stage():
         room.turn_started_at = now + _stage_seconds(after, room)
+        if (pre_flow(room) and before.phase == "pretrade" and after.phase != "pretrade"
+                and move["k"] not in ("trade_end", "trade_close")):
+            room.moves = room.moves + [{"k": "trade_close"}]      # [A363] see _trade_window
     elif move["k"] in ("bid", "limit"):
         room.turn_started_at = max(room.turn_started_at, now + bid_window(room))
     return after
@@ -1138,6 +1229,8 @@ def set_paused(room, deck: Deck, player_id: str, on: bool, now: float | None = N
     a resent request cannot pause a room its first copy already resumed."""
     if player_id != room.host_id:
         raise AuctionRoomError("only the host can pause the auction")
+    if in_pre_auction(room):
+        raise AuctionRoomError("nothing is timed before the bidding")       # [A363]
     now = time.time() if now is None else now
     r = replay(room, deck)
     if on == (pause_state(room) is not None):
@@ -1174,9 +1267,10 @@ def twelve(room, deck: Deck, player_id: str, order: list[int], impact: int) -> R
 def retain(room, deck: Deck, player_id: str, picks: list[int]) -> RoomAuctionReplay:
     r = replay(room, deck)
     team = _seat(r, player_id)
-    if r.phase != "retain":
+    editable = in_pre_auction(room) and r.phase in ("retain", "gate") and r.pools
+    if r.phase != "retain" and not editable:
         raise AuctionRoomError("retentions are chosen before the auction opens")
-    if team.index in r.retained:
+    if team.index in r.retained and not editable:
         raise AuctionRoomError("your retentions are already in")
     pool = r.pools[team.index]
     if any(not 0 <= i < len(pool) for i in picks) or len(set(picks)) != len(picks):
@@ -1187,7 +1281,11 @@ def retain(room, deck: Deck, player_id: str, picks: list[int]) -> RoomAuctionRep
     errors = au.retention_errors(team, chosen, r.max_retentions)   # None: the standard
     if errors:
         raise AuctionRoomError("; ".join(errors))
-    return record(room, deck, {"k": "retain", "seat": player_id, "picks": list(picks)})
+    if editable and team.index in r.retained and \
+            [c.person_id for c in r.retained[team.index]] == [c.person_id for c in chosen]:
+        return r                              # a retried request, or nothing changed
+    return record(room, deck, {"k": "retain", "seat": player_id, "fr": team.short,
+                               "picks": list(picks)})
 
 
 def rtm(room, deck: Deck, player_id: str, yes: bool, price: int | None = None,
@@ -1311,13 +1409,15 @@ def pre_retain(room, deck: Deck, player_id: str, release: list[str],
     from game import premoves as pm
     r = replay(room, deck)
     team = _seat(r, player_id)
-    if r.phase != "preretain":
+    editable = in_pre_auction(room) and r.phase in ("preretain", "gate") and r.preset is not None
+    if r.phase != "preretain" and not editable:
         raise AuctionRoomError("retentions are not open")
     choice = pm.Retention(team.short, tuple(release or ()), tuple(resign or ()))
     if team.index in r.pre_retained:
         if r.pre_retained[team.index] == choice:
             return r                          # a retried request
-        raise AuctionRoomError("you have made your retentions")
+        if not editable:
+            raise AuctionRoomError("you have made your retentions")
     errors = pm.retention_errors(r.preset, choice)
     if errors:
         raise AuctionRoomError("; ".join(errors))
@@ -1386,6 +1486,8 @@ def resolve(room, deck: Deck, now: float | None = None) -> bool:
     # [A146] Closed only once the grace is also gone, so a bid made in the lot's last
     # second still lands on it rather than finding the next lot open.
     while room.status == "auctioning" and now > room.turn_started_at + CLOCK_GRACE_S:
+        if in_pre_auction(room):
+            break                         # [A363] no clock until the host starts the bidding
         paused = pause_state(room)
         if paused is not None:
             # [A249] The pause ran out: resume as of the moment it should have, then carry
@@ -1402,11 +1504,8 @@ def resolve(room, deck: Deck, now: float | None = None) -> bool:
             record(room, deck, {"k": "close", "lot": r.lot.index, "r": r.round_no}, now)
         elif r.phase == "fill":
             record(room, deck, {"k": "fill", "seat": r.pid_of[r.fill_team], "i": 0}, now)
-        elif r.phase == "retain":
-            for pid in r.waiting_on():
-                rr = replay(room, deck)
-                record(room, deck, {"k": "retain", "seat": pid,
-                                    "picks": retention_suggestion(rr, rr.team_of[pid])}, now)
+        elif r.phase in ("retain", "preretain"):
+            _default_retentions(room, deck, r, now)
         elif r.phase == "rtm_use":
             record(room, deck, {"k": "rtm_use", "seat": r.pid_of[r.rtm_team], "use": False}, now)
         elif r.phase == "rtm_raise":
@@ -1417,11 +1516,6 @@ def resolve(room, deck: Deck, now: float | None = None) -> bool:
                    now)
         elif r.phase in ("trade", "pretrade"):
             record(room, deck, {"k": "trade_close"}, now)
-        elif r.phase == "preretain":
-            # [A350] A seat that runs out of time keeps its whole squad and re-signs nobody.
-            for pid in r.waiting_on():
-                record(room, deck, {"k": "pre_retain", "seat": pid, "release": [],
-                                    "resign": []}, now)
         elif r.phase == "twelve":
             for pid in r.waiting_on():
                 order, impact = suggestion(r.auction, r.team_of[pid])
@@ -1431,6 +1525,62 @@ def resolve(room, deck: Deck, now: float | None = None) -> bool:
             break
         changed = True
     return changed
+
+
+def _default_retentions(room, deck: Deck, r: RoomAuctionReplay, now: float) -> None:
+    """Retentions for everyone the room is waiting on: a mega seat keeps what a computer
+    team would keep for its franchise (A140), and a mini seat keeps its whole squad and
+    re-signs nobody (A350). Used when the clock runs out, and [A363] when the host locks
+    retentions or starts the bidding before the pre-auction stage is done."""
+    for pid in r.waiting_on():
+        if r.phase == "retain":
+            rr = replay(room, deck)
+            h = rr.team_of[pid]
+            record(room, deck, {"k": "retain", "seat": pid, "fr": rr.auction.teams[h].short,
+                                "picks": retention_suggestion(rr, h)}, now)
+        else:
+            record(room, deck, {"k": "pre_retain", "seat": pid, "release": [], "resign": []},
+                   now)
+
+
+def lock_stage(room, deck: Deck, player_id: str, stage: str | None = None) -> RoomAuctionReplay:
+    """[A363] The host moves the pre-auction stage on: closes the trade window, or locks
+    retentions, giving anyone who has not chosen the default above. `stage` names the stage
+    being locked, so a resent lock can never lock the NEXT stage as well."""
+    if player_id != room.host_id:
+        raise AuctionRoomError("only the host can lock this stage")
+    if not in_pre_auction(room):
+        raise AuctionRoomError("the bidding has already started")
+    r = replay(room, deck)
+    if stage is not None and r.phase != stage:
+        raise AuctionRoomError("that stage is already locked")
+    if r.phase == "pretrade":
+        return record(room, deck, {"k": "trade_end", "seat": player_id})
+    if r.phase in ("retain", "preretain"):
+        _default_retentions(room, deck, r, time.time())
+        return replay(room, deck)
+    raise AuctionRoomError("there is nothing to lock: start the bidding when you are ready")
+
+
+def start_bidding(room, deck: Deck, player_id: str, now: float | None = None):
+    """[A363] The host opens the first lot. Anything before it still open is closed the
+    way the host's lock closes it, so one press always starts the bidding."""
+    now = time.time() if now is None else now
+    if player_id != room.host_id:
+        raise AuctionRoomError("only the host can start the bidding")
+    if not in_pre_auction(room):
+        raise AuctionRoomError("the bidding has already started")
+    for _ in range(len(room.players) * 3 + 5):          # bounded, never a hang
+        r = replay(room, deck)
+        if r.phase == "pretrade":
+            record(room, deck, {"k": "trade_end", "seat": player_id}, now)
+        elif r.phase in ("retain", "preretain"):
+            _default_retentions(room, deck, r, now)
+        elif r.phase == "gate":
+            return record(room, deck, {"k": BID_START}, now)
+        else:
+            break
+    raise AuctionRoomError("the room could not be moved to the bidding")
 
 
 def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
@@ -1469,6 +1619,10 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
 def start(room, deck: Deck, now: float | None = None) -> None:
     """The auction opens: the clock starts on whatever the room first waits for."""
     now = time.time() if now is None else now
+    # [A363] A room with something to do before the bidding (a mega room's retentions, a Pro
+    # mini room's trades and retentions) opens into the untimed pre-auction stage.
+    if PRE_AUCTION_ON and not room.moves and (room.game == "mega" or premoves_on(room)):
+        room.moves = [{"k": PRE_MARK}]
     r = replay(room, deck)
     room.status = "complete" if r.phase == "complete" else "auctioning"
     room.turn_started_at = now + _stage_seconds(r, room)

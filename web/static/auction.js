@@ -40,6 +40,8 @@ let BID_STYLE = 'live';
 let FORMAT = 'mini';       // 'mini' = 2027 [A297]; 'mega' = retentions and RTM [A138]; 'open' = none
 let RETAIN = [];           // pool indexes picked, in the order picked (the slab order)
 let RETAIN_SEASON = {};    // person_id -> the pool index of the season showing for him
+// [A363] Before a room's bidding a retention already made can be reopened and changed.
+let EDITING_RETAIN = false;
 let LIMIT = null;          // the limit being composed, in lakh
 let BUSY = false;
 let COUNTDOWN = null;
@@ -163,15 +165,22 @@ async function apply(d, animate){
   else if (animate && prev && (isRtm(prev.phase) || prev.phase === 'rtm_watch'))
     await stampAfterRtm(prev, d);
   A = d;
+  if (!d.pre_auction) EDITING_RETAIN = false;
   renderPauseBar(d);
+  renderPreBar(d);
   // [A232] The hammer has fallen for the last time: the morning-after paper, once, as it
   // happens. A reload does not repeat it; the button on the twelve screen opens it again.
   if (prev && !squadsFull(prev) && squadsFull(d)) openAuctionReport(reportUrl());
   // [A141] A legend you claimed but another person's franchise had the better season of.
   if (d.retention_lost && d.retention_lost.length && !(prev && prev.retention_lost
       && prev.retention_lost.length)) d.retention_lost.forEach(m => slip(m));
-  if (d.phase === 'retain'){ renderRetain(); show('aucRetain'); }
-  else if (d.phase === 'preretain'){ renderPreRetain(); show('aucPreRetain'); }   // [A350]
+  const editing = d.pre_auction && EDITING_RETAIN && (d.phase === 'wait' || d.phase === 'gate');
+  if (d.phase === 'retain' || (editing && d.retention_pool && d.retention_pool.length)){
+    renderRetain(); show('aucRetain');
+  }
+  else if (d.phase === 'preretain' || (editing && d.pre_retain)){
+    renderPreRetain(); show('aucPreRetain');                                       // [A350]
+  }
   else if (d.phase === 'bid' || isRtm(d.phase) || d.phase === 'rtm_watch'){
     const entering = $('#aucFloor').classList.contains('hide');
     show('aucFloor'); renderFloor();
@@ -182,7 +191,9 @@ async function apply(d, animate){
   }
   else if (d.phase === 'fill'){ show('aucFill'); renderFill(); }
   else if (d.phase === 'trade' || d.phase === 'pretrade'){ show('aucTrade'); renderTrade(); }
-  else if (d.phase === 'wait' || d.phase === 'complete'){ renderWait(); show('aucWait'); }
+  else if (d.phase === 'wait' || d.phase === 'complete' || d.phase === 'gate'){
+    renderWait(); show('aucWait');
+  }
   else { renderTwelve(); show('aucTwelve'); }
   announceTrades(d);
 }
@@ -1155,7 +1166,7 @@ function renderPauseBar(d){
   if (!bar) return;
   clearInterval(PAUSE_TICK); PAUSE_TICK = null;
   const host = !!(window.roomIsHost && window.roomIsHost());
-  const live = d.phase !== 'complete';
+  const live = d.phase !== 'complete' && !d.pre_auction;    // [A363] nothing to pause yet
   $('#roomAuction').classList.toggle('paused', !!d.paused);
   bar.classList.toggle('hide', !(d.paused || (host && live)));
   bar.classList.toggle('on', !!d.paused);
@@ -1171,6 +1182,85 @@ function renderPauseBar(d){
   tick();
   PAUSE_TICK = setInterval(tick, 1000);
 }
+// [A363] Before the bidding: what stage the room is in, the schedule, and the host's two
+// buttons -- lock this stage, start the bidding (which locks anything still open). A person
+// who joined late may move to another franchise a computer team holds; the host may remove
+// a person, whose franchise goes back to a computer team.
+function renderPreBar(d){
+  if (!AUCTION_ROOM) return;
+  let bar = document.getElementById('aucPreBar');
+  if (!bar){
+    bar = document.createElement('div');
+    bar.id = 'aucPreBar';
+    bar.className = 'auc-prebar hide';
+    $('#aucPauseBar').insertAdjacentElement('beforebegin', bar);
+  }
+  if (!d.pre_auction){ bar.classList.add('hide'); bar.innerHTML = ''; return; }
+  const host = !!(window.roomIsHost && window.roomIsHost());
+  const info = (window.roomPreInfo && window.roomPreInfo()) || {};
+  const stage = d.pre_stage;
+  const label = stage === 'pretrade' ? 'Trade window' : stage === 'gate' ? 'Ready to bid'
+    : 'Retentions';
+  const waiting = d.waiting_on || [];
+  const lock = stage === 'pretrade' ? 'Close trades'
+    : (stage === 'retain' || stage === 'preretain') ? 'Lock retentions' : null;
+  const free = (info.cpuFranchises || []);
+  const keep = document.activeElement && bar.contains(document.activeElement);
+  bar.classList.remove('hide');
+  if (keep) return;                          // never redraw a select under the cursor
+  bar.innerHTML = `
+    <div class="pb-main">
+      <span class="pb-stage">Before the bidding · ${label}</span>
+      <span class="pb-note">No clock. ${waiting.length && stage !== 'gate'
+        ? `Waiting on ${esc(waiting.join(', '))}.` : ''} The bidding starts when the host
+        presses Start bidding.${info.scheduled ? ' ' + esc(info.scheduled) + '.' : ''}</span>
+    </div>
+    <div class="pb-acts">
+      ${d.you && free.length ? `<select id="aucPreSwitch" aria-label="Move to a free franchise">
+          <option value="">Move to…</option>${free.map(f => `<option value="${f}">${f}</option>`).join('')}
+        </select><button class="act minor" onclick="preSwitch(this)">Move</button>` : ''}
+      ${host && info.people && info.people.length ? `<select id="aucPreKick" aria-label="Remove a player">
+          <option value="">Remove…</option>${info.people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.franchise ? ' · ' + p.franchise : ''}</option>`).join('')}
+        </select><button class="act minor" onclick="preKick(this)">Remove</button>` : ''}
+      ${host && lock ? `<button class="act" onclick="preLock(this)">${lock}</button>` : ''}
+      ${host ? `<button class="act lead" onclick="preStartBidding(this)">Start bidding</button>` : ''}
+    </div>`;
+}
+async function preLock(ctrl){
+  ctrl.disabled = true;
+  try { await window.roomAuctionPost('lock', {stage: A.pre_stage}); }
+  catch(e){ slip(e.message); }
+  finally { ctrl.disabled = false; }
+}
+async function preStartBidding(ctrl){
+  const waiting = (A && A.pre_stage !== 'gate' && A.waiting_on) || [];
+  if (waiting.length && !confirm(`${waiting.join(', ')} ${waiting.length === 1 ? 'has' : 'have'} not finished. `
+      + `Anyone who has not chosen keeps what a computer team would. Start the bidding now?`)) return;
+  ctrl.disabled = true;
+  try { await window.roomAuctionPost('bid-start', {}); }
+  catch(e){ slip(e.message); }
+  finally { ctrl.disabled = false; }
+}
+async function preSwitch(ctrl){
+  const short = $('#aucPreSwitch').value;
+  if (!short) return;
+  ctrl.disabled = true;
+  try { await window.roomPreSwitch(short); }
+  catch(e){ slip(e.message); }
+  finally { ctrl.disabled = false; }
+}
+async function preKick(ctrl){
+  const sel = $('#aucPreKick');
+  const id = sel.value;
+  if (!id) return;
+  const name = sel.options[sel.selectedIndex].textContent;
+  if (!confirm(`Remove ${name}? Their franchise goes back to a computer team.`)) return;
+  ctrl.disabled = true;
+  try { await window.roomPreKick(id); }
+  catch(e){ slip(e.message); }
+  finally { ctrl.disabled = false; }
+}
+
 // The seconds left on the current stage: frozen at what was left while paused.
 function stageLeft(){ return A && A.paused ? A.paused_left : window.roomAuctionDeadline(); }
 async function togglePause(ctrl){
@@ -1305,6 +1395,23 @@ function renderRetain(){
       <div><b>${Math.min(A.rtm_cards ?? A.rtm_places, A.rtm_places - RETAIN.length)}</b><span>Right to Match cards</span></div>
     </div>`;
   $('#aucRetainBtn').disabled = RETAIN.length === 0;
+  if (AUCTION_ROOM && A.pre_auction){                       // [A363]
+    $('#aucRetainBtn').textContent = 'Save my retentions';
+    preCancelButton($('#aucRetainBtn'));
+  }
+}
+
+// [A363] Leave a reopened retention as it was.
+function preCancelButton(after){
+  const old = document.getElementById('aucPreCancel');
+  if (!EDITING_RETAIN){ if (old) old.remove(); return; }
+  if (old || !after) return;
+  const b = document.createElement('button');
+  b.id = 'aucPreCancel';
+  b.className = 'act';
+  b.textContent = 'Keep what I had';
+  b.onclick = () => { EDITING_RETAIN = false; apply(A, false); };
+  after.parentNode.appendChild(b);
 }
 
 // --- retentions before a Pro mini room's auction [A350] --------------------------------------
@@ -1363,7 +1470,8 @@ function renderPreRetain(){
       <h2 class="auc-title">Shape your <span>squad</span></h2>
       <p class="auc-lede">Release anyone: his salary goes back into your purse and he goes into
         the auction. Re-sign a player your franchise let go after 2026, at his 2026 salary.
-        Choices are sealed, and running out of time keeps everyone. <b id="preClock">—</b></p>
+        ${A.pre_auction ? 'Choices are sealed, and you can change them until the host starts the bidding.'
+          : 'Choices are sealed, and running out of time keeps everyone.'} <b id="preClock">—</b></p>
     </div>
     <div class="auc-retain">
       <div class="col">
@@ -1386,8 +1494,9 @@ function renderPreRetain(){
         ${t.reserve ? `<div class="note">${cr(t.reserve)} of it is kept back to reach ${p.squad_min} players at ${cr(p.min_price)} each.</div>` : ''}
         ${t.problems.length ? `<div class="trd-errors">${t.problems.map(e => `<div>✕ ${esc(e)}</div>`).join('')}</div>` : ''}
         <div class="foot-actions">
-          <button class="act lead" onclick="submitPre(this)" ${t.problems.length ? 'disabled' : ''}>Confirm and go to the auction</button>
+          <button class="act lead" onclick="submitPre(this)" ${t.problems.length ? 'disabled' : ''}>${A.pre_auction ? 'Save my retentions' : 'Confirm and go to the auction'}</button>
           <button class="act" onclick="submitPre(this, true)">Keep everyone</button>
+          ${A.pre_auction && EDITING_RETAIN ? `<button class="act" onclick="EDITING_RETAIN=false; apply(A, false)">Keep what I had</button>` : ''}
         </div>
       </div>
     </div>`;
@@ -1402,6 +1511,7 @@ function submitPre(ctrl, nobody){
     try {
       const body = nobody ? {release: [], resign: []}
         : {release: [...PRE.release], resign: [...PRE.resign]};
+      EDITING_RETAIN = false;
       const d = await window.roomAuctionPost('pre-retain', body);
       if (d) await apply(d, false);
     } catch(e){ slip(e.message); }
@@ -1422,9 +1532,10 @@ function toggleRetain(index){
 }
 
 function confirmRetain(ctrl, nobody){
-  busyClick(ctrl, 'Opening the auction…', async () => {
+  busyClick(ctrl, A && A.pre_auction ? 'Saving…' : 'Opening the auction…', async () => {
     try {
       const picks = nobody ? [] : RETAIN;
+      EDITING_RETAIN = false;
       const d = AUCTION_ROOM ? await window.roomAuctionPost('retain', {picks})
         : await api(`/api/auction/${A.state}/retain`, {method: 'POST', retry: true,
             headers: {'Content-Type': 'application/json'}, body: JSON.stringify({picks})});
@@ -1691,6 +1802,11 @@ let PHASE_TICK = null;
 function stopPhaseClock(){ if (PHASE_TICK){ clearInterval(PHASE_TICK); PHASE_TICK = null; } }
 function startPhaseClock(sel, urgentAt, fmt){
   stopPhaseClock();
+  if (A && A.pre_auction){                // [A363] no clock before the bidding
+    const el = $(sel);
+    if (el){ el.textContent = 'No clock.'; el.classList.remove('urgent'); }
+    return;
+  }
   const draw = () => {
     const el = $(sel);
     if (!el || !window.roomAuctionDeadline) return;
@@ -2024,7 +2140,30 @@ function renderWait(){
   const who = d.waiting_on && d.waiting_on.length ? d.waiting_on.join(', ') : 'the room';
   el.textContent = d.phase === 'complete'
     ? 'The auction is over. The season is about to start.'
+    : d.pre_auction && d.phase === 'gate'
+    ? 'Everyone is in. The bidding starts when the host presses Start bidding.'
+    : d.pre_auction ? `Your choices are in. Waiting on ${who}. Nothing is timed until the bidding starts.`
     : `Waiting on ${who}…`;
+  // [A363] A retention already made can be reopened until the bidding starts.
+  let change = document.getElementById('aucChangeRetain');
+  const canChange = d.pre_auction && (d.your_retention != null || (d.pre_retain && d.pre_retain.submitted));
+  if (!canChange && change) change.remove();
+  if (canChange && !change){
+    change = document.createElement('button');
+    change.id = 'aucChangeRetain';
+    change.className = 'act';
+    change.textContent = 'Change my retentions';
+    change.onclick = () => {
+      EDITING_RETAIN = true;
+      if (A.your_retention) RETAIN = [...A.your_retention];
+      if (A.pre_retain){
+        PRE.release = new Set(A.pre_retain.release || []);
+        PRE.resign = new Set(A.pre_retain.resign || []);
+      }
+      apply(A, false);
+    };
+    el.after(change);
+  }
   reportButton(el);
   ssRender('aucWait', d.squad_final);   // [A353] only once the squad is final
 }

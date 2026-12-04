@@ -274,6 +274,23 @@ PRESENCE_HEARTBEAT_MINUTES = 5
 # a longer turn, they just stop losing the last second of it.
 CLOCK_GRACE_S = 2.0
 
+# [A363] The pre-auction stage. A mega or Pro mini room the host opens under this flow
+# starts its move log with PRE_MARK; its retentions (and a mini room's trades) then run with
+# no clock, and the first lot waits for a BID_START move, which only the host records. A
+# room started before A363 has no mark and keeps its timed flow, so nothing in flight moves.
+PRE_MARK = "pre"
+BID_START = "bid_start"
+
+
+def pre_flow(room) -> bool:
+    return bool(room.moves) and room.moves[0].get("k") == PRE_MARK
+
+
+def in_pre_auction(room) -> bool:
+    """Opened, and the bidding not yet started: no clock runs, people may still join."""
+    return (room.status == "auctioning" and pre_flow(room)
+            and not any(m.get("k") == BID_START for m in room.moves))
+
 
 def _sweep_stale_rooms(conn) -> None:
     """Two rules, one statement. Every room ages out after ROOM_TTL_HOURS whatever it was
@@ -543,12 +560,21 @@ def join_room(conn, code: str, name: str, deck: Deck,
               kit: dict | None = None, kit_premium_ok: bool = False) -> tuple[Room, str]:
     name = clean_player_name(name)
     room = _load_room(conn, code)
-    if room.status != "lobby":
+    franchise = None
+    if in_pre_auction(room):
+        # [A363] Until the bidding starts a newcomer takes over a franchise a computer team
+        # holds -- the first in the usual order; they may switch to another one still free.
+        cpu = _free_cpu_seat(room)
+        if cpu is None:
+            raise RoomError("every franchise has a person already")
+        franchise = room.players[cpu].franchise
+        _remove_seat(conn, room, code, cpu)
+    elif room.status != "lobby":
         raise RoomError("this room has already started")
-    if room.full:
+    elif room.full:
         raise RoomError("this room is full")
     player_id = secrets.token_urlsafe(8)
-    room.players[player_id] = RoomPlayer(player_id, name, is_cpu=False)
+    room.players[player_id] = RoomPlayer(player_id, name, is_cpu=False, franchise=franchise)
     room.players[player_id].kit = _arriving_kit(room, player_id, kit, kit_premium_ok)
     _save_room(conn, room)
     return room, player_id
@@ -635,13 +661,29 @@ def choose_franchise(conn, code: str, player_id: str, short: str) -> Room:
     room = _load_room(conn, code)
     if room.game == "draft":
         raise RoomError("only an auction room has franchises")
-    if room.status != "lobby":
+    if room.status != "lobby" and not in_pre_auction(room):
         raise RoomError("franchises are chosen in the lobby")
     if player_id not in room.players:
         raise RoomError("you are not seated in this room")
     if short not in {s for s, _ in FRANCHISES}:
         raise RoomError(f"unknown franchise {short!r}")
-    if any(p.franchise == short and pid != player_id for pid, p in room.players.items()):
+    holder = next((pid for pid, p in room.players.items()
+                   if p.franchise == short and pid != player_id), None)
+    if in_pre_auction(room):
+        # [A363] Only to a franchise a computer team holds, and only before you have traded:
+        # a retention made for your old franchise is simply set aside.
+        if holder is None or not room.players[holder].is_cpu:
+            raise RoomError(f"{short} is already taken")
+        _refuse_if_traded(room, player_id, "change franchise")
+        old = room.players[player_id].franchise
+        _remove_seat(conn, room, code, holder)
+        conn.execute("update room_players set franchise = %s where room_code = %s "
+                     "and player_id = %s", (short, code, player_id))
+        room.players[player_id].franchise = short
+        _add_cpu_seat(room, old)
+        _save_room(conn, room)
+        return room
+    if holder is not None:
         raise RoomError(f"{short} is already taken")
     room.players[player_id].franchise = short
     _save_room(conn, room)
@@ -991,10 +1033,15 @@ def list_open_rooms(conn) -> list[OpenRoom]:
                coalesce((select name from room_players
                           where room_code = r.code and player_id = r.host_id),
                         r.spectators ->> r.host_id) as host_name,
-               (select count(*) from room_players where room_code = r.code) as seats_filled,
+               (select count(*) from room_players
+                 where room_code = r.code and not is_cpu) as seats_filled,
                r.game, r.trades, r.pro, extract(epoch from r.scheduled_at)
           from rooms r
-         where r.is_open and r.status = 'lobby'
+         where r.is_open
+           and (r.status = 'lobby'
+                -- [A363] still joinable: opened into the pre-auction stage, no bidding yet
+                or (r.status = 'auctioning' and r.moves -> 0 ->> 'k' = 'pre'
+                    and not r.moves @> '[{"k": "bid_start"}]'::jsonb))
            and (r.updated_at > now() - make_interval(mins => %s)
                 or r.scheduled_at > now() - make_interval(hours => %s))
          order by r.updated_at desc
@@ -1024,6 +1071,50 @@ def _remove_seat(conn, room: Room, code: str, target_id: str) -> None:
                  (code, target_id))
 
 
+def _free_cpu_seat(room: Room) -> str | None:
+    """[A363] The computer seat a newcomer takes over: the first franchise in the usual order
+    that a computer team holds."""
+    from game.auction import FRANCHISES
+    for short, _name in FRANCHISES:
+        for pid, p in room.players.items():
+            if p.is_cpu and p.franchise == short:
+                return pid
+    return None
+
+
+def _add_cpu_seat(room: Room, short: str) -> None:
+    from game.auction import FRANCHISES
+    cpu_id = f"__cpu_{short}__"
+    room.players[cpu_id] = RoomPlayer(cpu_id, dict(FRANCHISES)[short], is_cpu=True,
+                                      franchise=short)
+
+
+def _refuse_if_traded(room: Room, player_id: str, what: str) -> None:
+    """[A363] Trade moves are a sequence -- offers are numbered, answers name a number -- so
+    a seat that has made, answered or been offered a trade cannot leave or move franchise
+    without changing what every later move means. Retentions are a set, and are dropped."""
+    for m in room.moves:
+        if m.get("k") in ("retain", "pre_retain", PRE_MARK):
+            continue
+        if player_id in (m.get("seat"), m.get("to")):
+            raise RoomError(f"a player who has traded before the auction can't {what}")
+
+
+def _free_seat(conn, room: Room, code: str, player_id: str) -> None:
+    """A seat leaves: in the lobby it is simply gone; [A363] before the bidding its
+    franchise goes back to a computer team."""
+    if in_pre_auction(room):
+        _refuse_if_traded(room, player_id, "leave")
+        short = room.players[player_id].franchise
+        if room.legends:
+            room.legends.pop(player_id, None)
+        _remove_seat(conn, room, code, player_id)
+        _add_cpu_seat(room, short)
+        _save_room(conn, room)
+        return
+    _remove_seat(conn, room, code, player_id)
+
+
 def leave_room(conn, code: str, player_id: str) -> Room:
     """A non-host seat leaving the LOBBY is actually freed here, not just abandoned
     client-side. Without this, a seat lingered forever, and rejoining under the same
@@ -1033,13 +1124,13 @@ def leave_room(conn, code: str, player_id: str) -> Room:
     inactive human's turn already times out into an auto-pick -- there is no seat to
     free."""
     room = _load_room(conn, code)
-    if room.status != "lobby":
+    if room.status != "lobby" and not in_pre_auction(room):
         raise RoomError("a seat can only be freed while the room is still in its lobby")
     if player_id == room.host_id:
         raise RoomError("the host can't leave -- there's no one to hand the room off to")
     if player_id not in room.players:
         raise RoomError("you are not seated in this room")
-    _remove_seat(conn, room, code, player_id)
+    _free_seat(conn, room, code, player_id)
     return room
 
 
@@ -1052,13 +1143,13 @@ def kick_player(conn, code: str, host_id: str, target_id: str) -> Room:
     room = _load_room(conn, code)
     if host_id != room.host_id:
         raise RoomError("only the host can remove another seat")
-    if room.status != "lobby":
-        raise RoomError("a seat can only be removed while the room is still in its lobby")
+    if room.status != "lobby" and not in_pre_auction(room):
+        raise RoomError("a seat can only be removed before the bidding starts")
     if target_id == room.host_id:
         raise RoomError("the host can't be removed")
-    if target_id not in room.players:
+    if target_id not in room.players or room.players[target_id].is_cpu:
         raise RoomError("that seat is not in this room")
-    _remove_seat(conn, room, code, target_id)
+    _free_seat(conn, room, code, target_id)
     return room
 
 
@@ -1529,6 +1620,8 @@ def room_state(conn, code: str, deck: Deck) -> Room:
         with outside_transaction(conn):
             _touch_room(conn, room)
     if room.status == "auctioning":
+        if in_pre_auction(room):
+            return room                   # [A363] no clock before the host starts the bidding
         # `turn_started_at` is a DEADLINE in an auction room, not a start time.
         if time.time() <= room.turn_started_at + CLOCK_GRACE_S:
             return room
@@ -1671,7 +1764,7 @@ def host_away(room: Room, now: float | None = None) -> bool:
     """A scheduled room whose time is HOST_GRACE_S past, still in its lobby, whose host has
     not been seen for HOST_AWAY_S: the host has not turned up."""
     now = time.time() if now is None else now
-    if room.status != "lobby" or room.scheduled_at is None:
+    if (room.status != "lobby" and not in_pre_auction(room)) or room.scheduled_at is None:
         return False
     if now < room.scheduled_at + HOST_GRACE_S:
         return False

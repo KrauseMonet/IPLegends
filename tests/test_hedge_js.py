@@ -266,8 +266,11 @@ def test_the_room_page_resends_polls_and_only_the_moves_it_already_retries():
     assert sorted(re.findall(r"'([\w-]+)'", retryable)) == sorted(
         ["bid", "limit", "pass", "rtm", "offer", "answer", "withdraw", "ready",
          "pause",         # [A249] a repeat pause or resume is a no-op on the server
-         "pre-retain"])   # [A350] the same retention again is ignored, a different one refused
-    for unsafe in ("fill", "twelve", "retain"):
+         "lock",          # [A363] it names the stage, so a repeat never locks the next one
+         "bid-start"])    # [A363] once the bidding has started a repeat is refused
+    # [A363] A retention before the bidding can now be changed, so a delayed copy of an
+    # older one could overwrite a newer one: neither kind is resent.
+    for unsafe in ("fill", "twelve", "retain", "pre-retain"):
         assert f"'{unsafe}'" not in retryable
 
 

@@ -160,3 +160,16 @@ def harder_off(request, monkeypatch):
     monkeypatch.setattr(career, "EARN_ON", on)
     monkeypatch.setattr(career, "DECLINE_ON", on)
     monkeypatch.setattr(career, "TRAPS_ON", on)          # [A295] the traps, likewise
+
+
+@pytest.fixture(autouse=True)
+def pre_auction_off(request, monkeypatch):
+    """The untimed pre-auction stage (A363) waits for the host before the first lot, which a
+    hand-driven room from before it never does. Off for every test except a module that
+    sets `PRE_AUCTION_TESTS = True` (`test_room_pre_auction.py`); rooms opened without it
+    keep the timed flow, which is also how a room opened before A363 plays."""
+    if getattr(request.module, "PRE_AUCTION_TESTS", False):
+        return
+    from web import room_auction
+
+    monkeypatch.setattr(room_auction, "PRE_AUCTION_ON", False)

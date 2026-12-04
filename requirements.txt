@@ -1,4 +1,8 @@
-fastapi>=0.141.1
-pydantic>=2.8
-psycopg[binary]>=3.2
-python-dotenv>=1.0
+# Pinned to uv.lock [A367]: an open range let Vercel install FastAPI 0.165,
+# whose built-in telemetry crashed every request.
+fastapi==0.141.1
+starlette==1.3.1
+pydantic==2.13.4
+pydantic-core==2.46.4
+psycopg[binary]==3.3.4
+python-dotenv==1.2.2

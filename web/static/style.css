@@ -5858,3 +5858,64 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 .ah-tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--ink-2)}
 .ah-tag .ah-chip{width:18px;height:18px}
 .ah-reg-note{font-size:12px;line-height:1.45;color:var(--muted);white-space:pre-line}
+
+/* --- the 2027 lot card [A359] -----------------------------------------------------------
+   Facts only (A298). --team/--team-deep/--team-ink come inline from the server: his 2026
+   club's colours, else his country's. */
+#aucCard.mc{border-top:4px solid var(--team);padding-top:0;
+  background:
+    linear-gradient(180deg,color-mix(in srgb,var(--team-deep) 85%,transparent),transparent 210px),
+    radial-gradient(520px 240px at 100% 0%,color-mix(in srgb,var(--team) 24%,transparent),transparent 70%),
+    var(--panel)}
+.mc .auc-card-wm{top:18px;bottom:auto;right:-18px;height:200px;opacity:.12}
+#aucCard .mc-wm{position:absolute;right:-8px;top:34px;font-family:var(--display);font-size:150px;line-height:1;
+  color:var(--team);opacity:.08;pointer-events:none;letter-spacing:-.02em}
+.mc-band{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 -24px 14px;padding:9px 24px;
+  background:color-mix(in srgb,var(--team) 16%,transparent);border-bottom:1px solid color-mix(in srgb,var(--team) 30%,transparent);
+  font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--team-ink)}
+.mc-band .auc-tag{background:rgba(5,11,26,.35)}
+.mc-band .auc-tag:first-of-type{margin-left:auto}
+.mc-code{background:var(--team);color:var(--bg);font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:.08em}
+.mc .auc-card-name{margin:0 0 8px;text-shadow:0 2px 18px rgba(0,0,0,.35)}
+.mc-role{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--ink-2);font-size:13.5px}
+.mc-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0 14px}
+.mc-facts > div{background:rgba(5,11,26,.45);border:1px solid color-mix(in srgb,var(--team) 22%,var(--line));
+  border-radius:9px;padding:9px 11px 8px;min-width:0}
+.mc-facts b{display:flex;align-items:center;gap:6px;font-family:var(--display);font-weight:400;
+  font-size:26px;line-height:1;color:var(--ink)}
+.mc-facts span{display:block;margin-top:4px;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-club-crest{height:24px;width:26px;object-fit:contain}
+.mc-facts i{display:block;font-style:normal;font-size:10.5px;color:var(--ink-3);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-figs{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px;margin:2px 0 4px}
+.mc-figs th{font-family:var(--mono);font-weight:500;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--ink-3);text-align:right;padding:0 6px 6px;border-bottom:1px solid var(--line-strong)}
+.mc-figs td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--line);color:var(--ink)}
+.mc-figs th.mc-comp,.mc-figs td.mc-comp{text-align:left;padding-left:0}
+.mc-figs td.mc-comp b{display:block;font-weight:600;font-size:12.5px}
+.mc-figs td.mc-comp b i{font-style:normal;color:var(--ink-3);font-weight:500}
+.mc-figs td.mc-comp span{display:block;font-size:11px;color:var(--ink-3);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;max-width:22ch}
+.mc-figs tr.ipl td{background:color-mix(in srgb,var(--team) 10%,transparent)}
+.mc-figs tr.ipl td.mc-comp b{color:var(--team-ink)}
+.mc-dash{color:var(--ink-3)}
+.mc-more{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);margin-top:4px}
+.mc .auc-card-note{margin-top:12px}
+.mc .auc-card-base{display:inline-block;border:1px solid color-mix(in srgb,var(--team) 40%,var(--line-strong));
+  border-radius:7px;padding:7px 12px;background:rgba(5,11,26,.4)}
+@media (max-width:900px){
+  .mc-band{margin:0 -16px 12px;padding:8px 16px}
+  .mc-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mc-facts b{font-size:22px}
+  .mc-figs{font-size:12.5px}
+  .mc-figs .x{display:none}
+  .mc-figs th,.mc-figs td{padding-left:4px;padding-right:4px}
+  .mc .auc-card-wm{height:140px}
+  .mc-wm{font-size:110px}
+}
+/* [A359] On a phone the closing banner sat over the base price, the one figure a bidder
+   reads at that moment (seen at 375px). It moves to the top band: never over the name. */
+@media (max-width:560px){
+  .auc-closing{top:8px;bottom:auto;right:10px;font-size:17px}
+}

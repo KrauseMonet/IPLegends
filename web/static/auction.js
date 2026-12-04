@@ -664,6 +664,100 @@ function miniLine(c){
   return bits.length ? `<em class="auc-o-line">${bits.join(' · ')}</em>` : statusTag(c, true);
 }
 
+// --- the 2027 lot card [A359] ---------------------------------------------------------
+// Facts only, no rating (A298): what the BCCI's list says of the player and his figures as
+// counts, in his 2026 club's colours or, with no club, his country's (the server picks).
+
+function miniTint(col){
+  return col ? `--team:${col.team};--team-deep:${col.deep};--team-ink:${col.ink}` : '';
+}
+
+const MINI_STYLE = {
+  'RIGHT ARM Off Spin': 'Off-spin', 'RIGHT ARM Leg Spin': 'Leg-spin',
+  'LEFT ARM Slow Orthodox': 'Left-arm orthodox', 'LEFT ARM Unorthodox': 'Left-arm wrist-spin',
+};
+function miniBowling(text){
+  if (!text) return '';
+  if (MINI_STYLE[text]) return MINI_STYLE[text];
+  const m = /^(RIGHT|LEFT) ARM (.+)$/i.exec(text);
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}-arm ${m[2].toLowerCase().replace(/ /g, '-')}`
+           : text;
+}
+const MINI_ROLE = {BATTER: 'Batter', BOWLER: 'Bowler', 'ALL-ROUNDER': 'All-rounder', WICKETKEEPER: 'Wicketkeeper'};
+
+// Which columns a player's table shows, and in what order: his own discipline first.
+function miniColumns(p){
+  const f = p.figures || [];
+  const bat = f.some(r => r.balls > 0), bowl = f.some(r => r.bowled >= 6);
+  const B = ['runs', 'sr', 'hs'], W = ['wkts', 'econ', 'best'];
+  if (p.specialism === 'BOWLER') return [...(bowl ? W : []), ...(bat ? B : [])];
+  return [...(bat ? B : []), ...(bowl ? W : [])];
+}
+const MINI_HEAD = {runs: 'Runs', sr: 'SR', hs: 'HS', wkts: 'Wkts', econ: 'Econ', best: 'Best'};
+function miniCell(r, col){
+  const dash = '<span class="mc-dash">–</span>';
+  switch (col){
+    case 'runs': return r.balls ? r.runs : dash;
+    case 'sr':   return r.balls ? (100 * r.runs / r.balls).toFixed(0) : dash;
+    case 'hs':   return r.inn && r.balls ? `${r.hs}${r.hs_no ? '*' : ''}` : dash;
+    case 'wkts': return r.bowled ? r.wkts : dash;
+    case 'econ': return r.bowled >= 6 ? (6 * r.conceded / r.bowled).toFixed(2) : dash;
+    case 'best': return r.best || dash;
+  }
+  return '';
+}
+const MINI_ROWS_SHOWN = 6;      // the most any player on the 2027 list carries
+function miniFigures(p){
+  const cols = miniColumns(p), rows = (p.figures || []).slice(0, MINI_ROWS_SHOWN);
+  if (!cols.length || !rows.length) return '';
+  // on a phone the table keeps runs, SR, wickets and economy (`x` columns fold away)
+  const x = c => (c === 'hs' || c === 'best') ? ' class="x"' : '';
+  const more = (p.figures || []).length - rows.length;
+  return `<table class="mc-figs"><thead><tr><th class="mc-comp">Recent T20</th><th>M</th>${
+      cols.map(c => `<th${x(c)}>${MINI_HEAD[c]}</th>`).join('')}</tr></thead><tbody>${
+    rows.map(r => `<tr class="${r.comp === 'ipl' ? 'ipl' : ''}"><td class="mc-comp"><b>${esc(r.label)} ${
+        r.season === 'career' ? '<i>career</i>' : esc(r.season)}</b>${
+        r.team ? `<span>${esc(r.team)}</span>` : ''}</td><td${r.season === 'career'
+          ? ' title="T20Is in the Cricsheet records we hold, which can miss a few"' : ''}>${r.m}</td>${
+        cols.map(c => `<td${x(c)}>${miniCell(r, c)}</td>`).join('')}</tr>`).join('')}</tbody></table>${
+    more > 0 ? `<div class="mc-more">+${more} more</div>` : ""}`;
+}
+
+function miniCardHtml(lot, c){
+  const p = lot.profile, st = p.status && CARD_STATUS[p.status];
+  const caps = p.test + p.odi + p.t20i;
+  const intl = caps
+    ? `<b>${p.t20i}</b><span>T20Is</span>${p.test || p.odi ? `<i>${p.test} Tests · ${p.odi} ODIs</i>` : ''}`
+    : `<b>–</b><span>${p.capped === 'Associate' ? 'Associate' : 'Uncapped'}</span>`;
+  const club = p.team_2026
+    ? `<b class="mc-club">${crestImg(p.crest, 'mc-club-crest')}${esc(p.team_2026)}</b><span>${
+        p.status === 'played' ? 'Played' : 'Did not play'}</span>`
+    : `<b>–</b><span>No 2026 club</span>`;
+  const roleBits = [MINI_ROLE[p.specialism] || '', p.batting === 'LHB' ? 'Left-hand bat' : p.batting ? 'Right-hand bat' : '',
+                    miniBowling(p.bowling)].filter(Boolean);
+  const figures = miniFigures(p);
+  // with a table to read, the note keeps only its first line: why the player is here
+  const note = lot.note ? (figures ? lot.note.split('\n')[0] : lot.note) : '';
+  return `
+    ${p.crest ? `<img class="auc-card-wm" src="${p.crest}" alt="">` : `<span class="mc-wm">${esc(p.code)}</span>`}
+    <div class="mc-band">
+      <span class="mc-code">${esc(p.code)}</span><span>${esc(p.country)}${p.state ? ` · ${esc(p.state)}` : ''}</span>
+      ${c.overseas ? '<span class="auc-tag os">Overseas</span>' : ''}
+      ${st ? `<em class="auc-tag st-${p.status}" title="${esc(st.long)}">${esc(st.short)}</em>` : ''}
+    </div>
+    <div class="auc-card-name">${esc(c.name)}</div>
+    <div class="mc-role">${ICON[c.kind] || ''}${keeperBadge(c)}<span>${roleBits.map(esc).join(' · ')}</span></div>
+    <div class="mc-facts">
+      <div><b>${p.age != null ? Math.floor(p.age) : '–'}</b><span>Age</span></div>
+      <div><b>${p.ipl}</b><span>IPL matches</span></div>
+      <div>${intl}</div>
+      <div>${club}</div>
+    </div>
+    ${figures}
+    ${note ? `<div class="auc-card-note">${esc(note)}</div>` : ''}
+    <div class="auc-card-base">Base price <b>${cr(lot.base)}</b></div>`;
+}
+
 // --- the floor ---------------------------------------------------------------------------
 
 function renderFloor(){
@@ -679,8 +773,14 @@ function renderFloor(){
   // The lot wears the colours of the season it comes from -- Pietersen 2012 is a Delhi
   // Daredevils lot whoever ends up buying him.
   const card = $('#aucCard');
-  card.className = card.className.replace(/\bcrest-[A-Z]+\b/g, '').trim() + ' ' + crestClass(c.crest);
-  card.innerHTML = `
+  card.className = card.className.replace(/\bcrest-[A-Z]+\b/g, '').replace(/\bmc\b/g, '').trim()
+                   + ' ' + crestClass(c.crest);
+  card.removeAttribute('style');
+  if (d.mini && lot.profile){
+    card.classList.add('mc');
+    card.style.cssText = miniTint(lot.profile.colours);
+    card.innerHTML = miniCardHtml(lot, c);
+  } else card.innerHTML = `
     ${c.crest ? `<img class="auc-card-wm" src="${c.crest}" alt="">` : ''}
     <div class="auc-card-top">
       <div>

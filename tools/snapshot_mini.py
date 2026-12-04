@@ -22,8 +22,8 @@ from game.mini2027 import Preset, build_preset
 from tools.snapshot_deck import _card_doc, _card_from, deck_from, read_document
 
 SNAPSHOT = pathlib.Path(__file__).resolve().parent.parent / "data" / "mini2027.json.gz"
-FORMAT_VERSION = 5      # [A298] status; [A346] salaries and released players; [A348] capped;
-                        # [A356] the official list and its sets
+FORMAT_VERSION = 6      # [A298] status; [A346] salaries and released players; [A348] capped;
+                        # [A356] the official list and its sets; [A359] profiles and figures
 
 
 def build(with_released: bool = True) -> Preset:
@@ -51,7 +51,7 @@ def to_document(p: Preset) -> dict:
         "ages": p.ages, "debutants": sorted(p.debutants), "notes": p.notes,
         "status": p.status, "salary": p.salary, "capped": sorted(p.capped),
         "released": {s: [[_card_doc(c), pay] for c, pay in cs] for s, cs in sorted(p.released.items())},
-        "sets": p.sets,
+        "sets": p.sets, "profiles": p.profiles, "figures": p.figures,
     }
 
 
@@ -63,7 +63,7 @@ def from_document(d: dict) -> Preset:
         ages=d["ages"], debutants=frozenset(d["debutants"]), notes=d["notes"],
         status=d["status"], salary=d["salary"], capped=frozenset(d["capped"]),
         released={s: [(_card_from(c), pay) for c, pay in cs] for s, cs in d["released"].items()},
-        sets=d["sets"],
+        sets=d["sets"], profiles=d["profiles"], figures=d["figures"],
     )
 
 

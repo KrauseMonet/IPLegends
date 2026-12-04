@@ -112,9 +112,11 @@ def season_label(raw) -> str:
     return str(raw).replace("/", "-")
 
 
-def scan(path: Path, key: str):
-    """(per-(person, season) Lines, names[person], teams[(person, season)], positions[person],
-    t20i team[person]) for one archive."""
+def scan(path: Path, key: str, by_date: bool = False):
+    """(per-(person, season) Lines, names[person], positions[person]) for one archive.
+
+    `by_date` takes the season from the match date, never `info.season` -- the IPL's rule
+    (CLAUDE.md: the archive's own season labels are unusable)."""
     lines: dict[tuple[str, str], Line] = collections.defaultdict(Line)
     names: dict[str, set[str]] = collections.defaultdict(set)
     positions: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
@@ -126,7 +128,8 @@ def scan(path: Path, key: str):
             info = m["info"]
             if info.get("gender", "male") != "male":
                 continue
-            season = str(info.get("season", info["dates"][0][:4]))
+            season = (str(info["dates"][0])[:4] if by_date
+                      else str(info.get("season", info["dates"][0][:4])))
             reg = info.get("registry", {}).get("people", {})
             date = info["dates"][0]
             for team, players in info.get("players", {}).items():
@@ -194,6 +197,20 @@ def scan(path: Path, key: str):
                 if (w, -r) > (ln.best[0], -ln.best[1]):
                     ln.best = (w, r)
     return lines, names, positions
+
+
+# [A359] The IPL archive every other figure on the site was measured from, read for the
+# 2026 season alone: a player who played it shows that season beside his other cricket.
+IPL_SEASON = "2026"
+IPL_LABEL = "IPL"
+
+
+def ipl_lines(path: Path | None = None) -> dict[tuple[str, str], Line]:
+    """(person, '2026') -> his IPL 2026 Line, the season taken from the match dates. Kept
+    out of `load`'s names and positions, which describe cricket OUTSIDE the IPL."""
+    from etl.download import ARCHIVES
+    lines, _names, _pos = scan(path or data_dir() / ARCHIVES["ipl"], "ipl", by_date=True)
+    return {k: ln for k, ln in lines.items() if k[1] == IPL_SEASON}
 
 
 def load(fresh: Path = FRESH):
@@ -272,7 +289,7 @@ STAT_COLUMNS = ["sr", "name", "cricsheet_id", "comp", "label", "season", "team",
 
 def _stat_row(row, pid, key, season, ln: Line) -> dict:
     return {"sr": row["sr"], "name": row["name"], "cricsheet_id": pid, "comp": key,
-            "label": COMPETITIONS[key][1], "season": season_label(season), "team": ln.team,
+            "label": IPL_LABEL if key == "ipl" else COMPETITIONS[key][1], "season": season_label(season), "team": ln.team,
             "last": ln.last, "matches": len(ln.matches), "innings": ln.innings, "runs": ln.runs,
             "balls": ln.balls, "outs": ln.outs, "high": ln.high,
             "high_not_out": "yes" if ln.high_not_out else "", "fifties": ln.fifties,
@@ -280,10 +297,14 @@ def _stat_row(row, pid, key, season, ln: Line) -> dict:
             "conceded": ln.conceded, "best": f"{ln.best[0]}/{ln.best[1]}" if ln.best[0] else ""}
 
 
-def stat_rows(row: dict, pid: str, comps: dict) -> list[dict]:
-    """What the page may show of one player: his latest SMAT season (2024-25 or later), each
-    league season with a match in the past year, and his T20I career as one line."""
+def stat_rows(row: dict, pid: str, comps: dict, ipl: dict | None = None) -> list[dict]:
+    """What the page may show of one player: [A359] his IPL 2026 season if he batted or
+    bowled in it, his latest SMAT season (2024-25 or later), each league season with a match
+    in the past year, and his T20I career as one line."""
     out = []
+    ln = (ipl or {}).get((pid, IPL_SEASON))
+    if ln and (ln.balls or ln.balls_bowled):     # faced or bowled a ball, as a card needs
+        out.append(_stat_row(row, pid, "ipl", IPL_SEASON, ln))
     smat = sorted(((s, ln) for (p, s), ln in comps["sma"].items() if p == pid and s >= SMAT_FROM),
                   key=lambda x: x[0])
     if smat:
@@ -323,6 +344,7 @@ def main(argv: list[str] | None = None) -> None:
     if not rows:
         sys.exit("transcribe the official list first: uv run python -m etl.auction2027 --pdf PATH")
     comps, names, positions = load()
+    ipl = ipl_lines()
     ipl26 = ipl_positions(2026)                 # [A303] the thin-season band rule reads it
     links = []
     for r in rows:
@@ -340,7 +362,7 @@ def main(argv: list[str] | None = None) -> None:
     for r in rows:
         pid = cricsheet_id(final[r["sr"]])
         if pid:
-            stats.extend(stat_rows(r, pid, comps))
+            stats.extend(stat_rows(r, pid, comps, ipl))
     with STATS_CSV.open("w", newline="", encoding="utf-8") as f:
         import csv
         w = csv.DictWriter(f, fieldnames=STAT_COLUMNS)

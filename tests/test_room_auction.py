@@ -1446,6 +1446,11 @@ def test_a_mini_room_shows_no_rating_on_the_floor_or_the_finished_squads(deck, c
     floor = web_app._room_auction_out(load(conn, code), deck, host).model_dump()
     assert floor["mini"] and floor["ratings_hidden"] and floor["lot"]["card"]["status"]
     assert floor["lot"]["note"]
+    # [A359] the room's lot card carries the same facts as the single-player one
+    from tools.snapshot_mini import load_preset
+    pid = floor["lot"]["card"]["person_id"]
+    assert floor["lot"]["profile"]["figures"] == load_preset().figures[pid]
+    assert floor["lot"]["profile"]["colours"]["team"].startswith("#")
     _no_ratings(floor)
     room = run_to_the_end(conn, code, deck, clock)
     state = web_app._auction_room_state_out(room, deck, host).model_dump()
@@ -1455,6 +1460,7 @@ def test_a_mini_room_shows_no_rating_on_the_floor_or_the_finished_squads(deck, c
     code2, host2, _ = two_human_room(conn2, deck, clock)
     plain = web_app._room_auction_out(load(conn2, code2), deck, host2).model_dump()
     assert not plain["ratings_hidden"] and plain["lot"]["card"]["rating"] is not None
+    assert plain["lot"]["profile"] is None
 
 
 def test_a_mini_room_s_computer_teams_fill_as_the_single_player_ones_do(deck, clock, monkeypatch):

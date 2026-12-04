@@ -2599,6 +2599,57 @@ class AuctionLotOut(BaseModel):
     upcoming: list[str] = Field(description="the rest of this set, in order")
     note: str | None = Field(default=None, description="[A297] the 2027 auction: what this "
                              "player's card rests on -- a projection, or no IPL record")
+    profile: "MiniProfileOut | None" = Field(default=None, description="[A359] the 2027 "
+                                             "auction's lot card: the official list's facts, "
+                                             "his figures as counts, and his card's colours")
+
+
+class MiniFigureOut(BaseModel):
+    """[A359] One competition's figures, counts only (the page works out the rates)."""
+    comp: str
+    label: str
+    season: str
+    team: str = ""
+    m: int
+    inn: int
+    runs: int
+    balls: int
+    outs: int
+    hs: int
+    hs_no: bool
+    fifties: int
+    hundreds: int
+    wkts: int
+    bowled: int
+    conceded: int
+    best: str = ""
+
+
+class MiniColoursOut(BaseModel):
+    team: str
+    deep: str
+    ink: str
+
+
+class MiniProfileOut(BaseModel):
+    country: str
+    code: str
+    state: str = ""
+    batting: str = ""
+    bowling: str = ""
+    specialism: str = ""
+    team_2026: str = ""
+    crest: str | None = None
+    test: int = 0
+    odi: int = 0
+    t20i: int = 0
+    ipl: int = 0
+    capped: str = Field(default="", description="the list's own word: Capped, Uncapped or Associate")
+    age: float | None = None
+    status: str | None = None
+    set: str | None = None
+    colours: MiniColoursOut
+    figures: list[MiniFigureOut] = []
 
 
 class AuctionSquadOut(BaseModel):
@@ -2857,7 +2908,15 @@ def _lot_out(r: auction_session.Replay) -> AuctionLotOut:
         lot=lot.index, lots_total=len(a.lots), round=auction.ROUNDS[r.round_no],
         set_code=lot.set_code, set_label=_set_label(lot.set_code), base=lot.base,
         card=_card(lot.card), upcoming=[x.card.name for x in same_set],
-        note=auction_session.mini_preset().notes.get(lot.card.person_id) if r.mini else None)
+        note=auction_session.mini_preset().notes.get(lot.card.person_id) if r.mini else None,
+        profile=_mini_profile(auction_session.mini_preset(), lot.card) if r.mini else None)
+
+
+def _mini_profile(preset, card) -> "MiniProfileOut | None":
+    """[A359] The 2027 lot card's facts, or None for a player not on the official list."""
+    from web.mini_card import lot_profile
+    p = lot_profile(preset, card.person_id)
+    return MiniProfileOut(**p) if p else None
 
 
 def _top_price(a) -> int | None:
@@ -3900,7 +3959,8 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
             set_code=lot.set_code, set_label=_set_label(lot.set_code), base=lot.base,
             card=_card(lot.card),
             upcoming=[] if r.round_no == 1 else [x.card.name for x in same_set],
-            note=notes.get(lot.card.person_id))
+            note=notes.get(lot.card.person_id),
+            profile=_mini_profile(room_auction.mini_preset(), lot.card) if mini else None)
         out.bids = [AuctionBidOut(team=a.teams[b.team].short, price=b.price) for b in r.bids]
         out.leader = a.teams[r.leader].short if r.bids else None
         out.price = r.bids[-1].price if r.bids else None

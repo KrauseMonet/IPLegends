@@ -6040,3 +6040,73 @@ body.has-chat{padding-bottom:84px}
   .chat-msg.show-acts .chat-acts{position:static;margin-top:4px}
 }
 @media (prefers-reduced-motion:reduce){.chat-fab.pulse{animation:none}.chat-panel,.chat-peek{transition:none}}
+
+/* --- voice chat [A362] ------------------------------------------------------------------
+   room_voice.js. Sits beside the chat bubble on a wide screen and above the chat tab on a
+   phone, where an open panel becomes a bottom sheet like chat's. */
+.voice-dock{position:fixed;right:92px;bottom:20px;z-index:899;display:flex;flex-direction:column;
+  align-items:flex-end;gap:10px;pointer-events:none}
+.voice-dock>*{pointer-events:auto}
+.voice-fab{position:relative;width:50px;height:50px;margin-bottom:4px;border-radius:50%;
+  border:1px solid var(--line-strong);background:radial-gradient(circle at 30% 25%,#1f5b4b,#0d2b26 70%);
+  color:var(--mint);cursor:pointer;display:grid;place-items:center;
+  box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.12);
+  transition:transform .18s ease,box-shadow .18s ease}
+.voice-fab:hover{transform:translateY(-2px)}
+.voice-fab svg{width:23px;height:23px}
+.voice-fab.in-call{background:radial-gradient(circle at 30% 25%,#2f8c6c,#0f3d33 70%);color:#eafff6}
+.voice-fab.in-call.mic-off{background:radial-gradient(circle at 30% 25%,#5b2a33,#2a1218 70%);color:#ffd9de}
+.voice-fab.speaking{box-shadow:0 0 0 4px rgba(61,220,151,.45),0 10px 30px rgba(0,0,0,.45)}
+.voice-count{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;
+  background:var(--mint);color:#06231b;font:700 11px/19px var(--body,system-ui);text-align:center}
+.voice-panel{width:330px;max-height:min(480px,calc(100vh - 120px));display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#132a52,#0b1a36);border:1px solid var(--line-strong);border-radius:20px;
+  box-shadow:0 24px 60px rgba(0,0,0,.55);overflow:hidden;transform:translateY(12px) scale(.98);opacity:0;
+  visibility:hidden;transition:transform .18s ease,opacity .18s ease,visibility 0s linear .18s}
+.voice-dock.open .voice-panel{transform:none;opacity:1;visibility:visible;transition:transform .2s ease,opacity .2s ease}
+.voice-dock:not(.open) .voice-panel{position:absolute;bottom:0;right:0;pointer-events:none}
+.voice-dock.open .voice-fab{transform:scale(.9);opacity:.85}
+.voice-head{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 12px 16px;
+  border-bottom:1px solid var(--line)}
+.voice-title{display:flex;align-items:center;gap:10px}
+.voice-title b{display:block;font:400 19px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
+.voice-title small{display:block;font-size:11.5px;color:var(--ink-3);margin-top:3px}
+.voice-live{width:9px;height:9px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px rgba(61,220,151,.18)}
+.voice-list{overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.voice-person{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:12px;
+  border:1px solid transparent;transition:background .15s ease,border-color .15s ease}
+.voice-person .chat-swatch{flex:none;transition:box-shadow .12s ease}
+.voice-person.speaking{background:rgba(61,220,151,.08);border-color:rgba(61,220,151,.35)}
+.voice-person.speaking .chat-swatch{box-shadow:0 0 0 3px var(--mint)}
+.voice-person.quiet{opacity:.55}
+.voice-who{flex:1;min-width:0}
+.voice-who b{display:block;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.voice-who b i{font-style:normal;font-weight:400;color:var(--ink-3)}
+.voice-who span{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.voice-badge{font-size:10.5px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--ink-2)}
+.voice-btns{display:flex;gap:4px;flex:none}
+.voice-mini{font-size:11.5px;padding:5px 9px;border-radius:9px;border:1px solid var(--line-strong);
+  background:transparent;color:var(--ink-2);cursor:pointer}
+.voice-mini:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+.voice-mini.on{color:var(--gold-2);border-color:rgba(245,184,61,.45)}
+.voice-mini.host{color:#ffb3bd;border-color:rgba(255,120,140,.35)}
+.voice-empty,.voice-why{margin:6px 4px;font-size:13px;color:var(--ink-3);line-height:1.45}
+.voice-note{padding:0 16px;font-size:12.5px;color:var(--gold-2);line-height:1.4}
+.voice-note:empty{display:none}
+.voice-acts{padding:10px 14px 14px;display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line)}
+.voice-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:1;min-width:120px}
+.voice-btn svg{width:17px;height:17px}
+.voice-btn.leave{color:#ffb3bd}
+.voice-fine{flex-basis:100%;margin:2px 0 0;font-size:11px;color:var(--ink-3)}
+.voice-audio{display:none}
+@media (max-width:560px){
+  .voice-dock{right:0;bottom:auto;top:calc(52% - 64px)}
+  .voice-fab{width:40px;height:52px;margin:0;border-radius:16px 0 0 16px;border-right:0}
+  .voice-fab svg{width:20px;height:20px}
+  .voice-fab:hover{transform:none}
+  .voice-count{top:-7px;right:auto;left:-7px}
+  .voice-dock.open{left:0;right:0;top:auto;bottom:0;z-index:901}
+  .voice-dock.open .voice-fab{display:none}
+  .voice-panel{width:100%;max-height:min(70vh,520px);border-radius:20px 20px 0 0}
+}
+@media (prefers-reduced-motion:reduce){.voice-panel,.voice-person{transition:none}}

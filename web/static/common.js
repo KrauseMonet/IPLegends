@@ -822,7 +822,7 @@ const PASS_MOMENTS = {
   'career-end': {kicker: 'Your career is over', title: 'Start a dynasty',
     lead: 'With a pass, your next career joins a club dynasty: titles, eras and legends that carry from one career to the next, and five careers kept on your account.'},
   'room-pro': {kicker: 'Pro room', title: 'One pass, the whole room',
-    lead: 'The host\'s pass makes it a Pro room, and everyone in it gets the perks: house rules, a second legend each, three trades, and Run it back.'},
+    lead: 'The host\'s pass makes it a Pro room, and everyone in it gets the perks: house rules, a second legend each, three trades, Run it back, and voice chat in a room joined by code.'},
   'room-watch': {kicker: 'Host without playing', title: 'Run the auction, free a seat',
     lead: 'In a Pro room the host can run the auction without a franchise, and anyone with the link can watch the bidding, every squad and every match.'},
   'room-rules': {kicker: 'House rules', title: 'Your auction, your rules',

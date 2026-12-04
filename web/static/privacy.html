@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=638571af9f">
+<link rel="stylesheet" href="/static/style.css?v=0cdd49676b">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -122,6 +122,15 @@
       room was made. The host can remove a message or mute somebody; you can hide someone's messages on
       your own screen. Links in the chat are never made clickable.</p>
 
+      <h2>Voice chat</h2>
+      <p>A room joined by its code, whose host holds a pass, has a voice call for the players seated in
+      it. Your microphone is used only after you press Join voice, and only while you are in the call;
+      you can mute it at any time. The audio goes from your browser through
+      <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare</a> to the other
+      players in the call and to nobody else. It is not recorded or stored, by this site or for it.
+      The site keeps only who is in each room's call, which goes with the room. The host can mute a
+      player in the call, and you can mute anyone for yourself.</p>
+
       <h2>Following and player pages</h2>
       <p>Every account has a player page at <code>/u/</code> followed by its username. Anyone can see the
       <strong>username</strong> and <strong>team kit</strong> on it. You can follow any player without
@@ -211,7 +220,8 @@
       providers needed to run the site — a hosting platform and a database provider —
       and with <a href="https://resend.com/legal/privacy-policy" rel="noopener">Resend</a>,
       which sends the confirmation and password-reset emails and so receives your email
-      address and username for that purpose. Google, as the advertising provider, sets its own cookies as described above. Your
+      address and username for that purpose. Voice calls pass through
+      Cloudflare, which carries the audio between the players in a call and keeps none of it. Google, as the advertising provider, sets its own cookies as described above. Your
       account information isn't shared with anyone else, for any purpose.</p>
 
       <h2>Deleting your data</h2>
@@ -316,7 +326,7 @@
 <!-- /shell:footer -->
 </div>
 
-<script src="/static/common.js?v=d8bfce3787"></script>
+<script src="/static/common.js?v=3fe79286f2"></script>
 <script src="/static/auth.js?v=f69dfa3d27"></script>
 <script src="/static/info.js?v=29305b2217"></script>
 </body>

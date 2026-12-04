@@ -467,6 +467,7 @@ function applyRoom(room){
   // [A360] Before the staleness check: the chat's newest id only grows, and a poll that
   // carries no new room state can still carry a new message.
   if (typeof chatOnRoom === 'function') chatOnRoom(room);
+  if (typeof voiceOnRoom === 'function') voiceOnRoom(room);   // [A362], same reason
   if (room.version <= ROOM_VERSION_SEEN) return false;
   ROOM_VERSION_SEEN = room.version;
   // [A311] Run it back: a new run is a new tournament on the same squads, so whatever this

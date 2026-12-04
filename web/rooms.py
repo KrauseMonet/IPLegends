@@ -173,6 +173,9 @@ class Room:
     # statement, so the poll learns there is something new to fetch at no extra round
     # trip. Never written: messages live in `room_messages` (web/room_chat.py).
     chat_seq: int = field(default=0, compare=False)
+    # [A362] The voice call's change counter, as READ -- the poll's cue to fetch the call
+    # (web/voice.py). Never written from here: only `voice._bump` moves it.
+    voice_seq: int = field(default=0, compare=False)
 
     @property
     def host_watching(self) -> bool:
@@ -309,7 +312,8 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                p.kit_name, p.kit_monogram, p.kit_colour, r.trades, r.legends, r.pro, r.perks,
                r.rules, r.spectators,
                (select coalesce(max(m.id), 0) from room_messages m
-                 where m.room_code = r.code) as chat_seq
+                 where m.room_code = r.code) as chat_seq,
+               r.voice_seq
           from rooms r
           left join room_players p on p.room_code = r.code
           {"cross join _lock_bound" if lock else ""}
@@ -340,7 +344,8 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                 pro=bool(rows[0][24]), perks=bool(rows[0][25]),
                 rules=dict(rows[0][26]) if rows[0][26] is not None else None,
                 spectators=dict(rows[0][27] or {}),
-                chat_seq=int(rows[0][28] or 0))
+                chat_seq=int(rows[0][28] or 0),
+                voice_seq=int(rows[0][29] or 0))
     for row in rows:
         player_id, name, is_cpu, franchise = row[14], row[15], row[16], row[18]
         kit_name, kit_monogram, kit_colour = row[19], row[20], row[21]

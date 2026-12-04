@@ -50,6 +50,7 @@ from web.crests import all_crests, crest_url, unambiguous_crest
 from web import auction_session
 from web import room_auction
 from web import room_chat  # [A360]
+from web import voice  # [A362]
 from web import auth
 from web import career_results
 from web import bingo_routes
@@ -1162,6 +1163,10 @@ class RoomStateOut(BaseModel):
     watchers_max: int = 0
     chat_seq: int = Field(default=0, description="[A360] the newest chat message's id; a "
                           "page fetches the chat only when this moves")
+    voice_seq: int = Field(default=0, description="[A362] the voice call's change counter; a "
+                           "page fetches the call only when this moves")
+    voice_on: bool = Field(default=False, description="[A362] the caller may join this room's "
+                           "voice call: a Pro room joined by code, and a seat")
     you_watch: bool = Field(default=False, description="[A345] the caller is watching, "
                             "not seated")
     auction: "AuctionOut | None" = Field(
@@ -4105,7 +4110,8 @@ def _watch_fields(room: rooms.Room, caller_id: str | None) -> dict:
                 watchers_max=rooms.WATCHERS_MAX,
                 you_watch=caller_id is not None and caller_id in room.spectators
                 and caller_id not in room.players,
-                chat_seq=room.chat_seq)
+                chat_seq=room.chat_seq, voice_seq=room.voice_seq,
+                voice_on=voice.why_not(room, caller_id) is None)
 
 
 def _room_state_out(room: rooms.Room, deck, caller_id: str | None = None) -> RoomStateOut:
@@ -4751,6 +4757,7 @@ def leave_room(code: str, body: HostActionIn) -> RoomStateOut:
             room = rooms.leave_room(conn, code, body.player_id)
         except rooms.RoomError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        voice.drop(conn, code, body.player_id)    # [A362] out of the room, out of the call
         return _room_state_out(room, STATE["deck"], caller_id=body.player_id)
 
 
@@ -4763,6 +4770,7 @@ def kick_room_player(code: str, body: KickPlayerIn) -> RoomStateOut:
             room = rooms.kick_player(conn, code, body.player_id, body.target_id)
         except rooms.RoomError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        voice.drop(conn, code, body.target_id)    # [A362]
         return _room_state_out(room, STATE["deck"], caller_id=body.player_id)
 
 
@@ -4925,6 +4933,141 @@ def room_chat_watchers(code: str, body: ChatWatchersIn) -> ChatOut:
     return _chat_call(code, body.player_id,
                       lambda conn, room: room_chat.set_watchers(conn, room, body.player_id,
                                                                 body.on))
+
+
+# --- voice [A362] ------------------------------------------------------------------------
+#
+# Cloudflare carries the audio; these routes only decide who may do what and pass the setup
+# messages through (web/voice.py). A page fetches the call when the room poll's `voice_seq`
+# moves. Every route answers with no seat id and no Cloudflare id in it.
+
+class VoicePersonOut(BaseModel):
+    tag: str = Field(description="this server's handle on a person in the call; nothing else")
+    name: str
+    team: str | None
+    kit_colour: str | None
+    host: bool
+    sending: bool = Field(description="their mic is reaching the call")
+    rev: int = Field(description="moves when they start sending afresh: pull them again")
+    muted: bool = Field(description="the host has muted them")
+    you: bool
+
+
+class VoiceOut(BaseModel):
+    people: list[VoicePersonOut]
+    in_call: bool
+    muted: bool = Field(description="the host has muted the caller")
+    may_join: bool
+    why_not: str | None = None
+    is_host: bool
+    max: int
+    seq: int
+
+
+class VoiceJoinOut(BaseModel):
+    voice: VoiceOut
+    ice_servers: list[dict]
+    tag: str
+
+
+class VoiceIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+
+
+class VoicePublishIn(VoiceIn):
+    sdp: str = Field(min_length=1, max_length=30000)
+    mid: str = Field(min_length=1, max_length=16, pattern=r"^[0-9A-Za-z_-]+$")
+
+
+class VoicePullIn(VoiceIn):
+    tags: list[str] = Field(max_length=20)
+
+
+class VoiceAnswerIn(VoiceIn):
+    sdp: str = Field(min_length=1, max_length=30000)
+
+
+class VoiceMuteIn(VoiceIn):
+    tag: str = Field(min_length=1, max_length=16)
+    on: bool
+
+
+class VoiceSdpOut(BaseModel):
+    sdp: str | None
+    tracks: list[dict] = Field(default_factory=list,
+                               description="[{tag, mid, rev}]: which receiving slot is whose")
+
+
+def _voice_call(code: str, player_id: str | None, act):
+    """Load the room without a lock (voice touches nothing the room's moves depend on), run
+    `act`, and map a refusal to 400 (404 for no room) and Cloudflare trouble to 503."""
+    with _db() as conn:
+        try:
+            room = rooms._load_room(conn, code, lock=False)
+            out = act(conn, room)
+        except rooms.RoomError as exc:
+            status = 404 if "no room" in str(exc) else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+        except voice.VoiceUnavailable as exc:
+            print(f"[voice] {code}: {exc}", file=sys.stderr)
+            raise HTTPException(status_code=503,
+                                detail="Voice is not reachable right now. Try again.") from exc
+        return out
+
+
+def _voice_out(conn, code: str, player_id: str | None) -> VoiceOut:
+    room = rooms._load_room(conn, code, lock=False)
+    return VoiceOut(**voice.call(conn, room, player_id))
+
+
+@app.get("/api/rooms/{code}/voice", response_model=VoiceOut)
+def room_voice_get(code: str, player_id: str | None = None) -> VoiceOut:
+    return _voice_call(code, player_id,
+                       lambda conn, room: VoiceOut(**voice.call(conn, room, player_id)))
+
+
+@app.post("/api/rooms/{code}/voice/join", response_model=VoiceJoinOut)
+def room_voice_join(code: str, body: VoiceIn) -> VoiceJoinOut:
+    def act(conn, room):
+        out = voice.join(conn, room, body.player_id)
+        return VoiceJoinOut(voice=_voice_out(conn, code, body.player_id),
+                            ice_servers=out["ice_servers"], tag=out["tag"])
+    return _voice_call(code, body.player_id, act)
+
+
+@app.post("/api/rooms/{code}/voice/publish", response_model=VoiceSdpOut)
+def room_voice_publish(code: str, body: VoicePublishIn) -> VoiceSdpOut:
+    return _voice_call(code, body.player_id, lambda conn, room: VoiceSdpOut(
+        **voice.publish(conn, room, body.player_id, body.sdp, body.mid)))
+
+
+@app.post("/api/rooms/{code}/voice/pull", response_model=VoiceSdpOut)
+def room_voice_pull(code: str, body: VoicePullIn) -> VoiceSdpOut:
+    return _voice_call(code, body.player_id, lambda conn, room: VoiceSdpOut(
+        **voice.pull(conn, room, body.player_id, body.tags)))
+
+
+@app.post("/api/rooms/{code}/voice/answer", status_code=204)
+def room_voice_answer(code: str, body: VoiceAnswerIn) -> Response:
+    _voice_call(code, body.player_id,
+                lambda conn, room: voice.answer(conn, room, body.player_id, body.sdp))
+    return Response(status_code=204)
+
+
+@app.post("/api/rooms/{code}/voice/leave", response_model=VoiceOut)
+def room_voice_leave(code: str, body: VoiceIn) -> VoiceOut:
+    def act(conn, room):
+        voice.leave(conn, room, body.player_id)
+        return _voice_out(conn, code, body.player_id)
+    return _voice_call(code, body.player_id, act)
+
+
+@app.post("/api/rooms/{code}/voice/mute", response_model=VoiceOut)
+def room_voice_mute(code: str, body: VoiceMuteIn) -> VoiceOut:
+    def act(conn, room):
+        voice.mute(conn, room, body.player_id, body.tag, body.on)
+        return _voice_out(conn, code, body.player_id)
+    return _voice_call(code, body.player_id, act)
 
 
 @app.post("/api/rooms/{code}/unwatch")
@@ -5294,6 +5437,8 @@ def room_pro(code: str, body: RoomProIn, request: Request) -> RoomStateOut:
             room = rooms.set_pro(conn, code, body.player_id, body.on)
         except rooms.RoomError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not room.pro:
+            voice.drop(conn, code)                # [A362] voice is a Pro room's
         return _room_state_out(room, STATE["deck"], caller_id=body.player_id)
 
 

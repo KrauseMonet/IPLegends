@@ -119,11 +119,11 @@ class FakeConn:
                 # of the right-hand side NULL -- that is what an outer join does, and
                 # `_load_room` has an explicit branch for it.
                 return FakeCursor([base + (None, None, None, game, None, None, None, None,
-                                           trades, legends, pro, perks, rules, spect, 0)])
+                                           trades, legends, pro, perks, rules, spect, 0, 0)])
             # The kit columns (migration 036) follow the franchise, as in the real SELECT.
             return FakeCursor([
                 base + (pid, name, is_cpu, game, franchise, kn, km, kc, trades, legends,
-                        pro, perks, rules, spect, 0)
+                        pro, perks, rules, spect, 0, 0)
                 for (_seat, pid, name, is_cpu, franchise, kn, km, kc) in seats
             ])
 
@@ -273,6 +273,12 @@ class FakeConn:
                 row = list(existing)
                 row[3] = seed
                 self.rooms[code] = tuple(row)
+            return FakeCursor([])
+
+        # [A362] Taking seats out of a voice call (a seat leaving, a room losing Pro). The
+        # fake keeps no call, so nobody is ever in one; tests/test_room_voice.py tests the
+        # real thing against Postgres.
+        if sql_norm.startswith("select session_id, mic_mid from room_voice"):
             return FakeCursor([])
 
         raise AssertionError(f"FakeConn does not know this query: {sql_norm[:80]!r}")

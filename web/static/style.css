@@ -6110,3 +6110,41 @@ body.has-chat{padding-bottom:84px}
   .voice-panel{width:100%;max-height:min(70vh,520px);border-radius:20px 20px 0 0}
 }
 @media (prefers-reduced-motion:reduce){.voice-panel,.voice-person{transition:none}}
+
+/* --- scheduling, presence and ready [A361] ---------------------------------------------- */
+.lb-sched-wrap{position:relative;z-index:1;margin-top:18px}
+.lb-sched{display:inline-flex;flex-direction:column;align-items:center;gap:4px;padding:16px 26px 14px;
+  border-radius:18px;border:1px solid color-mix(in srgb,var(--gold) 35%,transparent);
+  background:radial-gradient(120% 140% at 50% 0%,color-mix(in srgb,var(--gold) 14%,transparent),rgba(0,0,0,.18) 70%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.lb-sched-label{font:700 10.5px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+.lb-sched-when{font:400 clamp(26px,5vw,36px)/1.05 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
+.lb-sched-ist{font:600 12.5px var(--mono);color:var(--ink-3);letter-spacing:.04em}
+.lb-countdown{margin-top:6px;padding:5px 14px;border-radius:999px;background:rgba(255,255,255,.06);
+  font:700 13px var(--mono);letter-spacing:.06em;color:var(--gold-2);font-variant-numeric:tabular-nums}
+.lb-countdown.due{background:color-mix(in srgb,var(--mint) 18%,transparent);color:var(--mint);
+  animation:lbDue 1.8s ease-in-out infinite}
+@keyframes lbDue{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--mint) 12%,transparent)}}
+.lb-sched-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+.lb-sched.edit{gap:10px}
+.lb-sched.edit input{border:1px solid var(--line-strong);background:rgba(0,0,0,.3);color:var(--ink);border-radius:12px;
+  padding:10px 12px;font:600 16px var(--sans);color-scheme:dark}
+.lb-sched-note{margin:0;font-size:12.5px;color:var(--ink-3);max-width:340px}
+.lb-sched-add span{margin-right:4px}
+.lb-claim{margin-top:14px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;
+  color:var(--ink-2);font-size:14px}
+.lb-mark{position:relative}
+.lb-dot{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;
+  background:var(--ink-3);border:2px solid var(--panel);opacity:.7}
+.lb-seat.online .lb-dot{background:var(--mint);opacity:1;box-shadow:0 0 0 3px color-mix(in srgb,var(--mint) 22%,transparent)}
+.lb-seat.empty .lb-dot,.lb-seat.watching .lb-dot{display:none}
+.lb-tag.ready{background:color-mix(in srgb,var(--mint) 18%,transparent);color:var(--mint)}
+.lb-seat-acts{display:flex;gap:6px;flex:none}
+#lobbyReadyBtn.on{border-color:var(--mint);color:var(--mint)}
+@media (max-width:560px){
+  .lb-sched{padding:14px 16px 12px;width:100%;box-sizing:border-box}
+  .lb-seat-acts{flex-direction:column;gap:4px}
+}
+.room-row .rr-when{display:inline-block;margin:3px 0 2px;padding:2px 9px;border-radius:999px;
+  background:color-mix(in srgb,var(--gold) 16%,transparent);color:var(--gold-2);font:700 11.5px var(--sans)}
+.room-row.scheduled{border-color:color-mix(in srgb,var(--gold) 30%,transparent)}

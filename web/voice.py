@@ -37,6 +37,7 @@ from web import room_chat, rooms
 SFU_BASE = "https://rtc.live.cloudflare.com/v1"
 STUN = [{"urls": ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"]}]
 VOICE_MAX = 10           # people in one call; a room holds at most ten seats anyway
+SEEN_S = 60              # a member whose page has not polled for this long is not shown
 ICE_TTL_S = 4 * 3600     # how long the relay credentials handed to a browser last
 HTTP_TIMEOUT_S = 8
 TRACK = "mic"            # every seat sends one track, by this name, in its own session
@@ -337,6 +338,9 @@ def call(conn, room: rooms.Room, caller_id: str | None) -> dict:
     for member, tag, sending, rev, muted in rows:
         if member not in room.players or room.players[member].is_cpu:
             continue                      # left the room; `drop` will catch up with them
+        age = (room.presence.get(member) or {}).get("age")
+        if age is not None and age > SEEN_S and member != caller_id:
+            continue                      # their page has gone quiet: probably closed
         who = room_chat.sender_of(room, member)
         entry = dict(tag=tag, name=who["name"], team=who["team"],
                      kit_colour=who["kit_colour"], host=who["is_host"],

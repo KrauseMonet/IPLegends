@@ -1118,6 +1118,8 @@ class RoomPlayerOut(BaseModel):
     needs: RoomNeedsOut | None = Field(
         default=None, description="[A233] a draft room's drafting seat only; null for "
                                   "historical fillers and auction seats")
+    online: bool = Field(default=False, description="[A361] polled within the last 45s")
+    ready: bool = Field(default=False, description="[A361] marked ready in the lobby")
     # Populated only once `done` -- the squad-review screen's own three numbers
     # (etl.feasibility.team_rating), same as solo's SessionOut fields of the same name.
     overall_rating: int | None = None
@@ -1167,6 +1169,13 @@ class RoomStateOut(BaseModel):
                            "page fetches the call only when this moves")
     voice_on: bool = Field(default=False, description="[A362] the caller may join this room's "
                            "voice call: a Pro room joined by code, and a seat")
+    scheduled_at: float | None = Field(default=None, description="[A361] when the host plans "
+                                       "to start, epoch seconds; shown, never enforced")
+    host_online: bool = Field(default=False, description="[A361] the host polled lately")
+    host_away: bool = Field(default=False, description="[A361] a scheduled room well past "
+                            "its time whose host has not turned up")
+    you_can_claim: bool = Field(default=False, description="[A361] the caller may take over "
+                                "as host")
     you_watch: bool = Field(default=False, description="[A345] the caller is watching, "
                             "not seated")
     auction: "AuctionOut | None" = Field(
@@ -1219,6 +1228,7 @@ class OpenRoomOut(BaseModel):
     game: str = "draft"
     trades: bool = False
     watchable: bool = False     # [A345] anyone may join this room to watch
+    scheduled_at: float | None = None   # [A361] when the host plans to start
 
 
 class RoomLegendOut(BaseModel):
@@ -4115,6 +4125,26 @@ def _watch_fields(room: rooms.Room, caller_id: str | None) -> dict:
 
 
 def _room_state_out(room: rooms.Room, deck, caller_id: str | None = None) -> RoomStateOut:
+    return _with_presence(_room_state_core(room, deck, caller_id), room, caller_id)
+
+
+def _with_presence(out: RoomStateOut, room: rooms.Room, caller_id: str | None) -> RoomStateOut:
+    """[A361] Who is here and ready, and the schedule. Flags against seats the page already
+    knows; a watcher's presence is never sent by id."""
+    for p in out.players:
+        p.online = rooms.is_online(room, p.player_id)
+        p.ready = rooms.is_ready(room, p.player_id)
+    away = rooms.host_away(room)
+    seat = room.players.get(caller_id) if caller_id else None
+    out.scheduled_at = room.scheduled_at
+    out.host_online = rooms.is_online(room, room.host_id)
+    out.host_away = away
+    out.you_can_claim = (away and seat is not None and not seat.is_cpu
+                         and caller_id != room.host_id)
+    return out
+
+
+def _room_state_core(room: rooms.Room, deck, caller_id: str | None = None) -> RoomStateOut:
     if room.game != "draft":
         return _auction_room_state_out(room, deck, caller_id)
     replay = rooms.replay_room(room, deck)
@@ -4821,6 +4851,59 @@ def watch_room(code: str, body: WatchRoomIn) -> CreatedRoomOut:
                           room=_room_state_out(room, STATE["deck"], caller_id=watcher_id))
 
 
+# --- scheduling, ready and the host [A361] ----------------------------------------------
+
+class RoomScheduleIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    at: float | None = Field(default=None, description="epoch seconds; null clears it")
+
+
+class RoomReadyIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    on: bool
+
+
+class RoomHandHostIn(BaseModel):
+    player_id: str = Field(min_length=1, max_length=64)
+    target: str = Field(min_length=1, max_length=64)
+
+
+def _room_act(code: str, player_id: str, act) -> RoomStateOut:
+    with _db() as conn:
+        try:
+            room = act(conn)
+        except rooms.RoomError as exc:
+            status = 404 if "no room" in str(exc) else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+    return _room_state_out(room, STATE["deck"], caller_id=player_id)
+
+
+@app.post("/api/rooms/{code}/schedule", response_model=RoomStateOut)
+def room_schedule(code: str, body: RoomScheduleIn) -> RoomStateOut:
+    """The host sets or clears when the room is planned to start. Never a hard start."""
+    return _room_act(code, body.player_id,
+                     lambda conn: rooms.set_schedule(conn, code, body.player_id, body.at))
+
+
+@app.post("/api/rooms/{code}/ready", response_model=RoomStateOut)
+def room_ready(code: str, body: RoomReadyIn) -> RoomStateOut:
+    return _room_act(code, body.player_id,
+                     lambda conn: rooms.set_ready(conn, code, body.player_id, body.on))
+
+
+@app.post("/api/rooms/{code}/host/hand", response_model=RoomStateOut)
+def room_hand_host(code: str, body: RoomHandHostIn) -> RoomStateOut:
+    return _room_act(code, body.player_id,
+                     lambda conn: rooms.hand_host(conn, code, body.player_id, body.target))
+
+
+@app.post("/api/rooms/{code}/host/claim", response_model=RoomStateOut)
+def room_claim_host(code: str, body: HostActionIn) -> RoomStateOut:
+    """A seated player takes over a scheduled room whose host has not turned up."""
+    return _room_act(code, body.player_id,
+                     lambda conn: rooms.claim_host(conn, code, body.player_id))
+
+
 # --- chat [A360] -----------------------------------------------------------------------
 #
 # A page fetches here only when the room poll's `chat_seq` moves (web/room_chat.py), so these
@@ -5112,7 +5195,7 @@ def list_open_rooms() -> list[OpenRoomOut]:
                 code=r.code, format=r.format, seats_filled=r.seats_filled,
                 seats_total=rooms.ROOM_FORMATS[r.format], timer_seconds=r.timer_seconds,
                 draft_mode=r.draft_mode, host_name=r.host_name, game=r.game,
-                trades=r.trades, watchable=r.watchable)
+                trades=r.trades, watchable=r.watchable, scheduled_at=r.scheduled_at)
             for r in rooms.list_open_rooms(conn)
         ]
 
@@ -5129,6 +5212,7 @@ def get_room(code: str, player_id: str | None = None) -> RoomStateOut:
             room = rooms.room_state(conn, code, STATE["deck"])
         except rooms.RoomError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        rooms.note_presence(conn, room, player_id)    # [A361] at most every 20 seconds
     # After the commit: a poll that caught the room up took the row lock to do it [A146].
     return _room_state_out(room, STATE["deck"], caller_id=player_id)
 

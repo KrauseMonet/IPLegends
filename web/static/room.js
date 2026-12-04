@@ -468,7 +468,7 @@ function applyRoom(room){
   // carries no new room state can still carry a new message.
   if (typeof chatOnRoom === 'function') chatOnRoom(room);
   if (typeof voiceOnRoom === 'function') voiceOnRoom(room);   // [A362], same reason
-  if (room.version <= ROOM_VERSION_SEEN) return false;
+  if (room.version <= ROOM_VERSION_SEEN){ roomPresence(room); return false; }
   ROOM_VERSION_SEEN = room.version;
   // [A311] Run it back: a new run is a new tournament on the same squads, so whatever this
   // page remembers about the last one's matches is forgotten.
@@ -764,15 +764,20 @@ function renderRoomLobby(r){
     const isHost = p.player_id === r.host_id;
     // Only the host sees this, and never against their own seat -- rooms.kick_player
     // refuses both cases too, this just keeps the button from ever being offered.
-    const kickBtn = (amHost && !isHost)
-      ? `<button class="act minor lb-kick" onclick="kickRoomPlayer('${p.player_id}', this)">Kick</button>` : '';
+    const kickBtn = (amHost && !isHost && !p.is_cpu)
+      ? `<span class="lb-seat-acts"><button class="act minor lb-kick" onclick="handRoomHost('${p.player_id}', this)"
+           title="Make ${esc(p.name)} the host">Make host</button><button class="act minor lb-kick"
+           onclick="kickRoomPlayer('${p.player_id}', this)">Kick</button></span>` : '';
     // The team name only where it says something the player's own name does not.
     const team = p.kit && p.kit.name !== p.name ? esc(p.kit.name) : '';
     const tags = [isHost ? '<b class="lb-tag host">Host</b>' : '',
-                  p.player_id === MY_PID ? '<b class="lb-tag you">You</b>' : ''].join('');
+                  p.player_id === MY_PID ? '<b class="lb-tag you">You</b>' : '',
+                  p.ready && !isHost ? '<b class="lb-tag ready">Ready</b>' : ''].join('');
     const t = p.kit ? kitStyle(p.kit) : '';
-    return `<div class="lb-seat${p.player_id === MY_PID ? ' me' : ''}"${t ? ` style="${t}"` : ''}>
-        <span class="lb-mark">${roomSeatMark(p) || sideBadge({short: p.name})}</span>
+    return `<div class="lb-seat${p.player_id === MY_PID ? ' me' : ''}${p.online ? ' online' : ''}"
+        data-pid="${esc(p.player_id)}"${t ? ` style="${t}"` : ''}>
+        <span class="lb-mark">${roomSeatMark(p) || sideBadge({short: p.name})}<i class="lb-dot"
+          title="${p.online ? 'Here now' : 'Not here right now'}"></i></span>
         <span class="lb-who"><span class="lb-name"><b>${esc(p.name)}</b>${tags}</span>
           ${team || p.franchise ? `<em>${p.franchise ? chip(p.franchise) + ' ' : ''}${team}</em>` : ''}</span>
         ${kickBtn}
@@ -793,6 +798,21 @@ function renderRoomLobby(r){
       <span class="lb-who"><span class="lb-name"><b>${esc(r.host_name)}</b><b class="lb-tag host">Host</b>${
         amHost ? '<b class="lb-tag you">You</b>' : ''}</span><em>hosting without playing</em></span></div>`);
   $('#lobbyPlayers').innerHTML = seats.join('');
+  // [A361] How many of the other people are ready, for the host to see at a glance.
+  const others = r.players.filter(p => !p.is_cpu && p.player_id !== r.host_id);
+  if (others.length){
+    const ready = others.filter(p => p.ready).length;
+    $('#lobbyFill').textContent += ` · ${ready} of ${others.length} ready`;
+  }
+  renderLobbySchedule(r);
+  const me = r.players.find(p => p.player_id === MY_PID);
+  const readyBtn = $('#lobbyReadyBtn');
+  readyBtn.classList.toggle('hide', !me || amHost);
+  if (me && !amHost){
+    readyBtn.textContent = me.ready ? '✓ Ready' : "I'm ready";
+    readyBtn.classList.toggle('lead', !me.ready);
+    readyBtn.classList.toggle('on', !!me.ready);
+  }
   $('#lobbyStartBtn').classList.toggle('hide', !amHost);
   $('#lobbyWaitNote').classList.toggle('hide', amHost);
   $('#lobbyWaitNote').textContent = roomIsWatching()
@@ -2373,3 +2393,189 @@ boot().then(async () => {
   }
   enterRoom(urlCode, saved.playerId);
 });
+
+
+// --- scheduling, ready and the host [A361] ---------------------------------------------------
+//
+// A host may set when the room is planned to start. The time is shown to everybody in their
+// own time zone (and in Indian time beside it, since that is where most of the site plays),
+// with a live countdown and a calendar file -- and the room still starts only when somebody
+// presses Start.
+
+let ROOM_SCHED_EDITING = false;
+
+// India by offset, not by zone name: browsers name it Asia/Kolkata or Asia/Calcutta, and
+// India keeps no daylight saving, so +5:30 all year is the whole test.
+function roomTimeZoneIsIndia(){
+  const jan = new Date(2026, 0, 1).getTimezoneOffset(), jul = new Date(2026, 6, 1).getTimezoneOffset();
+  return jan === -330 && jul === -330;
+}
+
+function roomWhen(at, opts){
+  return new Date(at * 1000).toLocaleString([], {weekday: 'short', day: 'numeric', month: 'short',
+    hour: 'numeric', minute: '2-digit', ...opts});
+}
+
+function roomCountdownText(at){
+  const s = Math.round(at - (Date.now() / 1000 + ROOM_CLOCK_OFFSET));
+  if (s <= 0) return null;
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
+        m = Math.floor(s % 3600 / 60), sec = s % 60;
+  if (d) return `${d}d ${h}h ${m}m`;
+  if (h) return `${h}h ${String(m).padStart(2, '0')}m`;
+  return `${m}m ${String(sec).padStart(2, '0')}s`;
+}
+
+function roomTickCountdown(){
+  const el = document.getElementById('lobbyCountdown');
+  if (!el || !ROOM || !ROOM.scheduled_at) return;
+  const left = roomCountdownText(ROOM.scheduled_at);
+  el.textContent = left ? `Starts in ${left}`
+    : (MY_PID === ROOM.host_id ? "It's time — start when everyone's here" : "It's time — waiting for the host to start");
+  el.dataset.due = left ? '0' : '1';
+  el.classList.toggle('due', !left);
+}
+setInterval(roomTickCountdown, 1000);
+
+// The value a datetime-local input wants: local time, to the minute.
+function roomLocalInput(at){
+  const d = new Date(at * 1000);
+  const z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+
+function renderLobbySchedule(r){
+  const box = $('#lobbySchedule');
+  if (!box) return;
+  // Never redraw an open editor under the host's fingers (a poll lands every second or two).
+  const editor = box.querySelector('.lb-sched.edit');
+  if (ROOM_SCHED_EDITING && editor && editor.contains(document.activeElement)) return;
+  const amHost = MY_PID === r.host_id;
+  const what = r.game === 'draft' ? 'Draft' : 'Auction';
+  const claim = r.you_can_claim ? `<div class="lb-claim">The host hasn't turned up.
+      <button class="act lead" onclick="claimRoomHost(this)">Take over as host</button></div>` : '';
+  if (ROOM_SCHED_EDITING && amHost){
+    const at = r.scheduled_at || (Math.ceil(Date.now() / 3600000) * 3600 + 3600);
+    box.innerHTML = `<div class="lb-sched edit">
+        <label class="lb-sched-label" for="lobbySchedInput">${what} starts</label>
+        <input id="lobbySchedInput" type="datetime-local" value="${roomLocalInput(at)}"
+               min="${roomLocalInput(Date.now() / 1000 + 120)}">
+        <div class="lb-sched-acts">
+          <button class="act lead" onclick="saveRoomSchedule(this)">Set time</button>
+          <button class="act" onclick="ROOM_SCHED_EDITING=false; renderLobbySchedule(ROOM)">Cancel</button>
+        </div>
+        <p class="lb-sched-note">Shown to everyone in their own time. The room still starts only when you press Start.</p>
+      </div>`;
+    return;
+  }
+  if (!r.scheduled_at){
+    box.innerHTML = amHost ? `<button class="act lb-sched-add" onclick="ROOM_SCHED_EDITING=true; renderLobbySchedule(ROOM)">
+        <span aria-hidden="true">🗓</span> Schedule a start time</button>` + claim : claim;
+    return;
+  }
+  const local = roomWhen(r.scheduled_at);
+  const ist = roomTimeZoneIsIndia() ? '' : `<span class="lb-sched-ist">${esc(roomWhen(r.scheduled_at,
+      {timeZone: 'Asia/Kolkata', weekday: undefined}))} IST</span>`;
+  box.innerHTML = `<div class="lb-sched">
+      <div class="lb-sched-label">${what} starts</div>
+      <div class="lb-sched-when">${esc(local)}</div>${ist}
+      <div class="lb-countdown" id="lobbyCountdown"></div>
+      <div class="lb-sched-acts">
+        ${roomCountdownText(r.scheduled_at) ? `<button class="act minor" onclick="roomCalendarFile()">Add to calendar</button>` : ''}
+        ${amHost ? `<button class="act minor" onclick="ROOM_SCHED_EDITING=true; renderLobbySchedule(ROOM)">Change</button>
+          <button class="act minor" onclick="saveRoomSchedule(this, true)">Clear</button>` : ''}
+      </div>
+    </div>${claim}`;
+  roomTickCountdown();
+}
+
+async function saveRoomSchedule(ctrl, clear){
+  let at = null;
+  if (!clear){
+    const v = $('#lobbySchedInput') && $('#lobbySchedInput').value;
+    if (!v){ slip('Choose a date and time.'); return; }
+    at = new Date(v).getTime() / 1000;   // the input is local time; the server stores an instant
+  }
+  await busyClick(ctrl, clear ? 'Clearing…' : 'Saving…', async () => {
+    try {
+      const room = await roomApi(`/api/rooms/${ROOM_CODE}/schedule`, {method: 'POST',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({player_id: MY_PID, at})});
+      ROOM_SCHED_EDITING = false;
+      applyRoom(room); renderRoom();
+    } catch(e){ slip(e.message); }
+  });
+}
+
+async function toggleRoomReady(ctrl){
+  const me = ROOM && ROOM.players.find(p => p.player_id === MY_PID);
+  if (!me) return;
+  await busyClick(ctrl, '…', async () => {
+    try {
+      const room = await roomApi(`/api/rooms/${ROOM_CODE}/ready`, {method: 'POST',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({player_id: MY_PID, on: !me.ready})});
+      applyRoom(room); renderRoom();
+    } catch(e){ slip(e.message); }
+  });
+}
+
+async function handRoomHost(target, ctrl){
+  const p = ROOM && ROOM.players.find(x => x.player_id === target);
+  if (!p || !confirm(`Make ${p.name} the host? They will start the room and run it.`)) return;
+  await busyClick(ctrl, '…', async () => {
+    try {
+      const room = await roomApi(`/api/rooms/${ROOM_CODE}/host/hand`, {method: 'POST',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({player_id: MY_PID, target})});
+      applyRoom(room); renderRoom();
+    } catch(e){ slip(e.message); }
+  });
+}
+
+async function claimRoomHost(ctrl){
+  await busyClick(ctrl, 'Taking over…', async () => {
+    try {
+      const room = await roomApi(`/api/rooms/${ROOM_CODE}/host/claim`, {method: 'POST',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({player_id: MY_PID})});
+      applyRoom(room); renderRoom();
+      slip("You're the host now. Start the room when everyone's here.");
+    } catch(e){ slip(e.message); }
+  });
+}
+
+// A calendar file, made in the page: nothing to fetch, and it works on every calendar app.
+function roomCalendarFile(){
+  if (!ROOM || !ROOM.scheduled_at) return;
+  const stamp = t => new Date(t * 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const what = ROOM.game === 'draft' ? 'draft' : 'auction';
+  const link = `${typeof SITE_ORIGIN !== 'undefined' ? SITE_ORIGIN : location.origin}/rooms/${ROOM_CODE}`;
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fine Leg XI//Rooms//EN', 'BEGIN:VEVENT',
+    `UID:${ROOM_CODE}-${Math.round(ROOM.scheduled_at)}@fineleg.app`, `DTSTAMP:${stamp(Date.now() / 1000)}`,
+    `DTSTART:${stamp(ROOM.scheduled_at)}`, `DTEND:${stamp(ROOM.scheduled_at + 7200)}`,
+    `SUMMARY:Fine Leg XI ${what} · room ${ROOM_CODE}`,
+    `DESCRIPTION:Join at ${link} -- the host starts the ${what} when everyone is in.`,
+    `URL:${link}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], {type: 'text/calendar'}));
+  a.download = `fineleg-${what}-${ROOM_CODE}.ics`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// Presence moves without moving the room's version (a poll is not a state change, A119), so
+// a payload applyRoom would discard as not newer still carries who is here now. This copies
+// just that across and touches only the dots and the take-over notice.
+function roomPresence(room){
+  if (!ROOM || room.code !== ROOM.code || room.version !== ROOM.version) return;
+  const byId = new Map(room.players.map(p => [p.player_id, p]));
+  for (const p of ROOM.players){
+    const q = byId.get(p.player_id);
+    if (q) p.online = q.online;
+  }
+  const claimChanged = ROOM.you_can_claim !== room.you_can_claim;
+  ROOM.host_online = room.host_online; ROOM.host_away = room.host_away;
+  ROOM.you_can_claim = room.you_can_claim;
+  document.querySelectorAll('#lobbyPlayers .lb-seat[data-pid]').forEach(el => {
+    const q = byId.get(el.dataset.pid);
+    el.classList.toggle('online', !!(q && q.online));
+  });
+  if (claimChanged && ROOM.status === 'lobby') renderLobbySchedule(ROOM);
+}

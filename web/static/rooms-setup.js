@@ -180,13 +180,23 @@ async function roomListOpenRooms(){
     }
     // The mini wheel IS the seat count -- how full a room is reads faster as a part-set
     // field than as "3 of 4", and it ties the list to the picker above it.
+    // [A361] Scheduled rooms first, soonest first, each with its start time; then the rest.
+    const now = Date.now() / 1000;
+    rows.sort((a, b) => (a.scheduled_at ? 0 : 1) - (b.scheduled_at ? 0 : 1)
+      || (a.scheduled_at || 0) - (b.scheduled_at || 0));
+    const when = at => {
+      const t = new Date(at * 1000).toLocaleString([], {weekday: 'short', day: 'numeric', month: 'short',
+        hour: 'numeric', minute: '2-digit'});
+      return at > now ? `Starts ${t}` : `Was due ${t}`;
+    };
     list.innerHTML = rows.map(r => `
-      <div class="room-row">
+      <div class="room-row${r.scheduled_at ? ' scheduled' : ''}">
         <span style="display:flex;align-items:center;gap:14px">
           ${fieldWheel(r.seats_total, r.seats_filled, {mini: true})}
           <span>
-            <span class="rr-name">${r.game === 'mega' ? 'Mega auction' : r.game === 'auction' ? 'Auction'
-              : (ROOM_FORMAT_LABEL[r.format] || r.format)}</span>
+            <span class="rr-name">${r.game === 'mega' ? 'Mega auction' : r.game === 'mini' ? 'IPL 2027 mini auction'
+              : r.game === 'auction' ? 'Auction' : (ROOM_FORMAT_LABEL[r.format] || r.format)}</span>
+            ${r.scheduled_at ? `<span class="rr-when">🗓 ${esc(when(r.scheduled_at))}</span>` : ''}
             <span class="rr-meta">${r.seats_filled} of ${r.seats_total} seats${r.game && r.game !== 'draft'
               ? (r.trades ? ' · trades on' : ' · trades off') : ` · ${r.timer_seconds}s`}
               · ${esc(r.host_name)}'s room</span>

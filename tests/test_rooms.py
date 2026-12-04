@@ -76,7 +76,7 @@ class FakeConn:
             # sweep existing at all, which is what this branch used to do. The TTL half is
             # not -- nothing in a test is 24 hours old, and pretending to track
             # `created_at` would be simulating a clause no test exercises.
-            _ttl_hours, idle_mins = params
+            _ttl_hours, idle_mins, _grace = params   # [A361] no test schedules a room here
             for code in [c for c in list(self.rooms)
                          if self.rooms[c][11]                       # is_open
                          and self.rooms[c][5] == "lobby"            # status
@@ -119,16 +119,16 @@ class FakeConn:
                 # of the right-hand side NULL -- that is what an outer join does, and
                 # `_load_room` has an explicit branch for it.
                 return FakeCursor([base + (None, None, None, game, None, None, None, None,
-                                           trades, legends, pro, perks, rules, spect, 0, 0)])
+                                           trades, legends, pro, perks, rules, spect, 0, None, {}, 0)])
             # The kit columns (migration 036) follow the franchise, as in the real SELECT.
             return FakeCursor([
                 base + (pid, name, is_cpu, game, franchise, kn, km, kc, trades, legends,
-                        pro, perks, rules, spect, 0, 0)
+                        pro, perks, rules, spect, 0, None, {}, 0)
                 for (_seat, pid, name, is_cpu, franchise, kn, km, kc) in seats
             ])
 
         if sql_norm.startswith("select r.code, r.format"):
-            idle_mins, limit = params
+            idle_mins, _grace, limit = params
             out = []
             # Most recently ACTIVE first, mirroring `order by r.updated_at desc` -- the
             # real query stopped ordering by creation when the idle rule landed, because a
@@ -154,7 +154,7 @@ class FakeConn:
                 host_name = (host_row[2] if host_row
                              else self.spectators.get(code, {}).get(host_id))
                 out.append((code, fmt, timer_seconds, draft_mode, host_name, len(seats),
-                            row[13], row[14], row[16] if len(row) > 16 else False))
+                            row[13], row[14], row[16] if len(row) > 16 else False, None))
             return FakeCursor(out[:limit])
 
         if sql_norm.startswith("insert into room_players"):
@@ -279,6 +279,13 @@ class FakeConn:
         # fake keeps no call, so nobody is ever in one; tests/test_room_voice.py tests the
         # real thing against Postgres.
         if sql_norm.startswith("select session_id, mic_mid from room_voice"):
+            return FakeCursor([])
+
+        # [A361] Play again clears everyone's ready mark. The fake keeps no presence;
+        # tests/test_room_schedule.py tests the real thing against Postgres.
+        if sql_norm.startswith("update room_presence set ready = false"):
+            return FakeCursor([])
+        if sql_norm.startswith("insert into room_presence"):
             return FakeCursor([])
 
         raise AssertionError(f"FakeConn does not know this query: {sql_norm[:80]!r}")

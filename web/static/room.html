@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=0cdd49676b">
+<link rel="stylesheet" href="/static/style.css?v=3d9eeed08f">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -74,6 +74,7 @@
           <p class="lb-note">Send the code to type in, or the link to open straight here.
             Anyone can join while the room is in the lobby with a seat free.</p>
           <div class="dr-chips" id="lobbyChips"></div>
+          <div id="lobbySchedule" class="lb-sched-wrap"></div>
         </div>
 
         <div class="lb-block">
@@ -128,6 +129,7 @@
         </div>
         <div class="actions lb-actions">
           <button class="act lead" id="lobbyStartBtn" onclick="startRoomDraft(this)">Start draft</button>
+          <button class="act hide" id="lobbyReadyBtn" onclick="toggleRoomReady(this)">I'm ready</button>
           <button class="act" onclick="leaveRoomAndGoHome()">Leave</button>
         </div>
         <p class="lb-wait hide" id="lobbyWaitNote">Waiting for the host to start.</p>
@@ -605,7 +607,7 @@
 <script src="/static/reveal.js?v=73f681ffab"></script>
 <script src="/static/analysis.js?v=8700575431"></script>
 <script>window.AUCTION_ROOM = true;</script>
-<script src="/static/room.js?v=6ac8e3d80e"></script>
+<script src="/static/room.js?v=fde9358a0c"></script>
 <script src="/static/room_chat.js?v=f07f781ceb"></script>
 <script src="/static/room_voice.js?v=e8420264a8"></script>
 <script src="/static/auction_sound.js?v=afde8f3c8a"></script>

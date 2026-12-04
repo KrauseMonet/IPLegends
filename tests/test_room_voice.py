@@ -354,6 +354,16 @@ def test_an_open_room_a_plain_room_and_a_watcher_are_refused(pg, sfu):
 
 
 @needs_pg
+def test_a_member_whose_page_went_quiet_is_not_shown_except_to_themselves(pg, sfu):
+    _in(pg, GUEST)
+    pg.execute("insert into room_presence (room_code, member, seen_at) "
+               "values (%s, %s, now() - make_interval(secs => %s))",
+               (CODE, GUEST, voice.SEEN_S + 30))
+    assert voice.call(pg, _load(pg), HOST)["people"] == []
+    assert [p["name"] for p in voice.call(pg, _load(pg), GUEST)["people"]] == ["Ben"]
+
+
+@needs_pg
 def test_the_room_poll_says_who_may_use_voice(pg, sfu):
     from web import app as app_mod
     room = _load(pg)

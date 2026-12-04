@@ -173,6 +173,12 @@ class Room:
     # statement, so the poll learns there is something new to fetch at no extra round
     # trip. Never written: messages live in `room_messages` (web/room_chat.py).
     chat_seq: int = field(default=0, compare=False)
+    # migration 069 -- [A361] when the host plans to start (epoch seconds), or None. Shown,
+    # never enforced. Written only by `set_schedule`, never by `_save_room`.
+    scheduled_at: float | None = None
+    # [A361] member id -> {"age": seconds since their last poll, "ready": bool}, as READ
+    # from `room_presence`. Never written from here.
+    presence: dict = field(default_factory=dict, compare=False)
     # [A362] The voice call's change counter, as READ -- the poll's cue to fetch the call
     # (web/voice.py). Never written from here: only `voice._bump` moves it.
     voice_seq: int = field(default=0, compare=False)
@@ -228,6 +234,25 @@ ROOM_TTL_HOURS = 24
 # Everything outside that scope keeps ROOM_TTL_HOURS.
 OPEN_ROOM_IDLE_MINUTES = 15
 
+# [A361] Scheduling. A room may be scheduled up to SCHEDULE_MAX_DAYS ahead and no sooner
+# than SCHEDULE_MIN_LEAD_S from now. A scheduled room lives until ROOM_TTL_HOURS after its
+# time (not after it was made), and an open one is not swept as idle until
+# SCHEDULE_GRACE_HOURS after its time -- nobody is in a room booked for Saturday on Tuesday,
+# and that is exactly the room the idle rule would otherwise delete.
+SCHEDULE_MAX_DAYS = 14
+SCHEDULE_MIN_LEAD_S = 60
+SCHEDULE_GRACE_HOURS = 2
+
+# [A361] Presence. A member's poll refreshes `room_presence` at most every
+# PRESENCE_EVERY_S, and they read as online for ONLINE_WINDOW_S after it -- a little over
+# two refreshes, so one slow poll does not blink them offline. Once a scheduled room is
+# HOST_GRACE_S past its time and its host has not been seen for HOST_AWAY_S, any seated
+# player may take over as host and start it.
+PRESENCE_EVERY_S = 20
+ONLINE_WINDOW_S = 45
+HOST_GRACE_S = 600
+HOST_AWAY_S = 300
+
 # How stale `updated_at` may get before a plain poll refreshes it. This is what makes
 # "inactive" mean "nobody is here" rather than "nobody has written recently" -- polls do
 # not write (A119), so an occupied lobby waiting on one more player generates no writes at
@@ -261,11 +286,14 @@ def _sweep_stale_rooms(conn) -> None:
     conn.execute(
         """
         delete from rooms
-         where created_at < now() - make_interval(hours => %s)
+         where greatest(created_at, coalesce(scheduled_at, created_at))
+                 < now() - make_interval(hours => %s)
             or (is_open and status = 'lobby'
-                and updated_at < now() - make_interval(mins => %s))
+                and updated_at < now() - make_interval(mins => %s)
+                and (scheduled_at is null
+                     or scheduled_at < now() - make_interval(hours => %s)))
         """,
-        (ROOM_TTL_HOURS, OPEN_ROOM_IDLE_MINUTES),
+        (ROOM_TTL_HOURS, OPEN_ROOM_IDLE_MINUTES, SCHEDULE_GRACE_HOURS),
     )
 
 
@@ -313,6 +341,11 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                r.rules, r.spectators,
                (select coalesce(max(m.id), 0) from room_messages m
                  where m.room_code = r.code) as chat_seq,
+               extract(epoch from r.scheduled_at) as scheduled_at,
+               (select coalesce(json_object_agg(x.member, json_build_object(
+                         'age', extract(epoch from now() - x.seen_at), 'ready', x.ready)),
+                         '{{}}'::json)
+                  from room_presence x where x.room_code = r.code) as presence,
                r.voice_seq
           from rooms r
           left join room_players p on p.room_code = r.code
@@ -345,7 +378,9 @@ def _load_room(conn, code: str, *, lock: bool = True) -> Room:
                 rules=dict(rows[0][26]) if rows[0][26] is not None else None,
                 spectators=dict(rows[0][27] or {}),
                 chat_seq=int(rows[0][28] or 0),
-                voice_seq=int(rows[0][29] or 0))
+                scheduled_at=float(rows[0][29]) if rows[0][29] is not None else None,
+                presence=dict(rows[0][30] or {}),
+                voice_seq=int(rows[0][31] or 0))
     for row in rows:
         player_id, name, is_cpu, franchise = row[14], row[15], row[16], row[18]
         kit_name, kit_monogram, kit_colour = row[19], row[20], row[21]
@@ -931,6 +966,7 @@ class OpenRoom:
     game: str = "draft"
     trades: bool = False
     watchable: bool = False     # [A345] a Pro auction room: anyone may join to watch
+    scheduled_at: float | None = None   # [A361] when the host plans to start
 
 
 def list_open_rooms(conn) -> list[OpenRoom]:
@@ -956,21 +992,23 @@ def list_open_rooms(conn) -> list[OpenRoom]:
                           where room_code = r.code and player_id = r.host_id),
                         r.spectators ->> r.host_id) as host_name,
                (select count(*) from room_players where room_code = r.code) as seats_filled,
-               r.game, r.trades, r.pro
+               r.game, r.trades, r.pro, extract(epoch from r.scheduled_at)
           from rooms r
          where r.is_open and r.status = 'lobby'
-           and r.updated_at > now() - make_interval(mins => %s)
+           and (r.updated_at > now() - make_interval(mins => %s)
+                or r.scheduled_at > now() - make_interval(hours => %s))
          order by r.updated_at desc
          limit %s
         """,
-        (OPEN_ROOM_IDLE_MINUTES, OPEN_ROOMS_LIMIT),
+        (OPEN_ROOM_IDLE_MINUTES, SCHEDULE_GRACE_HOURS, OPEN_ROOMS_LIMIT),
     ).fetchall()
     return [
         OpenRoom(code=code, format=fmt, timer_seconds=timer_seconds, draft_mode=draft_mode,
                  host_name=host_name or "Host", seats_filled=seats_filled, game=game,
-                 trades=bool(trades), watchable=can_watch_game(game, pro))
-        for code, fmt, timer_seconds, draft_mode, host_name, seats_filled, game, trades, pro
-        in rows
+                 trades=bool(trades), watchable=can_watch_game(game, pro),
+                 scheduled_at=float(when) if when is not None else None)
+        for code, fmt, timer_seconds, draft_mode, host_name, seats_filled, game, trades, pro,
+            when in rows
         if seats_filled < ROOM_FORMATS[fmt]
     ]
 
@@ -1123,7 +1161,11 @@ def play_again(conn, code: str, player_id: str) -> Room:
     # once at creation, never updated" for every OTHER mutator, and this is the one
     # place in the whole module that's meant to be the exception, so it gets its own
     # narrow write rather than loosening the general one for everybody.
-    conn.execute("update rooms set seed = %s where code = %s", (room.seed, code))
+    conn.execute("update rooms set seed = %s, scheduled_at = null where code = %s",
+                 (room.seed, code))
+    # [A361] A new game: the old schedule has passed, and nobody is ready for it yet.
+    conn.execute("update room_presence set ready = false where room_code = %s", (code,))
+    room.scheduled_at = None
     return room
 
 
@@ -1536,3 +1578,118 @@ def room_sides(room: Room, deck: Deck):
             if seat.historical_name else p
         out.append((pid, display, list(seat.order), seat.impact))
     return out
+
+
+# --- scheduling, presence and the host [A361] ----------------------------------------------
+
+def _bump(conn, code: str, sets: str, params: tuple) -> int:
+    """One statement that changes a room and moves its `version` (A119), so every page
+    applies the change; returns the new version."""
+    row = conn.execute(f"update rooms set {sets}, version = version + 1 where code = %s "
+                       "returning version", params + (code,)).fetchone()
+    return row[0]
+
+
+def set_schedule(conn, code: str, player_id: str, when: float | None) -> Room:
+    """The host sets (or clears, with None) when the room is planned to start. The room
+    still starts only when somebody presses Start."""
+    room = _load_room(conn, code)
+    if player_id != room.host_id:
+        raise RoomError("only the host can schedule the room")
+    if room.status != "lobby":
+        raise RoomError("the room has already started")
+    if when is not None:
+        lead = float(when) - time.time()
+        if lead < SCHEDULE_MIN_LEAD_S:
+            raise RoomError("choose a time at least a minute from now")
+        if lead > SCHEDULE_MAX_DAYS * 86400:
+            raise RoomError(f"a room can be scheduled at most {SCHEDULE_MAX_DAYS} days ahead")
+    room.version = _bump(conn, code, "scheduled_at = to_timestamp(%s)",
+                         (float(when) if when is not None else None,))
+    room.scheduled_at = float(when) if when is not None else None
+    return room
+
+
+def is_online(room: Room, member: str | None) -> bool:
+    info = room.presence.get(member) if member else None
+    return bool(info) and float(info.get("age", 1e9)) <= ONLINE_WINDOW_S
+
+
+def is_ready(room: Room, member: str) -> bool:
+    return bool((room.presence.get(member) or {}).get("ready"))
+
+
+def note_presence(conn, room: Room, member: str | None) -> None:
+    """A poll from a member marks them here, at most every PRESENCE_EVERY_S. Only a seat or
+    a watcher of this room counts; anything else is ignored rather than refused, since a
+    poll should never fail over presence."""
+    if not member or not (member in room.players or member in room.spectators):
+        return
+    info = room.presence.get(member)
+    if info and float(info.get("age", 1e9)) < PRESENCE_EVERY_S:
+        return
+    with outside_transaction(conn):
+        conn.execute(
+            "insert into room_presence (room_code, member) values (%s, %s) "
+            "on conflict (room_code, member) do update set seen_at = now()",
+            (room.code, member))
+    # The answer to this very poll should already count its caller as here.
+    room.presence[member] = {"age": 0.0, "ready": bool(info and info.get("ready"))}
+
+
+def set_ready(conn, code: str, player_id: str, on: bool) -> Room:
+    """A seated player marks themselves ready (or not) in the lobby."""
+    room = _load_room(conn, code)
+    p = room.players.get(player_id)
+    if p is None or p.is_cpu:
+        raise RoomError("you are not seated in this room")
+    if room.status != "lobby":
+        raise RoomError("the room has already started")
+    conn.execute(
+        "insert into room_presence (room_code, member, ready) values (%s, %s, %s) "
+        "on conflict (room_code, member) do update set ready = excluded.ready, seen_at = now()",
+        (code, player_id, bool(on)))
+    room.version = _bump(conn, code, "updated_at = now()", ())
+    room.presence[player_id] = {"age": 0.0, "ready": bool(on)}
+    return room
+
+
+def hand_host(conn, code: str, player_id: str, target_id: str) -> Room:
+    """The host hands the room to another seated player."""
+    room = _load_room(conn, code)
+    if player_id != room.host_id:
+        raise RoomError("only the host can hand over the room")
+    t = room.players.get(target_id)
+    if t is None or t.is_cpu or target_id == player_id:
+        raise RoomError("choose another player seated in this room")
+    room.version = _bump(conn, code, "host_id = %s", (target_id,))
+    room.host_id = target_id
+    return room
+
+
+def host_away(room: Room, now: float | None = None) -> bool:
+    """A scheduled room whose time is HOST_GRACE_S past, still in its lobby, whose host has
+    not been seen for HOST_AWAY_S: the host has not turned up."""
+    now = time.time() if now is None else now
+    if room.status != "lobby" or room.scheduled_at is None:
+        return False
+    if now < room.scheduled_at + HOST_GRACE_S:
+        return False
+    info = room.presence.get(room.host_id)
+    return not info or float(info.get("age", 1e9)) > HOST_AWAY_S
+
+
+def claim_host(conn, code: str, player_id: str) -> Room:
+    """A seated player takes over a scheduled room whose host has not turned up."""
+    room = _load_room(conn, code)
+    p = room.players.get(player_id)
+    if p is None or p.is_cpu:
+        raise RoomError("you are not seated in this room")
+    if player_id == room.host_id:
+        raise RoomError("you are already the host")
+    if not host_away(room):
+        raise RoomError("the host can only be replaced once they are well past the "
+                        "scheduled time and away")
+    room.version = _bump(conn, code, "host_id = %s", (player_id,))
+    room.host_id = player_id
+    return room

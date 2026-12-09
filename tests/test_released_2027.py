@@ -191,9 +191,12 @@ def test_every_retained_player_has_a_salary_and_the_purses_add_up(preset):
             for t in preset.purse}
     # The purses are the BCCI's own (media advisory, 25 November 2026), stated here by hand
     # rather than read from the file the preset is built from. Punjab's adds Marco Jansen's
-    # Rs 7 cr, returned when he retired (A347). [A352]
-    assert preset.purse == {"CSK": 2805, "DC": 3950, "GT": 875, "KKR": 4165, "LSG": 4745,
-                            "MI": 3025, "PBKS": 1860 + 700, "RCB": 1415, "RR": 2705,
+    # Rs 7 cr, returned when he retired (A347). [A352] The Shedge-Brar trade of 9 December
+    # moves GT by Brar's Rs 1.3 cr less Shedge's Rs 1 cr, and PBKS by Shedge's Rs 30 lakh less
+    # Brar's Rs 1.3 cr. [A368]
+    assert preset.purse == {"CSK": 2805, "DC": 3950, "GT": 875 + 130 - 100, "KKR": 4165,
+                            "LSG": 4745, "MI": 3025, "PBKS": 1860 + 700 + 30 - 130,
+                            "RCB": 1415, "RR": 2705,
                             "SRH": 4015}
     # An external check on Wikipedia's salaries: with those purses they come to the IPL's
     # Rs 130 cr exactly for five teams. KKR, DC, CSK, LSG and MI are off by 25 lakh to
@@ -240,7 +243,7 @@ def test_a_retired_player_leaves_both_retained_sources_so_the_team_keeps_its_sou
 def test_the_retired_jansen_is_out_and_pbks_have_his_place_and_purse(preset):
     assert "Marco Jansen" not in {c.name for c in preset.squads["PBKS"]}
     assert len(preset.squads["PBKS"]) == 18 and preset.squad_size["PBKS"] == 25
-    assert preset.purse["PBKS"] == 2560
+    assert preset.purse["PBKS"] == 2460            # after the Shedge-Brar trade [A368]
     full = preset.purse["PBKS"] + sum(preset.salary[c.person_id] for c in preset.squads["PBKS"])
     assert full == 13000            # the Rs 130 cr every complete team comes to
 

@@ -320,8 +320,8 @@ def trades_section(preset, who: Who) -> str:
             f'<div class="ah-tr-sides">{"".join(sides)}</div></div>')
     intro = para(
         f"{plural(len(deals), 'trade')} since IPL 2026, oldest first, each player at the fee the new "
-        "team pays. The window stays open until 9 December and reopens the day after the auction, "
-        "so this list can still grow.")
+        "team pays. The window closes on 9 December and reopens the day after the auction, so "
+        "this list can still grow after it.")
     return section("Trades so far", intro + f'<div class="ah-trs">{"".join(out)}</div>')
 
 

@@ -51,6 +51,7 @@ def test_a_swap_moves_each_purse_by_the_salary_difference(preset):
     chahal = by_name(preset, "PBKS", "Yuzvendra Chahal")
     bumrah = by_name(preset, "MI", "Jasprit Bumrah")
     pay_h, pay_b = preset.salary[hardik.person_id], preset.salary[bumrah.person_id]
+    before = preset.purse["PBKS"]
     after = apply_trade(preset, Trade("PBKS", "MI", hardik.person_id, bumrah.person_id))
     assert bumrah in after.squads["PBKS"] and hardik not in after.squads["PBKS"]
     assert hardik in after.squads["MI"] and bumrah not in after.squads["MI"]
@@ -58,7 +59,7 @@ def test_a_swap_moves_each_purse_by_the_salary_difference(preset):
     assert after.purse["PBKS"] == preset.purse["PBKS"] + pay_h - pay_b
     assert after.purse["MI"] == preset.purse["MI"] - pay_h + pay_b
     assert after.salary == preset.salary                     # each keeps his salary
-    assert preset.purse["PBKS"] == 2560                      # the original is untouched
+    assert preset.purse["PBKS"] == before                    # the original is untouched
 
 
 def test_a_cash_trade_is_paid_for_at_the_players_salary(preset):

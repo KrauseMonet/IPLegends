@@ -106,12 +106,12 @@ PBKS|Prabhsimran Singh||
 PBKS|Priyansh Arya||
 PBKS|Shashank Singh||
 PBKS|Shreyas Iyer||
-PBKS|Suryansh Shedge||
 PBKS|Vishnu Vinod||
 PBKS|Vyshak Vijaykumar||
 PBKS|Xavier Bartlett|O|
 PBKS|Yash Thakur||
 PBKS|Yuzvendra Chahal||
+PBKS|Gurnoor Brar||T
 RR|Yashasvi Jaiswal||
 RR|Vaibhav Sooryavanshi||
 RR|Riyan Parag||
@@ -169,8 +169,8 @@ GT|Kagiso Rabada|O|
 GT|Mohd. Siraj||
 GT|Prasidh Krishna||
 GT|Harshal Patel||T
-GT|Gurnoor Brar||
 GT|Ashok Sharma||
+GT|Suryansh Shedge||T
 DC|Ashutosh Sharma||
 DC|Auqib Dar||
 DC|Axar Patel||

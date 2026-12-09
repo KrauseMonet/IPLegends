@@ -264,7 +264,7 @@ def test_every_trade_lands_in_the_squad_and_at_the_fee_the_retentions_record(pre
     for r in read_override(OVERRIDES / "retained_2027.csv"):
         retained[r["name"].replace(".", "")] = (r["short"], int(r["salary_lakh"]))
     rows = build.trades()
-    assert len(rows) == 14
+    assert len(rows) == 16
     for r in rows:
         assert r["from"] != r["to"]
         assert retained[r["player"].replace(".", "")] == (r["to"], int(r["fee_lakh"])), r["player"]
@@ -276,7 +276,7 @@ def test_a_deal_is_two_teams_on_one_date_and_deals_run_oldest_first():
     deals: dict[str, list] = {}
     for r in build.trades():
         deals.setdefault(r["deal"], []).append(r)
-    assert len(deals) == 6
+    assert len(deals) == 7
     dates = []
     for rows in deals.values():
         assert len({r["date"] for r in rows}) == 1
@@ -288,7 +288,7 @@ def test_a_deal_is_two_teams_on_one_date_and_deals_run_oldest_first():
 def test_the_page_draws_every_deal_both_ways_with_a_cash_side(preset):
     html = build.OUT.read_text()
     sec = html[html.index("Trades so far"):html.index("Released, and where they fit")]
-    assert sec.count('class="ah-tr"') == 6
+    assert sec.count('class="ah-tr"') == 7
     for r in build.trades():
         assert r["player"] in sec
     # Harshal Patel went for cash: Hyderabad's side of that deal holds no player

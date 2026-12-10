@@ -1271,7 +1271,7 @@ function renderRoomAuction(r){
 // repeat is refused. NOT a retention before a mini auction any more: it can now be changed,
 // so a delayed copy of an older one could overwrite a newer one.
 const AUCTION_RETRYABLE = new Set(['bid', 'limit', 'pass', 'rtm', 'offer', 'answer', 'withdraw',
-                                   'ready', 'pause', 'lock', 'bid-start']);
+                                   'ready', 'pause', 'speed', 'lock', 'bid-start']);
 
 // The two hooks auction.js calls in room mode.
 window.roomAuctionPost = async (path, body) => {

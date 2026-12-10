@@ -1173,8 +1173,15 @@ function renderPauseBar(d){
   const btn = $('#aucPauseBtn');
   btn.classList.toggle('hide', !host);
   btn.textContent = d.paused ? 'Resume' : 'Pause the auction';
+  renderSpeed(d, host && live);
+  const fast = d.speed && d.speed !== 'standard';
+  if (fast && live) bar.classList.remove('hide');          // [A369] everyone sees a changed speed
   const text = $('#aucPauseText');
-  if (!d.paused){ text.textContent = 'Host controls'; return; }
+  if (!d.paused){
+    text.textContent = fast ? `${SPEED_NAMES[d.speed]} clock · ${d.lot_seconds}s a lot · a bid leaves ${d.bid_window}s`
+      : 'Host controls';
+    return;
+  }
   const tick = () => {
     const s = Math.max(0, Math.ceil(window.roomAuctionDeadline()));
     text.textContent = `Paused by the host · carries on by itself in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -1263,6 +1270,37 @@ async function preKick(ctrl){
 
 // The seconds left on the current stage: frozen at what was left while paused.
 function stageLeft(){ return A && A.paused ? A.paused_left : window.roomAuctionDeadline(); }
+// [A369] The host's speed: three presets, from the next lot. Standard is the room's own
+// clocks. Built here rather than in room.html, beside the pause button it sits with.
+const SPEED_NAMES = {quick: 'Quick', standard: 'Standard', relaxed: 'Relaxed'};
+function renderSpeed(d, show){
+  let seg = document.getElementById('aucSpeed');
+  if (!seg){
+    seg = document.createElement('div');
+    seg.id = 'aucSpeed';
+    seg.className = 'auc-speed';
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Auction speed');
+    seg.innerHTML = Object.entries(SPEED_NAMES).map(([k, v]) =>
+      `<button type="button" data-speed="${k}" onclick="setSpeed('${k}', this)">${v}</button>`).join('');
+    $('#aucPauseBtn').insertAdjacentElement('beforebegin', seg);
+  }
+  seg.classList.toggle('hide', !show);
+  seg.title = d.lot_seconds ? `Now ${d.lot_seconds}s a lot, a bid leaves ${d.bid_window}s. Changes from the next lot.` : '';
+  seg.querySelectorAll('button').forEach(b => {
+    const on = b.dataset.speed === (d.speed || 'standard');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+async function setSpeed(v, ctrl){
+  if (!A || (A.speed || 'standard') === v) return;
+  ctrl.disabled = true;
+  try { await window.roomAuctionPost('speed', {speed: v}); }
+  catch(e){ slip(e.message); }
+  finally { ctrl.disabled = false; }
+}
+
 async function togglePause(ctrl){
   if (!A) return;
   ctrl.disabled = true;
@@ -1300,7 +1338,7 @@ function startCountdown(){
 // the lot on the server, never here -- this only shows how long is left.
 function startRoomCountdown(){
   const ring = $('#aucRing'), fill = $('#aucRingFill'), num = $('#aucRingNum');
-  const C = 2 * Math.PI * 19, total = 15;
+  const C = 2 * Math.PI * 19, total = Math.max(A.lot_seconds || 15, A.bid_window || 10);   // [A369]
   ring.classList.remove('hide');
   fill.style.strokeDasharray = C;
   let lastWhole = null;

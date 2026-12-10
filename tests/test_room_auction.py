@@ -1483,3 +1483,146 @@ def test_a_mini_room_s_computer_teams_fill_as_the_single_player_ones_do(deck, cl
     assert len(fills) >= 3                     # teams short of 18 after their retentions
     sale = lambda s: (s.lot.card.person_id, s.round, s.winner, s.price)
     assert [sale(s) for s in rr.auction.sales] == [sale(s) for s in r.auction.sales]
+
+
+# --- [A369] the host's speed, mid-auction ---------------------------------------------------
+
+
+def _speeds(room):
+    return [m["v"] for m in room.moves if m["k"] == "speed"]
+
+
+def test_only_the_host_changes_the_speed(deck, clock):
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, clock)
+    with pytest.raises(ra.AuctionRoomError, match="only the host"):
+        ra.submit(conn, code, deck, ra.set_speed, guest, "quick")
+    with pytest.raises(ra.AuctionRoomError, match="speed must be"):
+        ra.submit(conn, code, deck, ra.set_speed, host, "ludicrous")
+    assert load(conn, code).moves == []
+
+
+def test_a_free_room_host_may_change_the_speed(deck, clock):
+    """Every auction room's host, not only a Pro room's: the speed changes nothing a
+    player is worth, like pause and skip."""
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, clock)
+    assert not load(conn, code).pro
+    ra.submit(conn, code, deck, ra.set_speed, host, "quick")
+    room = load(conn, code)
+    assert ra.speed(room) == "quick"
+    assert (ra.lot_seconds(room), ra.bid_window(room)) == (6, 8)
+
+
+def test_the_lot_on_the_block_keeps_its_clock_and_the_next_lot_runs_quick(deck, clock):
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, clock)
+    deadline = load(conn, code).turn_started_at
+    first = ra.replay(load(conn, code), deck).lot.index
+    clock.now += 1
+    ra.submit(conn, code, deck, ra.set_speed, host, "quick")
+    assert load(conn, code).turn_started_at == deadline          # never shortened
+    for pid in (host, guest):                                     # both done: the lot closes
+        ra.submit(conn, code, deck, ra.pass_lot, pid, "lot")
+    room = load(conn, code)
+    assert ra.replay(room, deck).lot.index != first
+    assert room.turn_started_at == pytest.approx(clock.now + 6)
+
+
+def test_a_bid_under_the_quick_speed_still_leaves_eight_seconds(deck, clock):
+    """Quick never leaves a bid under 8 s: a bid from India needs a round trip plus the
+    grace to land (A146, A158)."""
+    assert min(s[1] for s in ra.SPEEDS.values() if s) >= 8
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, clock)
+    ra.submit(conn, code, deck, ra.set_speed, host, "quick")
+    for pid in (host, guest):
+        ra.submit(conn, code, deck, ra.pass_lot, pid, "lot")
+    lot = ra.replay(load(conn, code), deck).lot.index
+    clock.now += 5                                                # 1 s left
+    r = ra.replay(load(conn, code), deck)
+    ra.submit(conn, code, deck, ra.bid, host, r.next_price)
+    after = ra.replay(load(conn, code), deck)
+    assert after.lot.index == lot, "the bid closed the lot"
+    assert load(conn, code).turn_started_at == pytest.approx(clock.now + 8)
+
+
+def test_relaxed_gives_a_lot_thirty_seconds_and_standard_goes_back(deck, clock):
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, clock)
+    ra.submit(conn, code, deck, ra.set_speed, host, "relaxed")
+    for pid in (host, guest):
+        ra.submit(conn, code, deck, ra.pass_lot, pid, "lot")
+    assert load(conn, code).turn_started_at == pytest.approx(clock.now + 30)
+    ra.submit(conn, code, deck, ra.set_speed, host, "standard")
+    room = load(conn, code)
+    assert (ra.lot_seconds(room), ra.bid_window(room)) == (ra.LOT_SECONDS, ra.BID_WINDOW)
+
+
+def test_standard_is_the_pro_rooms_own_house_rules(deck, clock):
+    """Standard means the room's own clocks: a Pro room's house rule, not the constant."""
+    conn = FakeConn()
+    room, host = rooms.create_room(conn, "league", 30, "Asha", game="auction")
+    room.pro, room.rules = True, {"lot_seconds": 30, "bid_window": 15}
+    assert (ra.lot_seconds(room), ra.bid_window(room)) == (30, 15)
+    room.moves = [{"k": "speed", "seat": host, "v": "quick", "at": 1.0}]
+    assert (ra.lot_seconds(room), ra.bid_window(room)) == (6, 8)
+    room.moves.append({"k": "speed", "seat": host, "v": "standard", "at": 2.0})
+    assert (ra.lot_seconds(room), ra.bid_window(room)) == (30, 15)
+
+
+def test_a_repeated_speed_records_nothing(deck, clock):
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, clock)
+    ra.submit(conn, code, deck, ra.set_speed, host, "standard")
+    assert load(conn, code).moves == []
+    ra.submit(conn, code, deck, ra.set_speed, host, "quick")
+    ra.submit(conn, code, deck, ra.set_speed, host, "quick")
+    assert _speeds(load(conn, code)) == ["quick"]
+
+
+def test_the_speed_can_change_while_paused(deck, clock):
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, clock)
+    ra.submit(conn, code, deck, ra.set_paused, host, True)
+    ra.submit(conn, code, deck, ra.set_speed, host, "quick")
+    assert ra.speed(load(conn, code)) == "quick"
+
+
+def test_every_seat_is_told_in_the_chat(deck, clock):
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, clock)
+    ra.submit(conn, code, deck, ra.set_speed, host, "quick")
+    lines = [b for c, n, b in conn.messages if c == code and "clock" in b]
+    assert lines == ["⏱ The host set a quick clock: 6s a lot, a bid leaves 8s, from the next lot."]
+    ra.submit(conn, code, deck, ra.set_speed, host, "quick")      # a repeat says nothing
+    assert len([b for c, n, b in conn.messages if c == code and "clock" in b]) == 1
+
+
+def test_a_sped_up_auction_replays_as_the_same_auction(deck, clock):
+    """The speed changes only clocks: with its moves the auction is the auction without
+    them, lot for lot and sale for sale."""
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, clock)
+    ra.submit(conn, code, deck, ra.set_speed, host, "quick")
+    ra.submit(conn, code, deck, ra.pass_lot, host, "set")
+    ra.submit(conn, code, deck, ra.set_speed, host, "relaxed")
+    room = load(conn, code)
+    humans = {pid: p.franchise for pid, p in room.players.items() if not p.is_cpu}
+    bare = ra._replay(room.seed, humans, [m for m in room.moves if m["k"] == "skip_set"], deck)
+    got = ra.replay(room, deck)
+    assert [(s.lot.index, s.winner, s.price) for s in got.auction.sales] == \
+        [(s.lot.index, s.winner, s.price) for s in bare.auction.sales]
+    assert len(got.auction.sales) > 0
+
+
+def test_the_host_bar_offers_the_three_speeds():
+    """[A369] The page draws the speed control beside the pause button, for the host only,
+    and sends the speed it names to the speed route."""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "web" / "static" / "auction.js").read_text()
+    bar = src[src.index("function renderPauseBar"):src.index("function renderPreBar")]
+    assert "renderSpeed(d, host && live)" in bar
+    names = src[src.index("const SPEED_NAMES"):src.index("function renderSpeed")]
+    assert sorted(set(__import__("re").findall(r"(\w+):", names))) == sorted(ra.SPEEDS)
+    assert "roomAuctionPost('speed', {speed: v})" in src

@@ -266,6 +266,7 @@ def test_the_room_page_resends_polls_and_only_the_moves_it_already_retries():
     assert sorted(re.findall(r"'([\w-]+)'", retryable)) == sorted(
         ["bid", "limit", "pass", "rtm", "offer", "answer", "withdraw", "ready",
          "pause",         # [A249] a repeat pause or resume is a no-op on the server
+         "speed",         # [A369] a repeated speed records nothing
          "lock",          # [A363] it names the stage, so a repeat never locks the next one
          "bid-start"])    # [A363] once the bidding has started a repeat is refused
     # [A363] A retention before the bidding can now be changed, so a delayed copy of an

@@ -33,6 +33,14 @@ auction they describe is the one it was before the pause:
                                                                     resumed by itself after
                                                                     PAUSE_MAX_S)
 
+[A369] The host can change the room's SPEED mid-auction, to get through a set nobody cares
+about without taking its players off the table. Also a control move, left out of the replay:
+
+    {"k": "speed", "seat": host, "v": "quick"|"standard"|"relaxed", "at": t}
+
+It changes only how long the NEXT clock runs: the lot clock from the next lot, the time a
+bid leaves from the next bid. A deadline already set is never shortened.
+
 [A174] With the room's trade window on (`rooms.trades`) and two or more people bidding,
 the fill round is followed by a trade window before the twelves:
 
@@ -90,8 +98,39 @@ def trades_limit(room) -> int:
     return TRADES_PRO if getattr(room, "pro", False) else TRADES_PER_TEAM
 
 
+# [A369] The host's speeds, ratified by the user: (lot clock, time a bid leaves). Standard
+# is None -- the room's own clocks, BID_WINDOW or its house rules. Quick never leaves a bid
+# under 8 seconds, the floor A331 set for the house rule: a bid from India needs a round
+# trip plus CLOCK_GRACE_S to land (A146, A158), and a shorter window hammers lots on bids
+# already sent. Its 6-second lot clock is only the wait for a first bid.
+SPEEDS = {"quick": (6, 8), "standard": None, "relaxed": (30, 15)}
+SPEED_KIND = "speed"
+
+
+def speed(room) -> str:
+    """[A369] The room's speed: the latest speed move, else standard."""
+    for mv in reversed(room.moves):
+        if mv.get("k") == SPEED_KIND:
+            return mv["v"]
+    return "standard"
+
+
+def lot_seconds(room) -> int:
+    """How long a lot waits for its first bid: the host's speed [A369], else the room's
+    house rule [A331], else LOT_SECONDS."""
+    s = SPEEDS.get(speed(room))
+    if s is not None:
+        return s[0]
+    from web import house_rules
+    return house_rules.value(room, "lot_seconds")
+
+
 def bid_window(room) -> int:
-    """[A331] How long a bid leaves everyone to answer it: BID_WINDOW, or the house rule."""
+    """[A331] How long a bid leaves everyone to answer it: BID_WINDOW, or the house rule --
+    or the host's speed [A369]."""
+    s = SPEEDS.get(speed(room))
+    if s is not None:
+        return s[1]
     from web import house_rules
     return house_rules.value(room, "bid_window")
 MAX_OPEN_OFFERS = 3      # [A174] one seat's open offers at once, so nobody floods the others
@@ -99,6 +138,7 @@ PAUSE_MAX_S = 300        # [A249] ratified: a pause resumes by itself after five
                          # host who closes the tab cannot freeze the room (A122's reasoning)
 RESUME_FLOOR = BID_WINDOW   # [A249] a resume leaves at least this long on the clock
 CONTROL_KINDS = ("pause", "resume")
+IGNORED_KINDS = (*CONTROL_KINDS, SPEED_KIND)   # [A369] the moves `replay` leaves out
 
 # [A363] New mega and Pro mini rooms open into the untimed pre-auction stage. The timed
 # flow stays for rooms opened before it, and for the older tests, which pin it.
@@ -383,7 +423,7 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
     if hit is not None:
         _CACHE.move_to_end(key)
         return hit
-    moves = [m for m in room.moves if m.get("k") not in CONTROL_KINDS]   # [A249]
+    moves = [m for m in room.moves if m.get("k") not in IGNORED_KINDS]   # [A249, A369]
     result = _replay(room.seed, humans, moves, deck, mega, trades, legends, mini, limit,
                      max_retentions=house[0], rtm_cards=house[1], economy=economy, premoves=pre)
     _CACHE[key] = result
@@ -1100,7 +1140,7 @@ def _stage_seconds(r: RoomAuctionReplay, room) -> int:
     from web import house_rules as hr
     if r.phase.startswith("rtm"):
         return RTM_SECONDS
-    return {"bid": hr.value(room, "lot_seconds"), "fill": hr.value(room, "fill_seconds"),
+    return {"bid": lot_seconds(room), "fill": hr.value(room, "fill_seconds"),
             "twelve": hr.value(room, "twelve_seconds"),
             "retain": RETAIN_SECONDS, "trade": TRADE_SECONDS,
             # [A350] the same clocks before a mini auction
@@ -1242,6 +1282,27 @@ def set_paused(room, deck: Deck, player_id: str, on: bool, now: float | None = N
         room.turn_started_at = now + PAUSE_MAX_S
     else:
         _resume(room, now)
+    return r
+
+
+def set_speed(room, deck: Deck, player_id: str, value: str, now: float | None = None):
+    """[A369] The host changes the room's speed. Every auction room's host, Pro or not:
+    like pause and skip it changes nothing a player is worth. Only the NEXT clock reads it
+    (`lot_seconds`, `bid_window`), so the lot on the block keeps the deadline it has and
+    nobody's bid is hammered early. A repeat is a no-op, so a resent request records
+    nothing."""
+    if player_id != room.host_id:
+        raise AuctionRoomError("only the host can change the speed")
+    if value not in SPEEDS:
+        raise AuctionRoomError(f"speed must be one of {', '.join(SPEEDS)}")
+    if in_pre_auction(room):
+        raise AuctionRoomError("nothing is timed before the bidding")       # [A363]
+    r = replay(room, deck)
+    if value == speed(room):
+        return r
+    now = time.time() if now is None else now
+    room.moves = room.moves + [{"k": SPEED_KIND, "seat": player_id, "v": value,
+                                "at": round(now, 3)}]
     return r
 
 
@@ -1600,6 +1661,7 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
         raise AuctionRoomError("this is not an auction room")
     before = rooms._mutable_state(room)
     first = replay(room, deck)                     # [A365] what the chat's event lines start from
+    pace = speed(room)                             # [A369]
     resolve(room, deck)
     # `record` appends to the log BEFORE validating it, so a refused move leaves itself on
     # the object; put the caught-up state back before anything is saved.
@@ -1607,7 +1669,8 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
     try:
         if room.status != "auctioning":
             raise AuctionRoomError("the auction is over")
-        if action is not set_paused and pause_state(room) is not None:
+        # [A369] the speed can change while paused: a host may pause, then speed up
+        if action not in (set_paused, set_speed) and pause_state(room) is not None:
             raise AuctionRoomError("the auction is paused")      # [A249]
         action(room, deck, player_id, *args)
     except AuctionRoomError as exc:
@@ -1618,7 +1681,22 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
         raise StaleAuctionMove(str(exc), room) from exc
     rooms._save_room(conn, room)
     note_chat(conn, room, deck, first)
+    if speed(room) != pace:
+        note_speed(conn, room)
     return room
+
+
+def speed_words(room) -> str:
+    """[A369] The room's speed as every seat reads it."""
+    return {"quick": "Quick", "relaxed": "Relaxed"}.get(speed(room), "Standard") + \
+        f" clock: {lot_seconds(room)}s a lot, a bid leaves {bid_window(room)}s"
+
+
+def note_speed(conn, room) -> None:
+    """[A369] Tell the room the host changed the speed, as an Auction line in its chat."""
+    from web import room_chat
+    room_chat._system(conn, room.code, f"⏱ The host set a {speed_words(room)[0].lower()}"
+                      f"{speed_words(room)[1:]}, from the next lot.", room_chat.EVENT_NAME)
 
 
 def note_chat(conn, room, deck: Deck, first: RoomAuctionReplay) -> None:

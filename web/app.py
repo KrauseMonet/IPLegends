@@ -2859,6 +2859,12 @@ class AuctionOut(BaseModel):
                          "paused the room; every move but the host's resume is refused")
     paused_left: float | None = Field(default=None, description="auction rooms [A249]: "
                                       "seconds that were left on the clock when it paused")
+    speed: str | None = Field(default=None, description="auction rooms [A369]: the host's "
+                              "speed -- quick, standard or relaxed")
+    lot_seconds: int | None = Field(default=None, description="auction rooms [A369]: how long "
+                                    "a lot waits for its first bid, from the next lot")
+    bid_window: int | None = Field(default=None, description="auction rooms [A369]: how long "
+                                   "a bid leaves everyone to answer it")
     suggestion: list[int] | None = Field(
         default=None, description="squad indexes: eleven in batting order, then Impact")
     twelve: list[int] | None = None
@@ -3956,6 +3962,8 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
     pause = room_auction.pause_state(room)
     if pause is not None:
         out.paused, out.paused_left = True, pause["left"]
+    out.speed = room_auction.speed(room)                          # [A369]
+    out.lot_seconds, out.bid_window = room_auction.lot_seconds(room), room_auction.bid_window(room)
     out.squad_final = you is not None and r.phase in ("twelve", "complete")   # [A353]
     if you is not None and not mini:       # a mini auction has no board's brief (A297)
         out.brief = _brief_out(auction_report.judge(
@@ -5421,6 +5429,11 @@ class RoomPauseIn(BaseModel):
     on: bool
 
 
+class RoomSpeedIn(BaseModel):
+    player_id: str
+    speed: str = Field(description="[A369] quick, standard or relaxed")
+
+
 class RoomFillIn(BaseModel):
     player_id: str
     index: int = Field(ge=0)
@@ -5576,6 +5589,13 @@ def room_auction_pass(code: str, body: RoomPassIn):
 def room_auction_pause(code: str, body: RoomPauseIn):
     """[A249] The host pauses (`on`) or resumes the room's auction. A repeat is a no-op."""
     return _auction_move(code, body.player_id, room_auction.set_paused, body.on)
+
+
+@app.post("/api/rooms/{code}/auction/speed", response_model=RoomStateOut)
+def room_auction_speed(code: str, body: RoomSpeedIn):
+    """[A369] The host changes how fast the clocks run, from the next lot. Every auction
+    room's host; a repeat is a no-op."""
+    return _auction_move(code, body.player_id, room_auction.set_speed, body.speed)
 
 
 @app.post("/api/rooms/{code}/auction/fill", response_model=RoomStateOut)

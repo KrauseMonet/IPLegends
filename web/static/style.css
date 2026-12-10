@@ -4640,6 +4640,14 @@ html{scroll-padding-top:80px}
 .auc-pausebar.on{border-color:var(--gold,#d4a843);color:var(--ink);
   background:color-mix(in srgb,var(--gold,#d4a843) 14%,var(--panel))}
 .auc-pausebar .act{flex:none}
+/* [A369] the host's speed: Quick / Standard / Relaxed */
+.auc-speed{display:flex;flex:none;margin-left:auto;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.auc-speed button{background:none;border:0;color:var(--ink-2);font:inherit;font-size:11px;letter-spacing:.06em;
+  text-transform:uppercase;padding:6px 10px;cursor:pointer}
+.auc-speed button + button{border-left:1px solid var(--line)}
+.auc-speed button.on{background:var(--gold,#d4a843);color:#141414;font-weight:700}
+.auc-speed button:disabled{opacity:.5}
+@media (max-width:560px){.auc-pausebar{flex-wrap:wrap}.auc-speed{margin-left:0}}
 #roomAuction.paused section .act{opacity:.35;pointer-events:none}
 /* [A363] before the bidding: the stage, no clock, and the host's Lock / Start bidding */
 .auc-prebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;

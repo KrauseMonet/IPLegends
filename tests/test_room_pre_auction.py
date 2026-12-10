@@ -402,3 +402,13 @@ def test_a_resent_lock_never_locks_the_next_stage(deck, clock):
     with pytest.raises(rooms.StaleMove, match="already locked"):
         go(conn, code, deck, ra.lock_stage, a, "pretrade")       # the resent copy
     assert replay(conn, code, deck).phase == "preretain", "retentions are still open"
+
+
+def test_the_speed_waits_for_the_bidding(deck, clock):
+    """[A369] Nothing is timed before the bidding, and a speed move from the host there
+    would count as a move of the host's, which stops a traded seat leaving (A363)."""
+    conn = FakeConn()
+    code, host, guest = mega(conn, deck)
+    with pytest.raises(ra.AuctionRoomError, match="before the bidding"):
+        ra.submit(conn, code, deck, ra.set_speed, host, "quick")
+    assert load(conn, code).moves == [{"k": rooms.PRE_MARK}]

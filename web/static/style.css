@@ -4661,6 +4661,82 @@ html{scroll-padding-top:80px}
   padding:7px 9px;font:inherit;font-size:13px}
 @media (max-width:560px){.auc-prebar .pb-acts{width:100%}.auc-prebar .pb-acts .act.lead{flex:1 1 100%}}
 
+/* [A370] The accelerated auction by nomination: the host's bar, the gate, and the page of names */
+.auc-accelbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;
+  margin:-4px 0 12px;padding:7px 12px;border:1px dashed var(--line);border-radius:12px;font-size:12.5px;color:var(--ink-2)}
+.auc-accelbar b{color:var(--ink)}
+.auc-accelbar select,.accel-pick select,.nm-fgrid select{background:var(--panel);color:var(--ink);
+  border:1px solid var(--line);border-radius:10px;padding:7px 9px;font:inherit;font-size:13px;max-width:100%}
+.accel-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--ink-2)}
+.nm-rounds{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12.5px;color:var(--ink-3)}
+.nm-rounds b{color:var(--ink)}
+.nm-gate{max-width:620px;margin:0 auto;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.nm-gate .room-choices{margin:8px 0 12px}
+.nm-gate-acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.nm-clock{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink)}
+.nm-clock.urgent{color:var(--red,#e5484d)}
+.nm-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:10px}
+.nm-head .auc-lede{max-width:620px}
+.nm-timer{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;padding:8px 12px;
+  border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.nm-timer .nm-clock{font-size:22px}
+.nm-timer em{font-style:normal;font-size:12px;color:var(--ink-3)}
+.nm-needs{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 12px;font-size:12.5px;color:var(--ink-3)}
+.nm-needs b{color:var(--ink)}
+.nm-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.nm-search input{width:100%;box-sizing:border-box;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  border-radius:12px;padding:10px 12px;font:inherit;font-size:15px}
+.nm-filters{margin:8px 0}
+.nm-filters summary{cursor:pointer;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.nm-fgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.nm-mine{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)}
+.nm-count{font-size:12px;color:var(--ink-3);margin:6px 0}
+.nm-set{border:1px solid var(--line);border-radius:12px;margin:0 0 8px;background:var(--panel);overflow:hidden}
+.nm-set>summary{cursor:pointer;padding:9px 12px;font-weight:700;font-size:13px;color:var(--ink);
+  display:flex;justify-content:space-between;gap:8px}
+.nm-set>summary em{font-style:normal;font-weight:400;color:var(--ink-3);font-size:12px}
+.nm-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;
+  padding:9px 12px;border-top:1px solid var(--line)}
+.nm-list>.nm-row{border:1px solid var(--line);border-radius:10px;margin-bottom:6px;background:var(--panel)}
+.nm-row.on{background:color-mix(in srgb,var(--gold,#d4a843) 12%,var(--panel))}
+.nm-add{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink);
+  font-size:18px;line-height:1;cursor:pointer}
+.nm-row.on .nm-add{background:var(--gold,#d4a843);color:#141414;border-color:transparent;font-weight:700}
+.nm-add:disabled{opacity:.35;cursor:default}
+.nm-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.nm-cc,.nm-cap{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);
+  border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+.nm-sub{font-size:12px;color:var(--ink-3);margin-top:2px}
+.nm-note{font-size:12px;color:var(--ink-2);margin-top:2px}
+.nm-warnline{font-size:11.5px;color:var(--red,#e5484d);margin-top:2px}
+.nm-right{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:13px;white-space:nowrap}
+.nm-st{font-size:11px;color:var(--ink-3)}
+.nm-st.unsold{color:var(--gold,#d4a843)}
+.nm-tray{position:sticky;top:calc(var(--nav-h,64px) + 10px);border:1px solid var(--line);border-radius:14px;
+  background:var(--panel);padding:12px}
+.nm-tray-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.nm-tally{font-variant-numeric:tabular-nums;color:var(--gold,#d4a843);font-weight:700}
+.nm-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.nm-chip{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;padding:4px 4px 4px 9px;border-radius:999px;
+  border:1px solid var(--line);background:color-mix(in srgb,var(--gold,#d4a843) 10%,var(--panel))}
+.nm-chip button{background:none;border:0;color:var(--ink-3);font-size:15px;cursor:pointer;padding:0 4px}
+.nm-tray-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.nm-done{font-size:13px;color:var(--ink-2)}
+@media (max-width:760px){
+  .nm-wrap{grid-template-columns:minmax(0,1fr);padding-bottom:150px}
+  .nm-fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* the picks tray: a bar fixed to the bottom of the screen, the list scrolling above it */
+  .nm-tray{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:30;border-radius:14px 14px 0 0;
+    border-bottom:0;box-shadow:0 -8px 24px rgba(0,0,0,.45);max-height:34vh;overflow:auto;padding:10px 12px}
+  .nm-chips{flex-wrap:nowrap;overflow-x:auto;margin-bottom:8px;padding-bottom:2px}
+  .nm-chip{flex:none}
+  .nm-tray-acts .act.lead{flex:1}
+  .nm-head{flex-direction:column}
+  .nm-timer{align-self:stretch;flex-direction:row;justify-content:space-between;align-items:center}
+  .nm-row{grid-template-columns:32px minmax(0,1fr) auto;gap:8px;padding:8px 10px}
+  .nm-note{display:none}
+}
+
 /* --- history pages (tools.build_history) and guides: written record, plain HTML --- */
 .hx .report h1.call{margin:0;font-size:24px;letter-spacing:.16em;color:var(--ink)}
 .hx-sec{max-width:880px;margin:0 auto 30px;position:relative;z-index:1}

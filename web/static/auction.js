@@ -148,7 +148,7 @@ function startAuction(ctrl){
 
 function show(id){
   // A room page carries only the floor, the fill round, the twelve and the wait panel.
-  ['aucSetup', 'aucRetain', 'aucPreRetain', 'aucFloor', 'aucFill', 'aucTrade', 'aucTwelve', 'aucWait'].forEach(s => {
+  ['aucSetup', 'aucRetain', 'aucPreRetain', 'aucFloor', 'aucFill', 'aucTrade', 'aucAccel', 'aucTwelve', 'aucWait'].forEach(s => {
     const el = $('#' + s);
     if (el) el.classList.toggle('hide', s !== id);
   });
@@ -168,6 +168,7 @@ async function apply(d, animate){
   if (!d.pre_auction) EDITING_RETAIN = false;
   renderPauseBar(d);
   renderPreBar(d);
+  if (window.renderAccelBar) window.renderAccelBar(d);                            // [A370]
   // [A232] The hammer has fallen for the last time: the morning-after paper, once, as it
   // happens. A reload does not repeat it; the button on the twelve screen opens it again.
   if (prev && !squadsFull(prev) && squadsFull(d)) openAuctionReport(reportUrl());
@@ -191,6 +192,9 @@ async function apply(d, animate){
   }
   else if (d.phase === 'fill'){ show('aucFill'); renderFill(); }
   else if (d.phase === 'trade' || d.phase === 'pretrade'){ show('aucTrade'); renderTrade(); }
+  else if ((d.phase === 'accel_gate' || d.phase === 'nominate') && window.renderAccel){
+    show('aucAccel'); window.renderAccel(d, prev);                                 // [A370]
+  }
   else if (d.phase === 'wait' || d.phase === 'complete' || d.phase === 'gate'){
     renderWait(); show('aucWait');
   }
@@ -476,17 +480,30 @@ function burst(short){
 function opensSet(prev, d){
   const lot = d.lot;
   if (!lot) return false;
-  if (prev && prev.lot && prev.phase !== 'retain')
+  if (prev && prev.lot && prev.phase !== 'retain'){
+    // [A370] a round of named players runs across many sets: one card for the round
+    if (d.accel && isAccel(lot)) return prev.lot.round !== lot.round;
     return prev.lot.set_code !== lot.set_code || prev.lot.round !== lot.round;
+  }
+  if (d.accel && isAccel(lot) && prev && !prev.lot) return true;
   return lot.lot === 0 && (!prev || prev.phase === 'retain' || !prev.lot);
 }
 
+// [A370] 'accelerated', 'accelerated-2', ...: every accelerated round, however it is run.
+function isAccel(lot){ return !!(lot && lot.round && lot.round.startsWith('accelerated')); }
+function accelRoundNo(lot){
+  const m = /^accelerated-(\d+)$/.exec(lot.round || '');
+  return m ? +m[1] : 1;
+}
 function showSetCard(lot){
-  const accelerated = lot.round === 'accelerated';
+  const accelerated = isAccel(lot);
   const el = stageOverlay('aucSetCard', 'auc-setcard');
   const count = lot.upcoming.length + 1;
   el.classList.toggle('accel', accelerated);
-  el.innerHTML = accelerated
+  const named = accelerated && A && A.accel;
+  el.innerHTML = named
+    ? `<em>Accelerated round ${accelRoundNo(lot)}</em><b>The players you named</b><span>${count} player${count === 1 ? '' : 's'} to come, in set order</span>`
+    : accelerated
     ? `<em>Accelerated round</em><b>The unsold, again</b><span>Every unsold player comes up once more</span>`
     : `<em>Now opening</em><b>${esc(lot.set_label)}</b><span>${count} player${count === 1 ? '' : 's'} in this set</span>`;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
@@ -775,8 +792,9 @@ function renderFloor(){
   const d = A, lot = d.lot, c = lot.card;
   renderSoundControls();
   renderSetButtons();
-  $('#aucSetLabel').textContent = lot.round === 'accelerated' ? 'Accelerated round · the unsold, again'
-                                                               : lot.set_label;
+  $('#aucSetLabel').textContent = d.accel && isAccel(lot)
+    ? `Accelerated round ${accelRoundNo(lot)} · ${d.accel.called} of ${d.accel.rounds[accelRoundNo(lot) - 1] || '?'} named · ${lot.set_label}`
+    : isAccel(lot) ? 'Accelerated round · the unsold, again' : lot.set_label;
   $('#aucLotNo').textContent = `Lot ${lot.lot + 1} of ${lot.lots_total}`;
 
   const tag = c.overseas === true ? '<span class="auc-tag os">Overseas</span>'

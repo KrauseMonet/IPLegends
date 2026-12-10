@@ -268,10 +268,14 @@ def test_the_room_page_resends_polls_and_only_the_moves_it_already_retries():
          "pause",         # [A249] a repeat pause or resume is a no-op on the server
          "speed",         # [A369] a repeated speed records nothing
          "lock",          # [A363] it names the stage, so a repeat never locks the next one
-         "bid-start"])    # [A363] once the bidding has started a repeat is refused
+         "bid-start",     # [A363] once the bidding has started a repeat is refused
+         "accel",         # [A370] the same cutoff again records nothing
+         "accel-open",    # [A370] it names its window: a repeat is not a second one
+         "accel-finish"]) # [A370] once finished a repeat is refused
     # [A363] A retention before the bidding can now be changed, so a delayed copy of an
-    # older one could overwrite a newer one: neither kind is resent.
-    for unsafe in ("fill", "twelve", "retain", "pre-retain"):
+    # older one could overwrite a newer one: neither kind is resent. [A370] Nor a list of
+    # names, which is the whole list each time.
+    for unsafe in ("fill", "twelve", "retain", "pre-retain", "nominate"):
         assert f"'{unsafe}'" not in retryable
 
 

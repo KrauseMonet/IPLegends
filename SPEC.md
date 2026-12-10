@@ -2798,6 +2798,33 @@ join to watch at any stage, with a name and no account. Watching is free for the
 
 Watch links are `/rooms?watch=CODE`. Draft rooms cannot be watched.
 
+### 15.17 The accelerated auction by nomination [A370]
+
+A 2027 mini room's host may name the set after which the accelerated auction starts (in the
+lobby, or during the auction until that set is reached; "Off" keeps the re-run of every
+unsold player). From then on no set is called in turn:
+
+1. **The host's call.** Open a window of names with a time limit (2, 3, 5 or 10 minutes), or
+   finish the auction. Untimed for the host, with a fallback after 5 minutes: names open
+   by themselves (3 minutes) the first time, the auction finishes after that.
+2. **Names.** Each person names up to 15 players not yet in any squad: anyone in a set after
+   the cutoff, and anyone who went unsold, in this or an earlier round. Sealed: nobody sees
+   another person's names, only how many are done. The whole list is saved on every change,
+   and the list saved when time runs out counts; the window closes early once everyone is done.
+3. **The computer franchises** name the players they would bid on at all (a ceiling at or
+   above the base), most wanted first, at most 15 and at most their open places -- worked
+   out when the window opens, so never from what the people named.
+4. **Bidding.** Every name once, in the official calling order, on the ordinary clocks.
+   Round 1 is labelled `accelerated`, round 2 `accelerated-2`, and a bid or pass names its
+   round, so a late move never lands on the same player named again in the next round.
+5. **Again or finish.** The host asks for more names (step 2 again) or finishes; the fill
+   round then completes any squad under 18.
+
+Moves: `accel_at` (a control move the replay leaves out; the latest counts, accepted only
+while every lot played so far sits at or before it), `accel_open {w, secs}`, `nominate {w,
+names, done}`, `nom_close {w}` (the clock), `accel_finish`. No migration: the lobby choice is
+the room's first move, kept by Play again.
+
 ## 16. Team kits [A151]
 
 A drafted twelve is a mix of franchises, so it has no crest. It wears a **kit** instead: a

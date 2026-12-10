@@ -1273,7 +1273,8 @@ def play_again(conn, code: str, player_id: str) -> Room:
 
     room.status = "lobby"
     room.seed = sess.new_seed()
-    room.moves = []
+    # [A370] the host's accelerated-auction cutoff is a lobby setting, kept like the others
+    room.moves = [m for m in room.moves if m.get("k") == "accel_at"][-1:]
     room.match_moves = []
     room.turn_started_at = 0.0
     room.failure_reason = None

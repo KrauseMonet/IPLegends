@@ -1145,6 +1145,11 @@ class RoomStateOut(BaseModel):
                                           "legends, in order")
     pro: bool = Field(default=False, description="[A311] a Pro room")
     perks: bool = Field(default=True, description="[A312] pass perks are on")
+    accel_after: str | None = Field(default=None, description="[A370] a mini room: the set "
+                                    "after which the accelerated auction is by nomination; "
+                                    "null for the re-run of every unsold player")
+    accel_sets: list["AccelSetOut"] = Field(default_factory=list, description="[A370] a mini "
+                                            "room: the sets in calling order, for the setting")
     house_rules: dict[str, int] = Field(
         default_factory=dict, description="[A331] the rules this room plays that differ from "
                                           "the standard ones; empty for the standard rules")
@@ -2562,7 +2567,11 @@ _SET_NAMES = {"M": "Marquee", "BA": "Batters", "AL": "All-rounders", "WK": "Wick
 
 def _set_label(code: str) -> str:
     prefix = code.rstrip("0123456789")
-    return f"{_SET_NAMES.get(prefix, prefix)} · set {code[len(prefix):]}"
+    name = _SET_NAMES.get(prefix)
+    if name is None and prefix.startswith("U") and prefix[1:] in _SET_NAMES:
+        # [A370] a mini auction's uncapped sets (UBA1, UAL2...; game.auction.mini_catalogue)
+        name = "Uncapped " + _SET_NAMES[prefix[1:]].lower()
+    return f"{name or prefix} · set {code[len(prefix):]}"
 
 
 class AuctionTeamOut(BaseModel):
@@ -2807,11 +2816,38 @@ def _supply_out(a) -> list[BandSupplyOut]:
             for b, (n, g) in enumerate(auction.band_supply(a))]
 
 
+class AccelSetOut(BaseModel):
+    """[A370] One set, for the host's choice of where the accelerated auction starts."""
+    code: str
+    label: str
+    players: int
+
+
+class AccelOut(BaseModel):
+    """[A370] The accelerated auction by nomination, as one seat sees it. Nobody else's
+    names are ever sent: only how many people are done."""
+    after: str = Field(description="the set after which it starts")
+    after_label: str
+    stage: str = Field(description="main | gate | nominate | bidding | done")
+    window: int = Field(description="windows of names opened so far")
+    seconds: list[int] = Field(description="the host's choices of time limit")
+    default_seconds: int
+    max_names: int
+    nominable: int = Field(default=0, description="players who may be named now")
+    your_names: list[str] = Field(default=[], description="person ids you have named")
+    you_done: bool = False
+    you_name: bool = Field(default=False, description="you have a list to make now")
+    done: int = Field(default=0, description="people finished naming")
+    people: int = Field(default=0, description="people naming")
+    rounds: list[int] = Field(default=[], description="players named in each round so far")
+    called: int = Field(default=0, description="this round's list: players called so far")
+
+
 class AuctionOut(BaseModel):
     state: str
     phase: Literal["retain", "bid", "rtm_use", "rtm_match", "rtm_raise", "rtm_watch", "fill",
                    "trade", "twelve", "ready", "wait", "complete", "pretrade", "preretain",
-                   "gate"]
+                   "gate", "accel_gate", "nominate"]      # [A370] the accelerated auction
     mega: bool = False
     pre_auction: bool = Field(default=False, description="[A363] a room before its bidding: "
                               "no clock, retentions can be changed, the host starts the bidding")
@@ -2888,6 +2924,8 @@ class AuctionOut(BaseModel):
     quality_mark: int = auction.QUALITY_MARK
     ratings_hidden: bool = Field(default=False, description="[A298] the mini auction shows "
                                  "no ratings, skills or quality counts")
+    accel: AccelOut | None = Field(default=None, description="[A370] a mini room with the "
+                                   "accelerated auction by nomination")
 
 
 # `RoomStateOut` refers to `AuctionOut` before it is defined; resolve that now it exists.
@@ -3965,6 +4003,7 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
     out.speed = room_auction.speed(room)                          # [A369]
     out.lot_seconds, out.bid_window = room_auction.lot_seconds(room), room_auction.bid_window(room)
     out.squad_final = you is not None and r.phase in ("twelve", "complete")   # [A353]
+    out.accel = _accel_out(room, r, you_idx)                                  # [A370]
     if you is not None and not mini:       # a mini auction has no board's brief (A297)
         out.brief = _brief_out(auction_report.judge(
             auction_report.board_brief(deck, room.seed, you.short, room.game == "mega"),
@@ -3993,7 +4032,7 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
     if r.phase.startswith("rtm"):
         lot = r.lot
         out.lot = AuctionLotOut(
-            lot=lot.index, lots_total=len(a.lots), round=auction.ROUNDS[r.round_no],
+            lot=lot.index, lots_total=len(a.lots), round=room_auction.round_label(r.round_no),
             set_code=lot.set_code, set_label=_set_label(lot.set_code), base=lot.base,
             card=_card(lot.card), upcoming=[])
         out.bids = [AuctionBidOut(team=a.teams[b.team].short, price=b.price) for b in r.bids]
@@ -4005,10 +4044,11 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         lot = r.lot
         same_set = [x for x in a.lots if x.set_code == lot.set_code and x.index > lot.index]
         out.lot = AuctionLotOut(
-            lot=lot.index, lots_total=len(a.lots), round=auction.ROUNDS[r.round_no],
+            lot=lot.index, lots_total=len(a.lots), round=room_auction.round_label(r.round_no),
             set_code=lot.set_code, set_label=_set_label(lot.set_code), base=lot.base,
             card=_card(lot.card),
-            upcoming=[] if r.round_no == 1 else [x.card.name for x in same_set],
+            upcoming=(_accel_upcoming(a, r) if r.round_no >= 1
+                      else [x.card.name for x in same_set]),
             note=notes.get(lot.card.person_id),
             profile=_mini_profile(room_auction.mini_preset(), lot.card) if mini else None)
         out.bids = [AuctionBidOut(team=a.teams[b.team].short, price=b.price) for b in r.bids]
@@ -4039,6 +4079,62 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
         for t in out.teams:
             t.purse = r.preset.purse[t.short]
             t.players = len(r.preset.squads[t.short])
+    return out
+
+
+def _accel_sets(room: rooms.Room, deck) -> list[AccelSetOut]:
+    """[A370] The sets in calling order, for the host's setting: mini rooms only."""
+    if room.game not in room_auction.ACCEL_GAMES:
+        return []
+    out: list[AccelSetOut] = []
+    for lot in room_auction._catalogue(room, deck):
+        if not out or out[-1].code != lot.set_code:
+            out.append(AccelSetOut(code=lot.set_code, label=_set_label(lot.set_code), players=0))
+        out[-1].players += 1
+    return out
+
+
+def _accel_upcoming(a, r) -> list[str]:
+    """[A370] In an accelerated round by nomination, who is still to come on this round's
+    list; nothing in the re-run of the unsold, which has never shown a list."""
+    lists = getattr(a, "accel_lists", None) or []
+    if r.round_no > len(lists):
+        return []
+    order = lists[r.round_no - 1]
+    later = order[order.index(r.lot.index) + 1:] if r.lot.index in order else []
+    return [a.lots[i].card.name for i in later]
+
+
+def _accel_out(room: rooms.Room, r, you_idx: int | None) -> AccelOut | None:
+    after = room_auction.accel_after(room)
+    if after is None or room_auction._upto(r.auction.lots, after) is None:
+        return None
+    lists = getattr(r.auction, "accel_lists", None) or []
+    if r.phase in ("accel_gate", "nominate"):
+        stage = "gate" if r.phase == "accel_gate" else "nominate"
+    elif r.phase in ("bid",) and r.round_no >= 1:
+        stage = "bidding"
+    elif r.phase in ("fill", "trade", "twelve", "complete", "failed"):
+        stage = "done"
+    else:
+        stage = "main"
+    out = AccelOut(after=after, after_label=_set_label(after), stage=stage,
+                   window=r.accel_window or len(lists), seconds=list(room_auction.NOMINATE_SECONDS),
+                   default_seconds=room_auction.NOMINATE_DEFAULT,
+                   max_names=room_auction.NOMINATE_MAX, rounds=[len(x) for x in lists])
+    if stage == "bidding" and r.round_no <= len(lists):
+        order = lists[r.round_no - 1]
+        out.called = order.index(r.lot.index) + 1 if r.lot.index in order else 0
+    if stage == "gate":
+        out.nominable = len(r.auction.unsold)
+    if stage == "nominate":
+        out.nominable = len(r.nominable)
+        out.people = len(r.team_of)
+        out.done = len(r.nom_done)
+        if you_idx is not None:
+            out.you_name = True
+            out.your_names = list(r.nominations.get(you_idx, []))
+            out.you_done = you_idx in r.nom_done
     return out
 
 
@@ -4297,7 +4393,9 @@ def _auction_room_state_shown(room: rooms.Room, deck, caller_id: str | None) -> 
         legends=_room_legends_out(room, caller_id),
         more_legends=_room_more_legends_out(room, caller_id),
         pro=room.pro, perks=room.perks, run=room_match_lib.run_number(room),
-        house_rules=house_rules.changed(room),
+accel_after=room_auction.accel_after(room),
+        accel_sets=_accel_sets(room, deck),
+                house_rules=house_rules.changed(room),
         house_rule_options=house_rules.options(room.game) if room.status == "lobby" else [],
         house_economies=(house_rules.offered_economies(room.game)
                          if room.status == "lobby" and room.game != "mini" else []),
@@ -5596,6 +5694,148 @@ def room_auction_speed(code: str, body: RoomSpeedIn):
     """[A369] The host changes how fast the clocks run, from the next lot. Every auction
     room's host; a repeat is a no-op."""
     return _auction_move(code, body.player_id, room_auction.set_speed, body.speed)
+
+
+class RoomAccelIn(BaseModel):
+    player_id: str
+    set: str | None = Field(default=None, description="[A370] the set after which the "
+                            "accelerated auction is by nomination; null to turn it off")
+
+
+class RoomAccelOpenIn(BaseModel):
+    player_id: str
+    w: int = Field(ge=1, description="[A370] the window being opened: one more than so far")
+    secs: int = Field(description="its time limit, one of AccelOut.seconds")
+
+
+class RoomAccelFinishIn(BaseModel):
+    player_id: str
+
+
+class RoomNominateIn(BaseModel):
+    player_id: str
+    w: int = Field(ge=1)
+    names: list[str] = Field(default=[], max_length=40, description="person ids, the whole "
+                             "list each time; at most AccelOut.max_names")
+    done: bool = False
+
+
+@app.post("/api/rooms/{code}/auction/accel", response_model=RoomStateOut)
+def room_auction_accel(code: str, body: RoomAccelIn):
+    """[A370] The host sets where the accelerated auction by nomination starts: in the
+    lobby, or during the auction until that set is reached."""
+    with _db() as conn:
+        try:
+            room = rooms._load_room(conn, code)
+        except rooms.RoomError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if room.status == "lobby":
+            try:
+                room_auction.set_accel(room, STATE["deck"], body.player_id, body.set)
+            except room_auction.AuctionRoomError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            rooms._save_room(conn, room)
+            return _room_state_out(room, STATE["deck"], caller_id=body.player_id)
+    return _auction_move(code, body.player_id, room_auction.set_accel, body.set)
+
+
+@app.post("/api/rooms/{code}/auction/accel-open", response_model=RoomStateOut)
+def room_auction_accel_open(code: str, body: RoomAccelOpenIn):
+    """[A370] The host opens a window of names, with its time limit."""
+    return _auction_move(code, body.player_id, room_auction.accel_open, body.w, body.secs)
+
+
+@app.post("/api/rooms/{code}/auction/accel-finish", response_model=RoomStateOut)
+def room_auction_accel_finish(code: str, body: RoomAccelFinishIn):
+    """[A370] The host ends the auction: no more names, on to the fill round."""
+    return _auction_move(code, body.player_id, room_auction.accel_finish)
+
+
+@app.post("/api/rooms/{code}/auction/nominate", response_model=RoomStateOut)
+def room_auction_nominate(code: str, body: RoomNominateIn):
+    """[A370] A person's names for this window: the whole list, saved as it changes."""
+    return _auction_move(code, body.player_id, room_auction.nominate, body.w, body.names,
+                         body.done)
+
+
+class NomineeOut(BaseModel):
+    """[A370] One player who may be named. No rating: the mini auction shows none (A298)."""
+    person_id: str
+    lot: int
+    name: str
+    set_code: str
+    set_label: str
+    kind: str
+    bowling: str | None = Field(default=None, description="pace | spin")
+    overseas: bool | None
+    positions: list[int] = []
+    base: int = Field(description="lakh")
+    called: bool = Field(description="already called and went unsold")
+    history: str | None = None
+    country: str = ""
+    code: str = ""
+    specialism: str = ""
+    batting: str = ""
+    bowling_style: str = ""
+    capped: str = ""
+    age: float | None = None
+    team_2026: str = ""
+    crest: str | None = None
+    ipl: int = 0
+    t20i: int = 0
+    note: str | None = None
+
+
+class NomineesOut(BaseModel):
+    window: int
+    players: list[NomineeOut]
+
+
+@app.get("/api/rooms/{code}/auction/nominees", response_model=NomineesOut)
+def room_auction_nominees(code: str, player_id: str | None = None) -> NomineesOut:
+    """[A370] Everybody who may be named in the window that is open. Read-only and
+    lock-free; nobody's names are in it."""
+    with _db() as conn:
+        try:
+            room = rooms._load_room(conn, code, lock=False)
+        except rooms.RoomError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if room.game not in room_auction.ACCEL_GAMES or room.status != "auctioning":
+        raise HTTPException(status_code=409, detail="nothing to name here")
+    try:
+        r = room_auction.replay(room, STATE["deck"])
+    except room_auction.AuctionRoomError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if r.phase != "nominate":
+        raise HTTPException(status_code=409, detail="the nominations are not open")
+    key = ("nominees",)
+    if key not in r.memo:
+        r.memo[key] = _nominees(r)
+    return NomineesOut(window=r.accel_window, players=r.memo[key])
+
+
+def _nominees(r) -> list[NomineeOut]:
+    from web.mini_card import lot_profile
+    preset = room_auction.mini_preset()
+    called = {s.lot.index for s in r.auction.sales}
+    out = []
+    with _mini_view(True):
+        for lot in r.nominable:
+            c = lot.card
+            p = lot_profile(preset, c.person_id) or {}
+            note = (preset.notes.get(c.person_id) or "").split("\n")[0] or None
+            out.append(NomineeOut(
+                person_id=c.person_id, lot=lot.index, name=c.name, set_code=lot.set_code,
+                set_label=_set_label(lot.set_code), kind=_kind(c),
+                bowling=c.bowling_style if c.bowling_style in ("pace", "spin") else None,
+                overseas=c.overseas, positions=sorted(c.positions), base=lot.base,
+                called=lot.index in called, history=preset.status.get(c.person_id),
+                country=p.get("country", ""), code=p.get("code", ""),
+                specialism=p.get("specialism", ""), batting=p.get("batting", ""),
+                bowling_style=p.get("bowling", ""), capped=p.get("capped", ""),
+                age=p.get("age"), team_2026=p.get("team_2026", ""), crest=p.get("crest"),
+                ipl=p.get("ipl", 0), t20i=p.get("t20i", 0), note=note))
+    return out
 
 
 @app.post("/api/rooms/{code}/auction/fill", response_model=RoomStateOut)

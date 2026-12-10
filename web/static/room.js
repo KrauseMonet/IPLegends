@@ -747,6 +747,8 @@ function renderRoomLobby(r){
   renderLobbyWatch(r);
   $('#lobbyRulesWrap').classList.toggle('hide', !auction || (!r.pro && MY_PID !== r.host_id));
   if (auction) renderLobbyRules(r);
+  $('#lobbyAccelWrap').classList.toggle('hide', !(auction && r.accel_sets && r.accel_sets.length));
+  if (auction) renderLobbyAccel(r);                                                // [A370]
   const extras = auction && r.game !== 'mini';     // [A301] no trades or legends in a mini
   $('#lobbyTradesWrap').classList.toggle('hide', !extras);
   if (extras) renderLobbyTrades(r);
@@ -909,6 +911,48 @@ function renderLobbyTrades(r){
        </div><div class="note" style="margin-top:6px">${note}</div>`
     : `<div class="note"><b>${r.trades ? 'On' : 'Off'}</b> — ${note.split(': ')[1]}</div>`;
 }
+
+// [A370] The 2027 mini auction's accelerated auction by nomination: the host picks the set
+// after which it starts (or keeps the re-run of every unsold player). Everyone sees it.
+function accelWords(r){
+  const set = (r.accel_sets || []).find(x => x.code === r.accel_after);
+  return set
+    ? `After ${esc(set.label)}, no set is called in turn: each of you names up to 15 players, and only the names are auctioned. The host can ask for more names or finish.`
+    : 'Off: after the last set, every unsold player comes up once more.';
+}
+function renderLobbyAccel(r){
+  const el = $('#lobbyAccel');
+  if (!el || !r.accel_sets || !r.accel_sets.length) return;
+  if (MY_PID !== r.host_id){
+    el.innerHTML = `<div class="note"><b>${r.accel_after ? 'On' : 'Off'}</b> — ${accelWords(r).replace(/^Off: /, '')}</div>`;
+    return;
+  }
+  if (el.contains(document.activeElement)) return;    // never redraw a select under the cursor
+  el.innerHTML = `<label class="accel-pick">Start it after
+      <select onchange="setRoomAccel(this.value || null, this)">
+        <option value=""${r.accel_after ? '' : ' selected'}>Off · the unsold again</option>
+        ${r.accel_sets.map((x, i) => `<option value="${esc(x.code)}"${x.code === r.accel_after ? ' selected' : ''}>Set ${i + 1} · ${esc(x.label)} (${x.players})</option>`).join('')}
+      </select></label>
+    <div class="note" style="margin-top:6px">${accelWords(r)}</div>`;
+}
+async function setRoomAccel(set, ctrl){
+  if (!ROOM || (ROOM.accel_after || null) === set) return;
+  await busyClick(ctrl, null, async () => {
+    const myGen = ++ROOM_GEN;
+    try {
+      const room = await roomApi(`/api/rooms/${ROOM_CODE}/auction/accel`, {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({player_id: MY_PID, set})});
+      if (ctrl) ctrl.blur();          // the lobby is not redrawn under a focused select
+      if (myGen !== ROOM_GEN) return;
+      applyRoom(room);
+      renderRoom();
+    } catch(e){ slip(e.message); if (ctrl) ctrl.blur(); renderRoom(); }
+  });
+}
+window.roomAccelInfo = () => ROOM ? {after: ROOM.accel_after, sets: ROOM.accel_sets || []} : {};
+window.roomNomineesUrl = () =>
+  `/api/rooms/${ROOM_CODE}/auction/nominees?player_id=${encodeURIComponent(MY_PID || '')}`;
 
 async function setRoomTrades(on, ctrl){
   if (!ROOM || ROOM.trades === on) return;
@@ -1270,8 +1314,11 @@ function renderRoomAuction(r){
 // [A363] And the host's lock (it names the stage) and start of the bidding: once done, a
 // repeat is refused. NOT a retention before a mini auction any more: it can now be changed,
 // so a delayed copy of an older one could overwrite a newer one.
+// [A370] And the host's accelerated-auction calls, each a no-op when repeated. NOT a
+// nomination: it carries the whole list, so a delayed older copy could overwrite a newer one.
 const AUCTION_RETRYABLE = new Set(['bid', 'limit', 'pass', 'rtm', 'offer', 'answer', 'withdraw',
-                                   'ready', 'pause', 'speed', 'lock', 'bid-start']);
+                                   'ready', 'pause', 'speed', 'lock', 'bid-start',
+                                   'accel', 'accel-open', 'accel-finish']);
 
 // The two hooks auction.js calls in room mode.
 window.roomAuctionPost = async (path, body) => {

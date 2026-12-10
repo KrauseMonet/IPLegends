@@ -138,7 +138,57 @@ PAUSE_MAX_S = 300        # [A249] ratified: a pause resumes by itself after five
                          # host who closes the tab cannot freeze the room (A122's reasoning)
 RESUME_FLOOR = BID_WINDOW   # [A249] a resume leaves at least this long on the clock
 CONTROL_KINDS = ("pause", "resume")
-IGNORED_KINDS = (*CONTROL_KINDS, SPEED_KIND)   # [A369] the moves `replay` leaves out
+
+# [A370] The accelerated auction by nomination, in a 2027 mini room. The host names the set
+# after which it starts; from then on no set is called in turn. The host opens a window of
+# nominations (with its time limit), every person picks up to NOMINATE_MAX names, sealed,
+# the computer franchises pick by what they need, and the names are auctioned in the
+# official set order. The host may then ask for more names or finish the auction.
+#
+#     {"k": "accel_at", "seat": host, "set": code | None}      the cutoff (a CONTROL move,
+#                                                              left out of the replay, see
+#                                                              `accel_after`)
+#     {"k": "accel_open", "seat": host, "w": n, "secs": s}     open nomination window n
+#     {"k": "nominate", "seat": pid, "w": n, "names": [...], "done": bool}
+#                                                              a person's list (the latest
+#                                                              counts); done = finished
+#     {"k": "nom_close", "w": n}                               window n's clock ran out
+#     {"k": "accel_finish", "seat": host}                      no more names: finish
+ACCEL_AT = "accel_at"
+ACCEL_OPEN = "accel_open"
+ACCEL_FINISH = "accel_finish"
+NOMINATE = "nominate"
+NOM_CLOSE = "nom_close"
+NOMINATE_MAX = 15                 # ratified by the user: fifteen names each, each window
+NOMINATE_SECONDS = (120, 180, 300, 600)   # the host's choices for a window's time limit
+NOMINATE_DEFAULT = 180
+ACCEL_GATE_SECONDS = 300          # the host's choice waits this long, then the room moves
+                                  # on by itself (A122's reason: an absent host must not
+                                  # freeze the room): names the first time, finish after
+ACCEL_GAMES = ("mini",)           # ratified: the 2027 mini auction's rooms only
+
+IGNORED_KINDS = (*CONTROL_KINDS, SPEED_KIND, ACCEL_AT)   # [A369, A370] left out of `replay`
+
+
+def accel_after(room) -> str | None:
+    """[A370] The set after which the accelerated auction by nomination starts: the latest
+    cutoff the host set, or None (the unsold re-run as before). A change is only ever
+    accepted while every lot played so far sits at or before the new cutoff (`set_accel`),
+    so reading the LATEST one replays every earlier lot exactly as it was played."""
+    if getattr(room, "game", None) not in ACCEL_GAMES:
+        return None
+    for mv in reversed(room.moves):
+        if mv.get("k") == ACCEL_AT:
+            return mv.get("set")
+    return None
+
+
+def round_label(round_no: int) -> str:
+    """The round a lot is called in, as a page shows and sends it back: 'main', then
+    'accelerated', then 'accelerated-2' and on for further windows of names [A370]."""
+    if round_no == 0:
+        return "main"
+    return "accelerated" if round_no == 1 else f"accelerated-{round_no}"
 
 # [A363] New mega and Pro mini rooms open into the untimed pre-auction stage. The timed
 # flow stays for rooms opened before it, and for the older tests, which pin it.
@@ -172,7 +222,7 @@ class StaleAuctionMove(StaleMove, AuctionRoomError):
 class RoomAuctionReplay:
     auction: au.Auction
     team_of: dict[str, int]                 # human player_id -> team index
-    phase: str      # pretrade | preretain | retain | gate | bid | rtm_use | rtm_raise | rtm_match | fill | trade | twelve | complete | failed
+    phase: str      # pretrade | preretain | retain | gate | bid | accel_gate | nominate | rtm_use | rtm_raise | rtm_match | fill | trade | twelve | complete | failed
     lot: au.Lot | None = None
     round_no: int = 0
     bids: list[au.Bid] = field(default_factory=list)
@@ -209,6 +259,14 @@ class RoomAuctionReplay:
     # left it (squads, purses, salaries, released lists), and each person's sealed retention
     preset: object = None
     pre_retained: dict = field(default_factory=dict)
+    # [A370] the accelerated auction by nomination: windows opened so far, this window's
+    # time limit, each person's sealed list (team -> person ids), who has said they are
+    # done, and every player who may be named (in the official order)
+    accel_window: int = 0
+    nom_seconds: int = 0
+    nominations: dict = field(default_factory=dict)
+    nom_done: set = field(default_factory=set)
+    nominable: list = field(default_factory=list)
 
     @property
     def pid_of(self) -> dict[int, str]:
@@ -233,6 +291,8 @@ class RoomAuctionReplay:
             return ("fill", self.fill_team, len(self.auction.teams[self.fill_team].squad))
         if self.phase.startswith("rtm"):
             return (self.phase, self.round_no, self.lot.index)
+        if self.phase in ("accel_gate", "nominate"):
+            return (self.phase, self.accel_window)          # [A370] a fresh clock each time
         return (self.phase,)
 
     def can_bid(self, team: au.Team) -> bool:
@@ -270,6 +330,8 @@ class RoomAuctionReplay:
             return [pid for pid, i in self.team_of.items() if i not in self.pre_retained]
         if self.phase == "gate":
             return []                     # [A363] the host starts the bidding
+        if self.phase == "nominate":      # [A370]
+            return [pid for pid, i in self.team_of.items() if i not in self.nom_done]
         if self.phase.startswith("rtm"):
             return [self.pid_of[self.rtm_team]]
         return []
@@ -417,6 +479,7 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
     pre = premoves_on(room)                                         # [A350]
     key = (room.code, room.seed, len(room.moves), tuple(sorted(humans.items())), mega, mini, trades,
            limit, house, economy, pre, pre_flow(room),       # [A363] which flow it opened in
+           accel_after(room),                                 # [A370] the host's cutoff
            tuple(sorted((pid, c.person_id, c.display, c.bat_scoring, c.bowl_scoring)
                         for pid, cs in legends.items() for c in cs)))
     hit = _CACHE.get(key)
@@ -425,7 +488,8 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
         return hit
     moves = [m for m in room.moves if m.get("k") not in IGNORED_KINDS]   # [A249, A369]
     result = _replay(room.seed, humans, moves, deck, mega, trades, legends, mini, limit,
-                     max_retentions=house[0], rtm_cards=house[1], economy=economy, premoves=pre)
+                     max_retentions=house[0], rtm_cards=house[1], economy=economy, premoves=pre,
+                     accel=accel_after(room))
     _CACHE[key] = result
     if len(_CACHE) > _CACHE_SIZE:
         _CACHE.popitem(last=False)
@@ -582,7 +646,8 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             max_retentions: int | None = None,
             rtm_cards: int | None = None,
             economy: "au.Economy | None" = None,
-            premoves: bool = False) -> RoomAuctionReplay:
+            premoves: bool = False,
+            accel: str | None = None) -> RoomAuctionReplay:
     """[A301] `mini` plays the 2027 mini auction: the real retained squads, purses and
     places (`game.mini2027.Preset`), the official list (A356), the mini computer bidding
     (`game.auction.mini_ceiling`), and a fill round that stops at a squad of 18 -- exactly
@@ -591,7 +656,11 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
 
     [A350] `premoves` (a Pro mini room's house rule) puts a trade window and then a sealed
     retention step BEFORE the auction (`_pre_moves`); the auction runs on the preset they
-    leave behind, exactly as on the real one."""
+    leave behind, exactly as on the real one.
+
+    [A370] `accel` (a set code) ends the main round after that set; the accelerated auction
+    then runs by nomination, window by window (see ACCEL_AT). None keeps the re-run of every
+    unsold player, as every room before it."""
     if max_retentions is None:          # [A331] read when called, never frozen at import
         max_retentions = au.MAX_RETENTIONS
     preset = mini_preset() if mini else None
@@ -710,101 +779,180 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
                                      pre_retained=dict(pre_kept), trades=list(pre_trades))
     flags: dict[int, set] = {i: set() for i in human_idx}
 
-    for round_no, round_name in enumerate(au.ROUNDS):
-        for lot in (auction.lots if round_no == 0 else auction.unsold):
-            if all(t.open_places == 0 for t in teams):
+    def full() -> bool:
+        return all(t.open_places == 0 for t in teams)
+
+    def bid_lot(lot: au.Lot, round_no: int, round_name: str) -> RoomAuctionReplay | None:
+        """One lot from its opening to its hammer: the state to pause on if the room is
+        waiting for somebody, else None once it is decided."""
+        nonlocal pos
+        state = RoomAuctionReplay(auction, team_of, "bid", lot=lot, round_no=round_no,
+                                  flags=flags)
+        auto = {t.index: (au.mini_ceiling(t, lot, seed, round_no, auction.market) if mini
+                          else au.cpu_ceiling(t, lot, seed, round_no, mega))
+                for t in teams if not t.human}
+
+        def reply():
+            state.bids = au.continue_bidding(lot, state.bids, {**auto, **state.proxies},
+                                             seed, round_no)
+
+        reply()                           # the computer teams open the bidding
+        closed = False
+        while not all(state.human_done(h, flags) for h in human_idx):
+            if pos >= len(moves):
+                return state              # waiting on the people
+            mv = moves[pos]
+            if mv.get("lot") != lot.index or mv.get("r") != round_no:
+                if _earlier(mv, lot.index, round_no):
+                    raise AuctionRoomError(f"move {pos} is for another lot")
+                # [A170] A log written before a bid could undo a pass: back then this
+                # lot closed the moment the bidder led, with nothing recorded, and the
+                # next move is for whatever came after it. `submit` only ever records
+                # a move for the lot on screen, so a log written since never gets here.
                 break
-            state = RoomAuctionReplay(auction, team_of, "bid", lot=lot, round_no=round_no,
-                                      flags=flags)
-            auto = {t.index: (au.mini_ceiling(t, lot, seed, round_no, auction.market) if mini
-                              else au.cpu_ceiling(t, lot, seed, round_no, mega))
-                    for t in teams if not t.human}
-
-            def reply():
-                state.bids = au.continue_bidding(lot, state.bids, {**auto, **state.proxies},
-                                                 seed, round_no)
-
-            reply()                           # the computer teams open the bidding
-            closed = False
-            while not all(state.human_done(h, flags) for h in human_idx):
-                if pos >= len(moves):
-                    return state              # waiting on the people
-                mv = moves[pos]
-                if mv.get("lot") != lot.index or mv.get("r") != round_no:
-                    if _earlier(mv, lot.index, round_no):
-                        raise AuctionRoomError(f"move {pos} is for another lot")
-                    # [A170] A log written before a bid could undo a pass: back then this
-                    # lot closed the moment the bidder led, with nothing recorded, and the
-                    # next move is for whatever came after it. `submit` only ever records
-                    # a move for the lot on screen, so a log written since never gets here.
-                    break
-                pos += 1
-                kind = mv["k"]
-                if kind == "close":
-                    closed = True
-                    break
-                if kind == "skip_lot":
-                    # [A249] The host skips this one player for the whole room: every human
-                    # is out of the lot and nobody bids again. Nothing else needs undoing --
-                    # every reply already ran the automatic bidding (computer teams and
-                    # human limits alike) to its end -- so a human leading keeps him there.
-                    state.passed.update(human_idx)
-                    continue
-                if kind in ("skip_set", "skip_all"):
-                    # [A171] The host's skip is the ROOM's: every human passes this lot and
-                    # the rest of the set (or everything), so nobody is left half-in a set
-                    # the others have abandoned -- the shape A170 had to untangle.
-                    mark = (lot.set_code, round_no) if kind == "skip_set" else "all"
-                    for x in human_idx:
-                        state.passed.add(x)
-                        flags[x].add(mark)
-                    reply()
-                    continue
-                h = team_of[mv["seat"]]
-                team = teams[h]
-                if kind in ("bid", "limit"):
-                    # [A170] Bidding puts you back in. A pass, a skipped set or a skip to
-                    # the end used to stand while the same player kept bidding, so the
-                    # moment the other side led the lot was hammered with no chance to
-                    # answer -- room KF3LLG lost lots 8, 14, 16 and 29 that way.
-                    state.passed.discard(h)
-                    flags[h].discard((lot.set_code, round_no))
-                    flags[h].discard("all")
-                if kind == "bid":
-                    if not state.can_bid(team) or mv["p"] != state.next_price:
-                        raise AuctionRoomError(f"move {pos - 1}: not a valid bid")
-                    state.bids.append(au.Bid(h, mv["p"]))
-                elif kind == "limit":
-                    state.proxies[h] = min(mv["max"], team.max_bid())
-                else:
-                    state.passed.add(h)
-                    if kind == "pass_set":
-                        flags[h].add((lot.set_code, round_no))
-                    elif kind == "pass_all":
-                        flags[h].add("all")
-                reply()
-            if not closed and pos < len(moves) and moves[pos].get("k") == "close" \
-                    and moves[pos].get("lot") == lot.index and moves[pos].get("r") == round_no:
-                pos += 1                      # a clock close that raced the last human
-            if not (mega and state.bids):
-                _commit(auction, lot, round_name, state.bids)
+            pos += 1
+            kind = mv["k"]
+            if kind == "close":
+                closed = True
+                break
+            if kind == "skip_lot":
+                # [A249] The host skips this one player for the whole room: every human
+                # is out of the lot and nobody bids again. Nothing else needs undoing --
+                # every reply already ran the automatic bidding (computer teams and
+                # human limits alike) to its end -- so a human leading keeps him there.
+                state.passed.update(human_idx)
                 continue
-            policy = _RoomRtm(moves, pos, team_of, flags)
-            auction.current_bids = state.bids
-            try:
-                buyer, price, event = au._right_to_match(
-                    auction, lot, state.bids[-1].team, state.bids[-1].price,
-                    {**auto, **state.proxies}, policy)
-            except _Pause as p:
-                state.phase = p.kind
-                state.rtm_team, state.rtm_other, state.rtm_price = p.team, p.other, p.price
-                return state
-            pos = policy.pos
-            team = teams[buyer]
-            team.squad.append(lot.card)
-            team.paid.append(price)
-            team.purse -= price
-            auction.sales.append(au.Sale(lot, round_name, buyer, price, list(state.bids), event))
+            if kind in ("skip_set", "skip_all"):
+                # [A171] The host's skip is the ROOM's: every human passes this lot and
+                # the rest of the set (or everything), so nobody is left half-in a set
+                # the others have abandoned -- the shape A170 had to untangle.
+                mark = (lot.set_code, round_no) if kind == "skip_set" else "all"
+                for x in human_idx:
+                    state.passed.add(x)
+                    flags[x].add(mark)
+                reply()
+                continue
+            h = team_of[mv["seat"]]
+            team = teams[h]
+            if kind in ("bid", "limit"):
+                # [A170] Bidding puts you back in. A pass, a skipped set or a skip to
+                # the end used to stand while the same player kept bidding, so the
+                # moment the other side led the lot was hammered with no chance to
+                # answer -- room KF3LLG lost lots 8, 14, 16 and 29 that way.
+                state.passed.discard(h)
+                flags[h].discard((lot.set_code, round_no))
+                flags[h].discard("all")
+            if kind == "bid":
+                if not state.can_bid(team) or mv["p"] != state.next_price:
+                    raise AuctionRoomError(f"move {pos - 1}: not a valid bid")
+                state.bids.append(au.Bid(h, mv["p"]))
+            elif kind == "limit":
+                state.proxies[h] = min(mv["max"], team.max_bid())
+            else:
+                state.passed.add(h)
+                if kind == "pass_set":
+                    flags[h].add((lot.set_code, round_no))
+                elif kind == "pass_all":
+                    flags[h].add("all")
+            reply()
+        if not closed and pos < len(moves) and moves[pos].get("k") == "close" \
+                and moves[pos].get("lot") == lot.index and moves[pos].get("r") == round_no:
+            pos += 1                      # a clock close that raced the last human
+        if not (mega and state.bids):
+            _commit(auction, lot, round_name, state.bids)
+            return None
+        policy = _RoomRtm(moves, pos, team_of, flags)
+        auction.current_bids = state.bids
+        try:
+            buyer, price, event = au._right_to_match(
+                auction, lot, state.bids[-1].team, state.bids[-1].price,
+                {**auto, **state.proxies}, policy)
+        except _Pause as p:
+            state.phase = p.kind
+            state.rtm_team, state.rtm_other, state.rtm_price = p.team, p.other, p.price
+            return state
+        pos = policy.pos
+        team = teams[buyer]
+        team.squad.append(lot.card)
+        team.paid.append(price)
+        team.purse -= price
+        auction.sales.append(au.Sale(lot, round_name, buyer, price, list(state.bids), event))
+        return None
+
+    cutoff = accel and _upto(auction.lots, accel)
+    for lot in (cutoff if cutoff else auction.lots):
+        if full():
+            break
+        paused = bid_lot(lot, 0, "main")
+        if paused is not None:
+            return paused
+    if not cutoff:
+        for lot in auction.unsold:
+            if full():
+                break
+            paused = bid_lot(lot, 1, "accelerated")
+            if paused is not None:
+                return paused
+    else:
+        # [A370] The accelerated auction by nomination, window by window.
+        auction.accel_lists = []
+        w = 0
+        while not full() and auction.unsold:
+            if pos >= len(moves):
+                return RoomAuctionReplay(auction, team_of, "accel_gate", accel_window=w,
+                                         flags=flags)
+            mv = moves[pos]
+            if mv.get("k") == ACCEL_FINISH:
+                pos += 1
+                break
+            if mv.get("k") != ACCEL_OPEN or mv.get("w", w + 1) != w + 1:
+                raise AuctionRoomError(f"move {pos}: expected the host's call on more names")
+            pos += 1
+            w += 1
+            secs = mv.get("secs", NOMINATE_DEFAULT)
+            eligible = auction.unsold
+            ids = {x.card.person_id for x in eligible}
+            noms: dict[int, list[str]] = {}
+            done: set[int] = set()
+            while not human_idx <= done:
+                if pos >= len(moves):
+                    return RoomAuctionReplay(auction, team_of, "nominate", accel_window=w,
+                                             nom_seconds=secs, nominations=dict(noms),
+                                             nom_done=set(done), nominable=list(eligible),
+                                             flags=flags)
+                mv = moves[pos]
+                if mv.get("k") == NOM_CLOSE and mv.get("w") == w:
+                    pos += 1
+                    break
+                if mv.get("k") != NOMINATE or mv.get("w") != w or mv.get("seat") not in team_of:
+                    raise AuctionRoomError(f"move {pos}: expected a nomination")
+                pos += 1
+                names = list(dict.fromkeys(mv.get("names") or []))
+                if len(names) > NOMINATE_MAX:
+                    raise AuctionRoomError(f"at most {NOMINATE_MAX} names")
+                if any(n not in ids for n in names):
+                    raise AuctionRoomError("that player cannot be named")
+                h = team_of[mv["seat"]]
+                noms[h] = names
+                if mv.get("done"):
+                    done.add(h)
+                else:
+                    done.discard(h)
+            chosen = {n for names in noms.values() for n in names}
+            for t in teams:
+                if not t.human:
+                    chosen |= set(cpu_nominations(auction, t, eligible, seed, w))
+            listed = [x for x in eligible if x.card.person_id in chosen]
+            auction.accel_lists.append([x.index for x in listed])
+            for x in human_idx:               # a skip to the end ends one window only
+                flags[x].discard("all")
+            for lot in listed:
+                if full():
+                    break
+                paused = bid_lot(lot, w, "accelerated")
+                if paused is not None:
+                    paused.accel_window = w
+                    return paused
 
     # The fill round: every team still short takes a player at the minimum price,
     # fewest-players first, from `game.auction.fill_options` -- the one rule both the
@@ -1072,6 +1220,44 @@ def _pre_moves(seed: int, preset, humans: dict[str, str], moves: list[dict],
     return None, adjusted, pos, ret.trades, dict(ret.pre_retained), ret.preset
 
 
+def _upto(lots: list[au.Lot], set_code: str) -> list[au.Lot] | None:
+    """[A370] The main round with a cutoff: every lot up to and including the last of
+    `set_code`, in calling order. None if no such set (the cutoff then does nothing)."""
+    last = max((i for i, x in enumerate(lots) if x.set_code == set_code), default=None)
+    return None if last is None else lots[:last + 1]
+
+
+def set_codes(lots: list[au.Lot]) -> list[str]:
+    """The sets in calling order."""
+    out: list[str] = []
+    for x in lots:
+        if not out or out[-1] != x.set_code:
+            out.append(x.set_code)
+    return out
+
+
+def cpu_nominations(auction: au.Auction, team: au.Team, eligible: list[au.Lot], seed: int,
+                    window: int) -> list[str]:
+    """[A370] Who a computer franchise names: the players it would bid on at all (a ceiling
+    at or above the base, and a place it could take him into), the most wanted first -- up
+    to NOMINATE_MAX, and no more than its open places, so a team that needs two names two.
+    Decided from the auction as it stands when the window opens, so it never depends on
+    what the people in the room have named."""
+    if team.human or team.open_places <= 0:
+        return []
+    scored = []
+    for lot in eligible:
+        if not team.may_buy(lot.card) or team.max_bid() < lot.base:
+            continue
+        ceiling = (au.mini_ceiling(team, lot, seed, window, auction.market)
+                   if auction.market is not None
+                   else au.cpu_ceiling(team, lot, seed, window, auction.mega))
+        if ceiling >= lot.base:
+            scored.append((-ceiling, lot.index, lot.card.person_id))
+    scored.sort()
+    return [pid for _, _, pid in scored[:min(NOMINATE_MAX, team.open_places)]]
+
+
 def _earlier(mv: dict, lot_index: int, round_no: int) -> bool:
     """A bidding move for a lot this replay has already passed: a corrupt log, not an
     old one. Moves with no lot (Right to Match, fill, twelve) are never earlier."""
@@ -1144,7 +1330,9 @@ def _stage_seconds(r: RoomAuctionReplay, room) -> int:
             "twelve": hr.value(room, "twelve_seconds"),
             "retain": RETAIN_SECONDS, "trade": TRADE_SECONDS,
             # [A350] the same clocks before a mini auction
-            "pretrade": TRADE_SECONDS, "preretain": RETAIN_SECONDS}.get(r.phase, 0)
+            "pretrade": TRADE_SECONDS, "preretain": RETAIN_SECONDS,
+            # [A370] the host's own time limit for a window of names
+            "accel_gate": ACCEL_GATE_SECONDS, "nominate": r.nom_seconds}.get(r.phase, 0)
 
 
 def record(room, deck: Deck, move: dict, now: float | None = None) -> RoomAuctionReplay:
@@ -1196,7 +1384,7 @@ def _check_lot(r: RoomAuctionReplay, lot: int | None, round_name: str | None) ->
     if r.phase != "bid":
         raise AuctionRoomError("that lot has closed")
     if lot is not None and (lot != r.lot.index
-                            or (round_name is not None and round_name != au.ROUNDS[r.round_no])):
+                            or (round_name is not None and round_name != round_label(r.round_no))):
         raise AuctionRoomError("that lot has closed")
 
 
@@ -1306,6 +1494,94 @@ def set_speed(room, deck: Deck, player_id: str, value: str, now: float | None = 
     return r
 
 
+# --- [A370] the accelerated auction by nomination -------------------------------------------
+
+
+def accel_errors(room, deck: Deck, set_code: str | None) -> list[str]:
+    """Why the host may not set this cutoff now, or [] if they may. Only while every lot
+    played so far sits at or before the new cutoff, which is what lets `accel_after` read
+    the latest cutoff for the whole log."""
+    if room.game not in ACCEL_GAMES:
+        return ["the accelerated auction by nomination is the 2027 mini auction's"]
+    if set_code is not None and set_code not in set_codes(_catalogue(room, deck)):
+        return [f"no set {set_code}"]
+    if room.status == "lobby" or in_pre_auction(room):
+        return []
+    r = replay(room, deck)
+    if not (r.phase == "bid" and r.round_no == 0):
+        return ["the accelerated auction has already been decided"]
+    if set_code is not None:
+        order = set_codes(r.auction.lots)
+        if order.index(set_code) < order.index(r.lot.set_code):
+            return ["that set has already been called"]
+    return []
+
+
+def _catalogue(room, deck: Deck) -> list[au.Lot]:
+    """The mini auction's official calling order, without replaying anything."""
+    p = mini_preset()
+    return au.mini_catalogue(p.lots, room.seed, p.sets)
+
+
+def set_accel(room, deck: Deck, player_id: str, set_code: str | None) -> RoomAuctionReplay | None:
+    """The host sets (or clears) the cutoff: in the lobby, and while the auction is still
+    short of it. A repeat records nothing."""
+    if player_id != room.host_id:
+        raise AuctionRoomError("only the host can set the accelerated auction")
+    errors = accel_errors(room, deck, set_code)
+    if errors:
+        raise AuctionRoomError("; ".join(errors))
+    if set_code == accel_after(room) and any(m.get("k") == ACCEL_AT for m in room.moves):
+        return None
+    room.moves = room.moves + [{"k": ACCEL_AT, "seat": player_id, "set": set_code}]
+    return None
+
+
+def accel_open(room, deck: Deck, player_id: str, window: int, secs: int) -> RoomAuctionReplay:
+    """The host opens window `window` of names with a time limit. Sent again after it
+    opened, it is not a second window."""
+    if player_id != room.host_id:
+        raise AuctionRoomError("only the host can ask for names")
+    if secs not in NOMINATE_SECONDS:
+        raise AuctionRoomError("choose one of the time limits offered")
+    r = replay(room, deck)
+    if r.accel_window >= window and r.phase != "accel_gate":
+        return r                                  # already open: a resent request
+    if r.phase != "accel_gate" or window != r.accel_window + 1:
+        raise AuctionRoomError("the room is not waiting for names")
+    return record(room, deck, {"k": ACCEL_OPEN, "seat": player_id, "w": window, "secs": secs})
+
+
+def accel_finish(room, deck: Deck, player_id: str) -> RoomAuctionReplay:
+    """The host ends the auction: no more names, on to the fill round."""
+    if player_id != room.host_id:
+        raise AuctionRoomError("only the host can finish the auction")
+    r = replay(room, deck)
+    if r.phase != "accel_gate":
+        raise AuctionRoomError("the room is not waiting for the host's call")
+    return record(room, deck, {"k": ACCEL_FINISH, "seat": player_id})
+
+
+def nominate(room, deck: Deck, player_id: str, window: int, names: list[str],
+             done: bool) -> RoomAuctionReplay:
+    """A person's list for window `window`: the whole list each time, so the latest counts
+    and a list saved as you go is the list that counts when time runs out."""
+    r = replay(room, deck)
+    team = _seat(r, player_id)
+    if r.phase != "nominate" or r.accel_window != window:
+        raise AuctionRoomError("the nominations have closed")
+    names = list(dict.fromkeys(names))
+    if len(names) > NOMINATE_MAX:
+        raise AuctionRoomError(f"at most {NOMINATE_MAX} names")
+    ids = {x.card.person_id for x in r.nominable}
+    if any(n not in ids for n in names):
+        raise AuctionRoomError("that player cannot be named")
+    if r.nominations.get(team.index) == names and (team.index in r.nom_done) == bool(done):
+        return r                                  # nothing changed: a resent request
+    return record(room, deck, {"k": NOMINATE, "seat": player_id, "w": window,
+                               "names": names, "done": bool(done)})
+
+
 def fill(room, deck: Deck, player_id: str, index: int) -> RoomAuctionReplay:
     r = replay(room, deck)
     team = _seat(r, player_id)
@@ -1367,7 +1643,7 @@ def rtm(room, deck: Deck, player_id: str, yes: bool, price: int | None = None,
     if not r.phase.startswith("rtm") or r.rtm_team != team.index:
         raise AuctionRoomError("that Right to Match question has already been answered")
     if lot is not None and (lot != r.lot.index
-                            or (round_name is not None and round_name != au.ROUNDS[r.round_no])
+                            or (round_name is not None and round_name != round_label(r.round_no))
                             or (kind is not None and kind != r.phase)):
         raise AuctionRoomError("that Right to Match question has already been answered")
     if r.phase == "rtm_use":
@@ -1579,6 +1855,14 @@ def resolve(room, deck: Deck, now: float | None = None) -> bool:
                    now)
         elif r.phase in ("trade", "pretrade"):
             record(room, deck, {"k": "trade_close"}, now)
+        elif r.phase == "nominate":                                   # [A370]
+            record(room, deck, {"k": NOM_CLOSE, "w": r.accel_window}, now)
+        elif r.phase == "accel_gate":
+            # [A370] the host stepped away: names the first time, finish after that
+            if r.accel_window == 0:
+                record(room, deck, {"k": ACCEL_OPEN, "w": 1, "secs": NOMINATE_DEFAULT}, now)
+            else:
+                record(room, deck, {"k": ACCEL_FINISH}, now)
         elif r.phase == "twelve":
             for pid in r.waiting_on():
                 order, impact = suggestion(r.auction, r.team_of[pid])
@@ -1715,8 +1999,10 @@ def start(room, deck: Deck, now: float | None = None) -> None:
     now = time.time() if now is None else now
     # [A363] A room with something to do before the bidding (a mega room's retentions, a Pro
     # mini room's trades and retentions) opens into the untimed pre-auction stage.
-    if PRE_AUCTION_ON and not room.moves and (room.game == "mega" or premoves_on(room)):
-        room.moves = [{"k": PRE_MARK}]
+    # [A370] a cutoff the host chose in the lobby is already in the log, and stays after it
+    lobby = [m for m in room.moves if m.get("k") != ACCEL_AT]
+    if PRE_AUCTION_ON and not lobby and (room.game == "mega" or premoves_on(room)):
+        room.moves = [{"k": PRE_MARK}] + room.moves
     r = replay(room, deck)
     room.status = "complete" if r.phase == "complete" else "auctioning"
     room.turn_started_at = now + _stage_seconds(r, room)

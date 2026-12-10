@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=0f6da16942">
+<link rel="stylesheet" href="/static/style.css?v=b3ebfb6366">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -106,6 +106,11 @@
         <div id="lobbyPerksWrap" class="lb-block hide">
           <div class="pf-head">Pass perks <em>shown to everyone · the host decides</em></div>
           <div id="lobbyPerks" class="lobby-trades"></div>
+        </div>
+        <!-- [A370] The 2027 mini auction: the accelerated auction by nomination. -->
+        <div id="lobbyAccelWrap" class="lb-block hide">
+          <div class="pf-head">Accelerated auction <em>after a set of the host's choosing · by nomination</em></div>
+          <div id="lobbyAccel" class="lobby-trades"></div>
         </div>
         <!-- [A174] An auction room's trade window: the host decides before the start. -->
         <div id="lobbyTradesWrap" class="lb-block hide">
@@ -308,6 +313,9 @@
 
     <!-- ============ TRADE WINDOW [A174] ============ drawn whole by auction.js -->
     <section id="aucTrade" class="hide"></section>
+
+    <!-- ============ ACCELERATED AUCTION BY NOMINATION [A370] ============ drawn by accel.js -->
+    <section id="aucAccel" class="hide"></section>
 
     <!-- ============ PICK YOUR TWELVE ============ -->
     <section id="aucTwelve" class="hide">
@@ -607,13 +615,14 @@
 <script src="/static/reveal.js?v=73f681ffab"></script>
 <script src="/static/analysis.js?v=8700575431"></script>
 <script>window.AUCTION_ROOM = true;</script>
-<script src="/static/room.js?v=49128ddd34"></script>
+<script src="/static/room.js?v=26ffccfd24"></script>
 <script src="/static/room_chat.js?v=9c27f8232f"></script>
 <script src="/static/room_voice.js?v=e8420264a8"></script>
 <script src="/static/auction_sound.js?v=afde8f3c8a"></script>
 <script src="/static/auction_report.js?v=9ac3d3581c"></script>
 <script src="/static/statcard.js?v=09a5ec2ff8"></script>
 <script src="/static/squadsheet.js?v=bcbd9b4834"></script>
-<script src="/static/auction.js?v=b764d830d6"></script>
+<script src="/static/auction.js?v=c88d9999ff"></script>
+<script src="/static/accel.js?v=2f018c1a67"></script>
 </body>
 </html>

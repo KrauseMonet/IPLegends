@@ -393,6 +393,28 @@ def _trade_words(r, t) -> str:
 PRE_PHASES = ("retain", "pretrade", "preretain", "gate")
 
 
+def _note_accel(conn, room: rooms.Room, before, after) -> None:
+    """[A370] The accelerated auction by nomination, step by step."""
+    lists_before = getattr(before.auction, "accel_lists", None) or []
+    lists_after = getattr(after.auction, "accel_lists", None) or []
+    for n, lots in enumerate(lists_after[len(lists_before):], start=len(lists_before) + 1):
+        words = (f"{len(lots)} player{'s' if len(lots) != 1 else ''} named" if lots
+                 else "nobody named anyone")
+        _system(conn, room.code, f"⚡ Accelerated round {n}: {words}.", EVENT_NAME)
+    if after.phase == "accel_gate" and before.phase != "accel_gate":
+        _system(conn, room.code,
+                "The sets are done: the host decides on the accelerated auction."
+                if after.accel_window == 0 else
+                f"Accelerated round {after.accel_window} is done: the host can ask for more "
+                f"names or finish the auction.", EVENT_NAME)
+    if after.phase == "nominate" and (before.phase != "nominate"
+                                      or before.accel_window != after.accel_window):
+        from web.room_auction import NOMINATE_MAX
+        mins = after.nom_seconds // 60
+        _system(conn, room.code, f"📋 Name up to {NOMINATE_MAX} players for the accelerated auction: "
+                                 f"{mins} minute{'s' if mins != 1 else ''}.", EVENT_NAME)
+
+
 def note_auction(conn, room: rooms.Room, before, after) -> None:
     """Write what happened between two replays of a room's auction into its chat: every
     sale, every trade, the bidding starting and the auction ending. Written by the server
@@ -415,5 +437,6 @@ def note_auction(conn, room: rooms.Room, before, after) -> None:
     trades_after = list(after.trades or getattr(after.auction, "pre_trades", None) or [])
     for t in trades_after[len(trades_before):]:
         _system(conn, room.code, _trade_words(after, t), EVENT_NAME)
+    _note_accel(conn, room, before, after)
     if before.phase not in ("twelve", "complete") and after.phase == "twelve":
         _system(conn, room.code, "The auction is over: everyone picks a twelve.", EVENT_NAME)

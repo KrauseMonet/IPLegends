@@ -783,7 +783,27 @@ function miniCardHtml(lot, c){
     </div>
     ${figures}
     ${note ? `<div class="auc-card-note">${esc(note)}</div>` : ''}
-    <div class="auc-card-base">Base price <b>${cr(lot.base)}</b></div>`;
+    ${lotFoot(lot)}`;
+}
+
+// [A372] A player's figures can fill a phone screen and push Bid below the fold, so they
+// fold away behind one switch. Remembered on this device, for every lot until changed;
+// the name, role, base price and the bidding never fold.
+const LOT_STATS_KEY = 'iplegends_auction_lot_stats';
+let LOT_STATS = true;
+try { LOT_STATS = localStorage.getItem(LOT_STATS_KEY) !== 'off'; } catch(e) {}
+function lotFoot(lot){
+  return `<div class="auc-card-foot"><div class="auc-card-base">Base price <b>${cr(lot.base)}</b></div>
+    <button class="auc-stats-toggle" onclick="toggleLotStats()" aria-expanded="${LOT_STATS}">${
+      LOT_STATS ? 'Hide stats ▴' : 'Show stats ▾'}</button></div>`;
+}
+function toggleLotStats(){
+  LOT_STATS = !LOT_STATS;
+  try { localStorage.setItem(LOT_STATS_KEY, LOT_STATS ? 'on' : 'off'); } catch(e) {}
+  const card = $('#aucCard');
+  card.classList.toggle('stats-off', !LOT_STATS);
+  const b = card.querySelector('.auc-stats-toggle');
+  if (b){ b.textContent = LOT_STATS ? 'Hide stats ▴' : 'Show stats ▾'; b.setAttribute('aria-expanded', LOT_STATS); }
 }
 
 // --- the floor ---------------------------------------------------------------------------
@@ -823,7 +843,8 @@ function renderFloor(){
     </div>
     ${d.mini && !c.bat_balls && !c.bowl_balls ? '' : `<div class="colophon stat-tiles auc-stats">${cardStatHtml(c)}</div>`}
     ${lot.note ? `<div class="auc-card-note">${esc(lot.note)}</div>` : ''}
-    <div class="auc-card-base">Base price <b>${cr(lot.base)}</b></div>`;
+    ${lotFoot(lot)}`;
+  card.classList.toggle('stats-off', !LOT_STATS);
 
   if (isRtm(d.phase) || d.phase === 'rtm_watch'){
     $('#aucPriceLabel').textContent = 'Hammer';

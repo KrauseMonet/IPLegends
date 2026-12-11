@@ -1983,6 +1983,14 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .auc-card-base{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
   color:var(--ink-3);margin-top:14px}
 .auc-card-base b{color:var(--ink);font-size:13px;letter-spacing:0;margin-left:6px}
+/* [A372] The lot's figures fold away behind one switch; name, role and base price stay. */
+.auc-card-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px}
+.auc-card-foot .auc-card-base{margin-top:0}
+.auc-stats-toggle{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+  padding:6px 10px;border-radius:6px;border:1px solid var(--line-strong);background:rgba(5,11,26,.4);
+  color:var(--ink-2);cursor:pointer;position:relative;z-index:1}
+.auc-card.stats-off .mc-facts,.auc-card.stats-off .mc-figs,.auc-card.stats-off .mc-more,
+.auc-card.stats-off .auc-card-note,.auc-card.stats-off .auc-stats{display:none}
 .auc-card-note{font-size:12.5px;line-height:1.45;color:var(--muted);margin:10px 0 2px;max-width:52ch;white-space:pre-line}
 
 .auc-stamp{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;

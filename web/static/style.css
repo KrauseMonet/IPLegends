@@ -2209,8 +2209,13 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 }
 
 /* --- auction rooms [A139] --- */
-.auc-style-switch{margin:14px 0 0}
+.auc-style-switch{margin:0}
 .auc-style-switch .room-choice{padding:6px 12px;font-size:11px}
+/* [A371] At the foot of the bid box, below the pass buttons and a rule: well away from Bid. */
+.auc-style-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:16px;padding-top:12px;
+  border-top:1px solid var(--line)}
+.auc-style-row>span{font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--ink-3)}
 .auc-owner{font-style:normal;font-family:var(--mono);font-size:10px;color:var(--gold);
   max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .auc-team:has(.auc-owner){grid-template-columns:auto auto 1fr auto auto}

@@ -1044,7 +1044,7 @@ function renderBidControls(){
   // [A345] A watcher sees the price, the leader and the clock, and nothing to press -- but
   // the host running the room without a seat keeps the skips.
   const watch = watching();
-  for (const el of [document.querySelector('#aucBidBox .auc-style-switch'), $('#aucPassBtn')])
+  for (const el of [document.querySelector('#aucBidBox .auc-style-row'), $('#aucPassBtn')])
     if (el) el.classList.toggle('hide', watch);
   if (watch){
     $('#aucLive').classList.add('hide');
@@ -1104,7 +1104,9 @@ function renderBidControls(){
 
 function renderLimit(){
   $('#aucLimitVal').textContent = cr(LIMIT);
-  $('#aucLimitBtn').textContent = `Bid up to ${cr(LIMIT)}`;
+  // [A371] Never "Bid ₹X": a limit is a promise to stop there, and a button that read like
+  // the live Bid at the same price is how a mis-tap lost players at the base price.
+  $('#aucLimitBtn').textContent = `Set my limit: ${cr(LIMIT)}`;
 }
 
 function nudgeLimit(dir){

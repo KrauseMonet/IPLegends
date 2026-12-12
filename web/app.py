@@ -5456,7 +5456,7 @@ def get_room(code: str, player_id: str | None = None) -> RoomStateOut:
     seat's franchise/season and every seat's team-so-far, never anyone's options."""
     with _db() as conn:
         try:
-            room = rooms.room_state(conn, code, STATE["deck"])
+            room = rooms.room_state(conn, code, STATE["deck"], caller=player_id)
         except rooms.RoomError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         rooms.note_presence(conn, room, player_id)    # [A361] at most every 20 seconds

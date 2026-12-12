@@ -355,6 +355,7 @@ function leaveRoomAndGoHome(){
   if (inProgress && !confirm('Leave this room? Your seat stays and the room carries on. '
                               + 'You can come back from Rooms.')) return;
   if (ROOM_CODE && ROOM && ROOM.status === 'lobby' && MY_PID !== ROOM.host_id){
+    forgetSeat(ROOM_CODE);   // [A373] a lobby seat really is freed
     api(`/api/rooms/${ROOM_CODE}/leave`, {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({player_id: MY_PID})}).catch(() => {});
   }
@@ -475,6 +476,8 @@ function applyRoom(room){
   if (ROOM_RUN_SEEN !== null && (room.run || 0) !== ROOM_RUN_SEEN) resetRoomMatchState();
   ROOM_RUN_SEEN = room.run || 0;
   ROOM = room;
+  // [A373] The server says this id is a seat here, so it is remembered as this room's seat.
+  if (MY_PID && room.players.some(p => p.player_id === MY_PID)) rememberSeat(ROOM_CODE, MY_PID);
   if (room.status === 'drafting'){
     // Only what the server actually asserts -- when the turn began, and how long a turn
     // is. No arrival time is recorded, because the countdown must not depend on one.
@@ -577,6 +580,7 @@ async function pollRoomNow(){
       // handles a 404: clear the saved session for good and send them somewhere real.
       if (ROOM_POLL){ clearInterval(ROOM_POLL); ROOM_POLL = null; }
       clearRoomSession();
+      forgetSeat(ROOM_CODE);
       slip('This room has expired.');
       location.href = '/rooms';
       return;
@@ -2449,6 +2453,10 @@ restoreOverSpeed();
 boot().then(async () => {
   const urlCode = roomCodeFromPath();
   if (!urlCode){ location.href = '/rooms'; return; }
+  // [A373] A seat this device holds here comes first, whatever the session slot says --
+  // the slot may hold a watcher's id, or another room's.
+  const seat = await liveSeat(urlCode);
+  if (seat){ enterRoom(urlCode, seat.pid); return; }
   let saved;
   try { saved = JSON.parse(localStorage.getItem(ROOM_STORAGE_KEY) || 'null'); }
   catch(e){ saved = null; }

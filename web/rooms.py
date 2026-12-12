@@ -1617,7 +1617,7 @@ def _touch_room(conn, room: Room) -> None:
     room.idle_seconds = 0.0
 
 
-def room_state(conn, code: str, deck: Deck) -> Room:
+def room_state(conn, code: str, deck: Deck, caller: str | None = None) -> Room:
     """Read-only poll: resolve any expired turn first, so a client that polls slowly
     still sees an up-to-date room rather than one waiting on a clock nobody is checking.
 
@@ -1653,11 +1653,15 @@ def room_state(conn, code: str, deck: Deck) -> Room:
     if room.status == "auctioning":
         if in_pre_auction(room):
             return room                   # [A363] no clock before the host starts the bidding
-        # `turn_started_at` is a DEADLINE in an auction room, not a start time.
-        if time.time() <= room.turn_started_at + CLOCK_GRACE_S:
-            return room
         from web import room_auction
+        _here(room, caller)
+        # `turn_started_at` is a DEADLINE in an auction room, not a start time. [A373] A
+        # room held up only by seats nobody is at is caught up too.
+        if (time.time() <= room.turn_started_at + CLOCK_GRACE_S
+                and not room_auction.stalled_on_absent(room, deck)):
+            return room
         room = _load_room(conn, code, lock=True)
+        _here(room, caller)
         first = room_auction.replay(room, deck)            # [A365] for the chat's event lines
         if room_auction.resolve(room, deck):
             _save_room(conn, room)
@@ -1736,9 +1740,19 @@ def set_schedule(conn, code: str, player_id: str, when: float | None) -> Room:
     return room
 
 
+def _here(room: Room, member: str | None) -> None:
+    """[A373] The member polling is here now, whatever their stored `seen_at` says -- their own
+    presence is written only after this poll is answered, and a seat back from a minute away
+    must not have the lot it came back for closed by its own first poll."""
+    # A flag beside the stored age, never the age itself: `note_presence` reads the age to
+    # decide whether this poll should write `seen_at`, and must still see the real one.
+    if member and member in room.players:
+        room.presence[member] = {**(room.presence.get(member) or {}), "here": True}
+
+
 def is_online(room: Room, member: str | None) -> bool:
     info = room.presence.get(member) if member else None
-    return bool(info) and float(info.get("age", 1e9)) <= ONLINE_WINDOW_S
+    return bool(info) and (bool(info.get("here")) or float(info.get("age", 1e9)) <= ONLINE_WINDOW_S)
 
 
 def is_ready(room: Room, member: str) -> bool:

@@ -52,6 +52,9 @@ class FakeConn:
     would use -- if that SQL's shape changes, this is the file to update alongside it."""
 
     def __init__(self):
+        # [A373] Presence: every person seated reads as here, as at a real table where
+        # everyone's page is polling, unless a test sends them away by adding their id.
+        self.away: set[str] = set()
         self.rooms: dict[str, tuple] = {}                  # code -> row tuple
         self.players: dict[str, dict[str, tuple]] = {}      # code -> {player_id: row}
         # `rooms.updated_at` (migration 031). Kept separately rather than appended to the
@@ -122,10 +125,13 @@ class FakeConn:
                 # `_load_room` has an explicit branch for it.
                 return FakeCursor([base + (None, None, None, game, None, None, None, None,
                                            trades, legends, pro, perks, rules, spect, 0, None, {}, 0)])
+            presence = {pid: {"age": 0.0, "ready": False}
+                        for (_s, pid, _n, is_cpu, *_r) in seats
+                        if not is_cpu and pid not in self.away}
             # The kit columns (migration 036) follow the franchise, as in the real SELECT.
             return FakeCursor([
                 base + (pid, name, is_cpu, game, franchise, kn, km, kc, trades, legends,
-                        pro, perks, rules, spect, 0, None, {}, 0)
+                        pro, perks, rules, spect, 0, None, presence, 0)
                 for (_seat, pid, name, is_cpu, franchise, kn, km, kc) in seats
             ])
 

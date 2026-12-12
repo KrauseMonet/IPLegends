@@ -1380,3 +1380,68 @@ function boardScopeTabs(scope, onPick){
     <button class="board-scope-b${scope === 'following' ? ' sel' : ''}" onclick="${onPick}('following')">Following</button>
   </div>`;
 }
+
+/* --- room seats [A373] ----------------------------------------------------------------------
+ *
+ * A seat id is the only proof of which seat you hold (A233), and it lives on this device
+ * alone, never in a link. It used to live in ONE slot (`iplegends_room`), which is also
+ * where a watcher's id goes -- so pressing Back, being refused a fresh join ("already
+ * started"), and pressing Watch overwrote the seat for good. That happened in four of the
+ * five full rooms of 11-12 December 2026. Seats are now also kept per room here, written
+ * only once the server has confirmed the id is a seat, and never by watching. */
+const ROOM_SEATS_KEY = 'iplegends_room_seats';
+const ROOM_SEATS_KEEP_MS = 3 * 24 * 3600 * 1000;    // a room lives a day (ROOM_TTL_HOURS)
+const ROOM_SEATS_MAX = 12;
+
+function roomSeats(){
+  let all;
+  try { all = JSON.parse(localStorage.getItem(ROOM_SEATS_KEY) || '{}') || {}; }
+  catch(e){ all = {}; }
+  const now = Date.now();
+  for (const code of Object.keys(all)){
+    const s = all[code];
+    if (!s || !s.pid || !(now - (s.at || 0) < ROOM_SEATS_KEEP_MS)) delete all[code];
+  }
+  return all;
+}
+
+function rememberSeat(code, pid){
+  if (!code || !pid) return;
+  const all = roomSeats();
+  const known = all[code] && all[code].pid === pid;
+  all[code] = {pid, at: Date.now()};
+  // Newest first, and only so many: an old room is never worth crowding a new one out.
+  const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, ROOM_SEATS_MAX);
+  try { localStorage.setItem(ROOM_SEATS_KEY, JSON.stringify(Object.fromEntries(keep))); }
+  catch(e){ /* storage off: resuming simply won't work, as before */ }
+  return !known;
+}
+
+function forgetSeat(code){
+  const all = roomSeats();
+  if (!(code in all)) return;
+  delete all[code];
+  try { localStorage.setItem(ROOM_SEATS_KEY, JSON.stringify(all)); } catch(e){}
+}
+
+function seatFor(code){
+  const s = code ? roomSeats()[code] : null;
+  return s ? s.pid : null;
+}
+
+// The seat this device holds in `code`, if the server still has it: {pid, room}, else null.
+// A seat the room no longer has is forgotten; a failed request keeps it (a blip is not
+// evidence the seat is gone).
+async function liveSeat(code){
+  const pid = seatFor(code);
+  if (!pid) return null;
+  let room;
+  try { room = await api(`/api/rooms/${code}?player_id=${encodeURIComponent(pid)}`, {retry: false}); }
+  catch(e){
+    if (e.status === 404) forgetSeat(code);
+    return null;
+  }
+  if (!room.players.some(p => p.player_id === pid)){ forgetSeat(code); return null; }
+  return {pid, room};
+}
+/* --- end room seats ------------------------------------------------------------------------ */

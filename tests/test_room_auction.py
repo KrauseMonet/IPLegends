@@ -1594,7 +1594,8 @@ def test_every_seat_is_told_in_the_chat(deck, clock):
     code, host, guest = two_human_room(conn, deck, clock)
     ra.submit(conn, code, deck, ra.set_speed, host, "quick")
     lines = [b for c, n, b in conn.messages if c == code and "clock" in b]
-    assert lines == ["⏱ The host set a quick clock: 6s a lot, a bid leaves 8s, from the next lot."]
+    assert lines == ["⏱ The host set a quick clock: 6s a lot, a bid leaves 8s, a fill pick 10s, "
+                     "from the next lot or pick."]
     ra.submit(conn, code, deck, ra.set_speed, host, "quick")      # a repeat says nothing
     assert len([b for c, n, b in conn.messages if c == code and "clock" in b]) == 1
 

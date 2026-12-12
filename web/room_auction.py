@@ -76,6 +76,7 @@ from dataclasses import dataclass, field
 
 import game.auction as au
 from etl.feasibility import Card, Deck, order_errors
+from web import rooms
 from web.rooms import BID_START, CLOCK_GRACE_S, PRE_MARK, StaleMove, in_pre_auction, pre_flow
 
 LOT_SECONDS = 15         # ratified by the user: fifteen seconds a lot...
@@ -105,6 +106,10 @@ def trades_limit(room) -> int:
 # already sent. Its 6-second lot clock is only the wait for a first bid.
 SPEEDS = {"quick": (6, 8), "standard": None, "relaxed": (30, 15)}
 SPEED_KIND = "speed"
+# [A373] The speed sets the fill-round pick too. In room 295TUN (11 December 2026) the host
+# pressed Quick five times in a minute during a fill round it did not touch, and the round
+# ran three quarters of an hour. Quick and Relaxed are the house rule's own ends (10, 30).
+FILL_SPEEDS = {"quick": 10, "relaxed": 30}
 
 
 def speed(room) -> str:
@@ -123,6 +128,16 @@ def lot_seconds(room) -> int:
         return s[0]
     from web import house_rules
     return house_rules.value(room, "lot_seconds")
+
+
+def fill_seconds(room) -> int:
+    """[A373] How long a fill-round pick waits: the host's speed, else the room's house rule
+    [A331], else FILL_SECONDS."""
+    s = FILL_SPEEDS.get(speed(room))
+    if s is not None:
+        return s
+    from web import house_rules
+    return house_rules.value(room, "fill_seconds")
 
 
 def bid_window(room) -> int:
@@ -1326,7 +1341,7 @@ def _stage_seconds(r: RoomAuctionReplay, room) -> int:
     from web import house_rules as hr
     if r.phase.startswith("rtm"):
         return RTM_SECONDS
-    return {"bid": lot_seconds(room), "fill": hr.value(room, "fill_seconds"),
+    return {"bid": lot_seconds(room), "fill": fill_seconds(room),
             "twelve": hr.value(room, "twelve_seconds"),
             "retain": RETAIN_SECONDS, "trade": TRADE_SECONDS,
             # [A350] the same clocks before a mini auction
@@ -1815,6 +1830,57 @@ def retention_suggestion(r: RoomAuctionReplay, team_index: int) -> list[int]:
     return [pool.index(c) for c in chosen]
 
 
+# --- [A373] seats nobody is at --------------------------------------------------------------
+#
+# A lot closes early once every person is done with it (A139), so one seat whose owner has
+# gone held EVERY lot to its full clock, and a fill round went one team at a time at the
+# full 20 seconds for every absent owner: 295TUN's ran 45 minutes with people waiting and
+# never reached its matches. A seat not seen for ONLINE_WINDOW_S (A361) is therefore done
+# with the lot on the block, and its own fill pick is the best option, straight away.
+#
+# Only while somebody seated IS here: with nobody at all, the clocks keep the room as it
+# was, so a room everyone stepped away from does not race to its end the moment a watcher
+# looks in. Presence is not in the move log, so what it decides is RECORDED -- the same
+# `close` and `fill` moves the clock records -- and every replay stays a function of the log.
+
+def absent_move(room, r: RoomAuctionReplay) -> dict | None:
+    """The move to record because the only seats the room is waiting on are offline."""
+    if not any(rooms.is_online(room, pid) for pid in r.team_of):
+        return None
+    if r.phase == "bid":
+        waiting = [pid for pid, i in r.team_of.items() if not r.human_done(i, r.flags)]
+        if waiting and not any(rooms.is_online(room, pid) for pid in waiting):
+            return {"k": "close", "lot": r.lot.index, "r": r.round_no}
+    elif r.phase == "fill":
+        pid = r.pid_of.get(r.fill_team)
+        if pid is not None and not rooms.is_online(room, pid):
+            return {"k": "fill", "seat": pid, "i": 0}
+    return None
+
+
+def stalled_on_absent(room, deck: Deck) -> bool:
+    """Whether a poll should take the lock and record an `absent_move`."""
+    if room.status != "auctioning" or in_pre_auction(room) or pause_state(room) is not None:
+        return False
+    return absent_move(room, replay(room, deck)) is not None
+
+
+def _resolve_absent(room, deck: Deck, now: float) -> bool:
+    changed = False
+    for _ in range(1000):                 # each step ends a lot or a pick, so this ends
+        if room.status != "auctioning" or in_pre_auction(room) or pause_state(room) is not None:
+            break
+        r = replay(room, deck)
+        mv = absent_move(room, r)
+        if mv is None:
+            break
+        after = record(room, deck, mv, now)
+        changed = True
+        if after.stage() == r.stage():    # the move changed nothing: never loop on it
+            break
+    return changed
+
+
 def resolve(room, deck: Deck, now: float | None = None) -> bool:
     """Catch the room up with the clock: close a lot whose time ran out, make an absent
     player's fill choice (the best option), submit an absent player's suggested twelve.
@@ -1870,6 +1936,9 @@ def resolve(room, deck: Deck, now: float | None = None) -> bool:
                                     "impact": impact}, now)
         else:
             break
+        changed = True
+    # [A373] then anything held up only by seats nobody is at
+    if _resolve_absent(room, deck, now):
         changed = True
     return changed
 
@@ -1946,6 +2015,7 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
     before = rooms._mutable_state(room)
     first = replay(room, deck)                     # [A365] what the chat's event lines start from
     pace = speed(room)                             # [A369]
+    rooms._here(room, player_id)                   # [A373] whoever acts is here
     resolve(room, deck)
     # `record` appends to the log BEFORE validating it, so a refused move leaves itself on
     # the object; put the caught-up state back before anything is saved.
@@ -1957,6 +2027,7 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
         if action not in (set_paused, set_speed) and pause_state(room) is not None:
             raise AuctionRoomError("the auction is paused")      # [A249]
         action(room, deck, player_id, *args)
+        _resolve_absent(room, deck, time.time())   # [A373] e.g. the last person here passed
     except AuctionRoomError as exc:
         room.moves, room.status, room.turn_started_at = caught_up
         if rooms._mutable_state(room) != before:
@@ -1973,14 +2044,15 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
 def speed_words(room) -> str:
     """[A369] The room's speed as every seat reads it."""
     return {"quick": "Quick", "relaxed": "Relaxed"}.get(speed(room), "Standard") + \
-        f" clock: {lot_seconds(room)}s a lot, a bid leaves {bid_window(room)}s"
+        f" clock: {lot_seconds(room)}s a lot, a bid leaves {bid_window(room)}s, " \
+        f"a fill pick {fill_seconds(room)}s"
 
 
 def note_speed(conn, room) -> None:
     """[A369] Tell the room the host changed the speed, as an Auction line in its chat."""
     from web import room_chat
     room_chat._system(conn, room.code, f"⏱ The host set a {speed_words(room)[0].lower()}"
-                      f"{speed_words(room)[1:]}, from the next lot.", room_chat.EVENT_NAME)
+                      f"{speed_words(room)[1:]}, from the next lot or pick.", room_chat.EVENT_NAME)
 
 
 def note_chat(conn, room, deck: Deck, first: RoomAuctionReplay) -> None:

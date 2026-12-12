@@ -213,10 +213,11 @@ async function roomListOpenRooms(){
 async function joinOpenRoom(code, ctrl){
   const name = currentName();
   await busyClick(ctrl, 'Joining…', async () => {
+    if (await backToSeat(code)) return;
     try {
       const r = await api(`/api/rooms/${code}/join`, {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({name, kit: savedKit()})});
-      enterRoom(code, r.player_id);
+      enterSeat(code, r.player_id);
     } catch(e){ slip(e.message); }
   });
 }
@@ -227,6 +228,8 @@ async function watchRoom(code, ctrl){
   if (!code){ slip('Enter a room code.'); return; }
   const name = currentName();
   await busyClick(ctrl, 'Opening…', async () => {
+    // [A373] Never watch a room you hold a seat in: that used to overwrite the seat for good.
+    if (await backToSeat(code)) return;
     try {
       const r = await api(`/api/rooms/${code}/watch`, {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({name})});
@@ -253,7 +256,7 @@ async function createRoom(ctrl){
           trades: CHOSEN_FORMAT === 'auction' && CHOSEN_AUCTION !== 'mini' && CHOSEN_TRADES,
           // [A151] Your saved kit, if you have one; an auction room ignores it.
           kit: savedKit()})});
-      enterRoom(r.room.code, r.player_id);
+      enterSeat(r.room.code, r.player_id);
     } catch(e){ slip(e.message); }
   });
 }
@@ -265,12 +268,14 @@ async function joinRoom(ctrl){
   // [A170] Your own seat in a room you left: go straight back to it. Joining afresh is
   // refused once a room has started, and would mint a second seat if it were not.
   const left = leftRoom();
-  if (left && left.code === code){ enterRoom(code, left.playerId); return; }
+  if (left && left.code === code){ enterSeat(code, left.playerId); return; }
   await busyClick(ctrl, 'Joining…', async () => {
+    // [A373] A seat you already hold here: go back to it rather than taking a second one.
+    if (await backToSeat(code)) return;
     try {
       const r = await api(`/api/rooms/${code}/join`, {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({name, kit: savedKit()})});
-      enterRoom(code, r.player_id);
+      enterSeat(code, r.player_id);
     } catch(e){
       // [A345] a started or full room can still be watched, if it is a Pro auction room
       slip(/started|full/.test(e.message) ? `${e.message}. If it's a Pro auction room, press Watch to follow it.` : e.message);
@@ -293,6 +298,21 @@ function enterRoom(code, playerId){
   location.href = '/rooms/' + code;
 }
 
+// [A373] The server has just given this id a seat: remember it as this room's seat.
+function enterSeat(code, playerId){
+  rememberSeat(code, playerId);
+  enterRoom(code, playerId);
+}
+
+// Go back to a seat this device holds in `code`, if the room still has it.
+async function backToSeat(code){
+  const seat = await liveSeat(code);
+  if (!seat) return false;
+  slip('You already have a seat in this room. Taking you back to it.');
+  enterRoom(code, seat.pid);
+  return true;
+}
+
 // [A170] A room left while it was still going. room.js writes this; the seat's id is
 // kept on this device only, for the same reason as the session above.
 const ROOM_LEFT_KEY = 'iplegends_room_left';
@@ -308,28 +328,38 @@ function forgetLeftRoom(){
 
 // Offer the way back only while the server still has the seat and the room is still
 // going: the server is the source of truth, as on room.html's own resume.
+//
+// [A373] Every seat this device holds, not only one left through the Leave button: Back
+// from a room lands here too, and with nothing offered here the next step was Join (refused,
+// the room had started) and then Watch, which overwrote the seat.
 async function offerRejoin(){
   const left = leftRoom();
-  if (!left || !left.code || !left.playerId) return;
-  let room;
-  try {
-    room = await api(`/api/rooms/${left.code}?player_id=${encodeURIComponent(left.playerId)}`);
-  } catch(e){
-    if (e.status === 404) forgetLeftRoom();   // gone for good; a network blip keeps it
-    return;
+  if (left && left.code && left.playerId) rememberSeat(left.code, left.playerId);
+  const codes = Object.entries(roomSeats()).sort((a, b) => b[1].at - a[1].at)
+    .slice(0, 4).map(([code]) => code);
+  const found = [];
+  for (const code of codes){
+    const seat = await liveSeat(code);
+    if (!seat) continue;
+    const me = seat.room.players.find(p => p.player_id === seat.pid);
+    if (['complete', 'failed'].includes(seat.room.status)) continue;
+    found.push({code, pid: seat.pid, name: me.name, status: seat.room.status});
   }
-  const seat = room.players.find(p => p.player_id === left.playerId);
-  if (!seat || room.status === 'complete' || room.status === 'failed'){
-    forgetLeftRoom();
-    return;
-  }
+  if (left && !found.some(f => f.code === left.code)) forgetLeftRoom();
+  if (!found.length) return;
   const card = $('#rejoinCard');
-  card.innerHTML = `<p>You left room <b>${esc(left.code)}</b> as <b>${esc(seat.name)}</b>.
-      It's still going and your seat is waiting.</p>
-    <button class="act lead" id="rejoinBtn">Rejoin ${esc(left.code)}</button>`;
+  card.innerHTML = found.map(f => `<p>You have a seat in room <b>${esc(f.code)}</b> as
+      <b>${esc(f.name)}</b>${f.status === 'lobby' ? ', waiting to start' : '. It\'s still going'}.</p>
+    <button class="act lead" data-rejoin="${esc(f.code)}">Back to ${esc(f.code)}</button>`).join('');
   card.classList.remove('hide');
-  $('#rejoinBtn').onclick = () => enterRoom(left.code, left.playerId);
+  for (const f of found)
+    card.querySelector(`[data-rejoin="${f.code}"]`).onclick = () => enterRoom(f.code, f.pid);
 }
+
+// [A373] Back from a room on a phone often restores this page from the browser's
+// back/forward cache without running any of it again, so the card would show the seats as
+// they were when you left. Check again whenever the page is shown that way.
+window.addEventListener('pageshow', e => { if (e.persisted) offerRejoin(); });
 
 async function boot(){
   // Still fire-and-forget for the auth control itself, but chained here too: a signed-in

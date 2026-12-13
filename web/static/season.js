@@ -595,6 +595,7 @@ boot().then(async () => {
   SEASON_STATE = hash;
   if (isAuctionState(hash)){
     document.querySelectorAll('[onclick^="newDraft"]').forEach(b => b.textContent = 'Another auction');
+    document.querySelectorAll('[data-squad-sheet]').forEach(b => b.classList.remove('hide'));   // [A376]
     markCurrentNav('/auction');
   }
   // The `?enter=` marker is a one-time navigation instruction (mirrors draft's own
@@ -627,6 +628,24 @@ boot().then(async () => {
 // --- Season analysis -------------------------------------------------------------------
 // Fetched on demand rather than folded into the season response: the payload is only ever
 // meaningful once, at the end, and the season route is polled all the way through.
+
+// [A376] The squad sheet of an auction season, any time once the season has started: the
+// season's state begins with the finished auction's, so the auction route replays it. Fetched only
+// when asked for, never on page load.
+let SS_AUCTION = null;
+async function openSquadSheet(ctrl){
+  if (!isAuctionState(SEASON_STATE)) return;
+  // The season's own moves follow the finished auction after a '~'; the auction route
+  // replays only the auction's part.
+  const auctionState = SEASON_STATE.split('~')[0];
+  await busyClick(ctrl, 'Drawing…', async () => {
+    try {
+      if (!SS_AUCTION || SS_AUCTION.state !== auctionState)
+        SS_AUCTION = await api(`/api/auction/${auctionState}`, {retry: true});
+      await ssOpen(SS_AUCTION);
+    } catch(e){ slip(e.message || 'Could not draw the squad sheet.'); }
+  });
+}
 
 async function openAnalysis(ctrl){
   await busyClick(ctrl, 'Reading the season…', async () => {

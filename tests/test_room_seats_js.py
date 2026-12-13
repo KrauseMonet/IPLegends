@@ -118,8 +118,9 @@ SETUP = (STATIC / "rooms-setup.js").read_text()
 ROOM = (STATIC / "room.js").read_text()
 
 
-@pytest.mark.parametrize("name,route", [("watchRoom", "/watch"), ("joinRoom", "/join"),
-                                        ("joinOpenRoom", "/join")])
+# [A375] The request itself moved into joinAs/watchAs, which every entry point calls once
+# it has a name.
+@pytest.mark.parametrize("name,route", [("watchAs", "/watch"), ("joinAs", "/join")])
 def test_join_and_watch_go_back_to_a_seat_held_first(name, route):
     b = body(SETUP, name)
     assert "backToSeat(code)" in b
@@ -127,12 +128,13 @@ def test_join_and_watch_go_back_to_a_seat_held_first(name, route):
 
 
 def test_only_a_seat_is_remembered_as_a_seat_never_a_watcher():
-    assert "enterSeat(" not in body(SETUP, "watchRoom")
-    assert "enterSeat(" in body(SETUP, "createRoom")
+    assert "enterSeat(" not in body(SETUP, "watchAs")
+    assert "enterSeat(" in body(SETUP, "createAs")
     # [A374] A join after an auction's bidding has started arrives without a seat: only an
     # id the server returned among the players is remembered as one.
+    assert "enterJoined(code, r)" in body(SETUP, "joinAs")
     for name in ("joinRoom", "joinOpenRoom"):
-        assert "enterJoined(code, r)" in body(SETUP, name)
+        assert "joinAs(code" in body(SETUP, name)
     joined = body(SETUP, "enterJoined")
     assert "r.room.players.some(p => p.player_id === r.player_id)) enterSeat(" in joined
     assert "else enterRoom(code, r.player_id)" in joined

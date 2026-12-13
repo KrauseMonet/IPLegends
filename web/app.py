@@ -2925,6 +2925,14 @@ class AuctionOut(BaseModel):
     purse_total: int = auction.PURSE
     squad_final: bool = Field(default=False, description="[A353] the bidding and fill round "
                               "are over, so your squad is final: what the squad sheet waits for")
+    you_finished: bool = Field(default=False, description="[A377] auction rooms: you have "
+                               "finished your own auction")
+    finished: list[str] = Field(default=[], description="[A377] auction rooms: the teams "
+                                "whose people have finished their auction")
+    can_unfinish: bool = Field(default=False, description="[A377] lots are still being sold, "
+                               "so a finished person may come back")
+    can_finish: bool = Field(default=False, description="[A377] you may finish your own "
+                             "auction now")
     trade: TradeWindowOut | None = Field(default=None, description="[A174] auction rooms: "
                                          "the trade window, while it is open")
     pre_retain: PreRetainOut | None = Field(default=None, description="[A350] a mini room's "
@@ -4017,6 +4025,13 @@ def _room_auction_shown(room: rooms.Room, deck, caller_id: str | None) -> Auctio
     out.speed = room_auction.speed(room)                          # [A369]
     out.lot_seconds, out.bid_window = room_auction.lot_seconds(room), room_auction.bid_window(room)
     out.squad_final = you is not None and r.phase in ("twelve", "complete")   # [A353]
+    # [A377] a person who has finished their own auction, and everyone who has
+    out.you_finished = r.finished(you_idx)
+    out.finished = [a.teams[h].short for h in sorted(r.team_of.values()) if r.finished(h)]
+    out.can_unfinish = out.you_finished and r.phase in room_auction.UNFINISH_PHASES
+    out.can_finish = (you_idx is not None and not out.you_finished and not pre
+                      and r.phase in room_auction.FINISH_PHASES
+                      and not (r.phase.startswith("rtm") and r.rtm_team == you_idx))
     out.accel = _accel_out(room, r, you_idx)                                  # [A370]
     if you is not None and not mini:       # a mini auction has no board's brief (A297)
         out.brief = _brief_out(auction_report.judge(
@@ -5713,6 +5728,13 @@ def room_auction_pass(code: str, body: RoomPassIn):
 def room_auction_pause(code: str, body: RoomPauseIn):
     """[A249] The host pauses (`on`) or resumes the room's auction. A repeat is a no-op."""
     return _auction_move(code, body.player_id, room_auction.set_paused, body.on)
+
+
+@app.post("/api/rooms/{code}/auction/finish", response_model=RoomStateOut)
+def room_auction_finish(code: str, body: RoomPauseIn):
+    """[A377] A person finishes their own auction (`on`), or comes back to the bidding while
+    lots are still being sold. Any person playing; a repeat is a no-op."""
+    return _auction_move(code, body.player_id, room_auction.finish, body.on)
 
 
 @app.post("/api/rooms/{code}/auction/speed", response_model=RoomStateOut)

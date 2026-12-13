@@ -222,3 +222,71 @@ def test_a_room_s_sheet_waits_for_the_auction_to_end_and_reads_the_real_retentio
     # the retained ones are the real squad's, in front
     first_new = next(i for i, h in enumerate(hows) if h != "retained")
     assert all(h != "retained" for h in hows[first_new:])
+
+
+# --- [A376] the sheet once the matches have started ------------------------------------------
+
+@needs_snapshot
+def test_a_finished_room_still_carries_each_seats_final_squad(deck, monkeypatch):
+    """The room's own payload keeps the auction once its status is 'complete' -- the
+    status the whole match phase runs under -- so the sheet needs no fetch of its own."""
+    from tests.test_room_auction import Clock, run_to_the_end, two_human_room
+    from tests.test_rooms import FakeConn
+    from web import app as webapp
+    from web import room_auction as ra
+    from web import rooms
+    c = Clock()
+    monkeypatch.setattr(ra.time, "time", c)
+    monkeypatch.setattr(rooms.time, "time", c)
+    monkeypatch.setitem(webapp.STATE, "deck", deck)
+    conn = FakeConn()
+    code, host, guest = two_human_room(conn, deck, c)
+    room = run_to_the_end(conn, code, deck, c)
+    assert room.status == "complete"
+    for pid, short in ((host, "MI"), (guest, "CSK")):
+        out = webapp._auction_room_state_out(room, deck, pid)
+        assert out.status == "complete" and out.auction is not None
+        a = out.auction
+        assert a.squad_final is True and a.you == short
+        assert len(a.squad) == au.SQUAD_SIZE
+
+
+def test_the_season_page_offers_the_sheet_for_an_auction_season():
+    html = (STATIC / "season.html").read_text()
+    order = [re.search(rf'<script src="/static/{n}\?v=', html) for n in
+             ("statcard.js", "squadsheet.js", "season.js")]
+    assert all(order)
+    assert order[0].start() < order[1].start() < order[2].start()
+    # on the finished season and in the match-by-match reveal, hidden until it is an auction
+    assert html.count('data-squad-sheet onclick="openSquadSheet(this)"') == 2
+    js = (STATIC / "season.js").read_text()
+    assert "querySelectorAll('[data-squad-sheet]').forEach(b => b.classList.remove('hide'))" in js
+    sheet = re.search(r"async function openSquadSheet\(ctrl\)\{[\s\S]*?\n\}", js).group(0)
+    assert "SEASON_STATE.split('~')[0]" in sheet
+    assert "`/api/auction/${auctionState}`" in sheet and "ssOpen(SS_AUCTION)" in sheet
+
+
+def test_the_room_offers_the_sheet_once_the_matches_have_started():
+    js = (STATIC / "room.js").read_text()
+    has = re.search(r"function roomHasSheet\(\)\{[\s\S]*?\n\}", js).group(0)
+    assert "a.squad_final" in has and "a.you" in has
+    assert "ssOpen(ROOM.auction)" in js
+    # the finished screen, the squad review, the waiting screens and the knocked-out card
+    assert "+ roomSheetBtn();" in js
+    assert js.count("${roomSheetRow()}") >= 3
+    start = re.search(r"function renderRoomStartReview\(m\)\{[\s\S]*?\n\}", js).group(0)
+    assert "roomSheetBtn()" in start and "roomSheetRow()" in start
+    out = re.search(r"function roomSpectateChoiceHtml\(\)\{[\s\S]*?\n\}", js).group(0)
+    assert "roomSheetBtn()" in out
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_the_sheet_opens_from_any_auction_payload_not_only_the_floors():
+    got = _node("""
+      let drawn = null;
+      global.scShow = async (draw, name, text) => { drawn = name; };
+      (async () => {
+        await ssOpen(%s);
+        console.log(JSON.stringify(drawn));
+      })();""" % json.dumps(AUC))
+    assert got == "mi-squad-sheet.png"

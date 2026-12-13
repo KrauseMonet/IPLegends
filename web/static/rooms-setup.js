@@ -114,13 +114,81 @@ function drawFormatWheel(){
   $('#wheelNote').textContent = WHEEL_NOTE[CHOSEN_FORMAT];
 }
 
+/* --- name [A375] ---------------------------------------------------------------- */
 // Create and join each have their own name field (they are separate panels), so every
 // caller reads whichever one belongs to the visible panel rather than a single shared id.
+// [A375] Empty is empty: it used to become "Player" without a word, which is how people
+// arriving from a link ended up in rooms nameless -- the field sat below the open-rooms
+// list, and those rooms' own Join buttons never looked at it at all.
 function currentName(){
   const joining = !$('#roomJoinPanel').classList.contains('hide');
   const el = joining ? $('#roomNameJoin') : $('#roomName');
-  return (el && el.value.trim()) || 'Player';
+  return (el && el.value.trim()) || '';
 }
+
+// [A375] The last name used on this device, so the pop-up starts filled. A convenience
+// only: nothing here is a credential.
+const ROOM_NAME_KEY = 'iplegends_room_name';
+function savedName(){
+  try { return (localStorage.getItem(ROOM_NAME_KEY) || '').trim(); } catch(e){ return ''; }
+}
+function rememberName(name){
+  try { localStorage.setItem(ROOM_NAME_KEY, name); } catch(e){}
+}
+
+// [A375] Run `act(name, ctrl)` with a name: the visible panel's if one is typed, else ask
+// for it in the pop-up. `opts.watch` adds "Watch instead" (a Pro auction room).
+let NAME_ASK = null;
+function withName(act, opts = {}){
+  const name = currentName();
+  if (name && !opts.ask){ rememberName(name); return act(name, null); }
+  openNameAsk(act, opts);
+}
+
+function openNameAsk(act, opts = {}){
+  NAME_ASK = {act, watch: opts.watch || null};
+  const code = opts.code ? esc(opts.code) : '';
+  $('#nameAskKicker').innerHTML = opts.creating ? 'Creating a room'
+    : opts.watching ? `Watching room <b>${code}</b>` : code ? `Joining room <b>${code}</b>` : 'Joining a room';
+  $('#nameAskTitle').textContent = 'What should the room call you?';
+  $('#nameAskGo').textContent = opts.creating ? 'Create the room →'
+    : opts.watching ? 'Watch the room →' : 'Join the room →';
+  $('#nameAskWatch').classList.toggle('hide', !opts.watch);
+  const el = $('#nameAsk');
+  el.classList.remove('need');
+  el.value = currentName() || savedName() || (typeof ME !== 'undefined' && ME && ME.username) || '';
+  $('#nameOverlay').classList.remove('hide');
+  setTimeout(() => { el.focus(); el.select(); }, 30);
+}
+
+function closeNameAsk(e){
+  if (e && e.target !== e.currentTarget) return;     // a click inside the frame stays open
+  $('#nameOverlay').classList.add('hide');
+}
+
+async function nameAskSubmit(ctrl, which){
+  const el = $('#nameAsk');
+  const name = el.value.trim();
+  if (!name){
+    el.classList.add('need');
+    el.focus();
+    slip('Enter your name first.');
+    return;
+  }
+  for (const id of ['#roomName', '#roomNameJoin']){ const f = $(id); if (f) f.value = name; }
+  rememberName(name);
+  const fn = which === 'watch' ? NAME_ASK && NAME_ASK.watch : NAME_ASK && NAME_ASK.act;
+  if (fn) await fn(name, ctrl);    // stays open on a refusal, so it can be tried again
+}
+
+document.addEventListener('keydown', e => {
+  const ov = document.getElementById('nameOverlay');
+  if (!ov || ov.classList.contains('hide')) return;
+  if (e.key === 'Escape') closeNameAsk();
+  else if (e.key === 'Enter' && e.target && e.target.id === 'nameAsk')
+    nameAskSubmit(document.getElementById('nameAskGo'));
+});
+/* --- end name ------------------------------------------------------------------- */
 function pickTimer(t){
   CHOSEN_TIMER = t;
   document.querySelectorAll('#timerChoices .room-choice')
@@ -211,22 +279,17 @@ async function roomListOpenRooms(){
 }
 
 async function joinOpenRoom(code, ctrl){
-  const name = currentName();
-  await busyClick(ctrl, 'Joining…', async () => {
-    if (await backToSeat(code)) return;
-    try {
-      const r = await api(`/api/rooms/${code}/join`, {method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({name, kit: savedKit()})});
-      enterJoined(code, r);
-    } catch(e){ slip(e.message); }
-  });
+  return withName((name, c) => joinAs(code, name, c || ctrl), {code});
 }
 
 // [A345] Watch a Pro auction room: no seat, at any stage, with a name only.
 async function watchRoom(code, ctrl){
   code = (code || $('#joinCode').value || '').trim().toUpperCase();
   if (!code){ slip('Enter a room code.'); return; }
-  const name = currentName();
+  return withName((name, c) => watchAs(code, name, c || ctrl), {code, watching: true});
+}
+
+async function watchAs(code, name, ctrl){
   await busyClick(ctrl, 'Opening…', async () => {
     // [A373] Never watch a room you hold a seat in: that used to overwrite the seat for good.
     if (await backToSeat(code)) return;
@@ -243,7 +306,10 @@ async function createRoom(ctrl){
   // practice -- checked anyway rather than trusting a UI state to hold an invariant the
   // request depends on.
   if (!CHOSEN_FORMAT){ slip('Pick a format first.'); return; }
-  const name = currentName();
+  return withName((name, c) => createAs(name, c || ctrl), {creating: true});
+}
+
+async function createAs(name, ctrl){
   await busyClick(ctrl, 'Creating…', async () => {
     try {
       const r = await api('/api/rooms', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -261,14 +327,18 @@ async function createRoom(ctrl){
   });
 }
 
-async function joinRoom(ctrl){
+async function joinRoom(ctrl, opts = {}){
   const code = $('#joinCode').value.trim().toUpperCase();
-  const name = currentName();
   if (!code){ slip('Enter a room code.'); return; }
   // [A170] Your own seat in a room you left: go straight back to it. Joining afresh is
   // refused once a room has started, and would mint a second seat if it were not.
   const left = leftRoom();
   if (left && left.code === code){ enterSeat(code, left.playerId); return; }
+  return withName((name, c) => joinAs(code, name, c || ctrl), {
+    code, ask: opts.ask, watch: (name, c) => watchAs(code, name, c)});
+}
+
+async function joinAs(code, name, ctrl){
   await busyClick(ctrl, 'Joining…', async () => {
     // [A373] A seat you already hold here: go back to it rather than taking a second one.
     if (await backToSeat(code)) return;
@@ -376,7 +446,7 @@ async function boot(){
   loadMe().then(() => {
     if (!ME || !ME.username) return;
     // Both panels' name fields, since either could be the one the visitor lands on.
-    for (const id of ['#roomName', '#roomNameJoin']){
+    for (const id of ['#roomName', '#roomNameJoin', '#nameAsk']){
       const el = $(id);
       if (el && !el.value.trim()) el.value = ME.username;
     }
@@ -393,16 +463,22 @@ boot().then(() => {
   // making the visitor retype it.
   const q = new URLSearchParams(location.search);
   const watch = q.get('watch');                       // [A345] a watch link
+  // [A375] A link's code opens the name pop-up straight away: the field below the open
+  // rooms was missed, and an empty one used to join as "Player".
   if (watch){
     pickSetupTab('join');
     $('#joinCode').value = watch.toUpperCase();
     $('#joinWatchNote').classList.remove('hide');
+    const c = watch.toUpperCase();
+    backToSeat(c).then(held => { if (!held) withName((name, b) => watchAs(c, name, b),
+                                                     {code: c, watching: true, ask: true}); });
     return;
   }
   const code = q.get('code');
   if (code){
     pickSetupTab('join');
     $('#joinCode').value = code.toUpperCase();
+    backToSeat(code.toUpperCase()).then(held => { if (!held) joinRoom(null, {ask: true}); });
     return;
   }
   if (q.has('join')) { pickSetupTab('join'); return; }

@@ -197,16 +197,32 @@ ACCEL_GAMES = ("mini",)           # ratified: the 2027 mini auction's rooms only
 SEAT_CTL = "seat_ctl"
 SEAT_OPS = ("cpu", "seat", "hand")
 
-IGNORED_KINDS = (*CONTROL_KINDS, SPEED_KIND, ACCEL_AT, SEAT_CTL)   # [A369, A370, A374]
+# [A377] A person may FINISH their own auction once they are happy with their squad, without
+# waiting for the host to end it for everyone. Like a seat change it is a move of its own,
+# applied where it was recorded (`seat_controls`), so every lot before it replays exactly:
+#
+#     {"k": "finish", "seat": pid, "on": bool, "at": t}     done (or, before the fill
+#                                                           round, back to bidding)
+#
+# From there the person is done with every lot (main and accelerated), names nobody in a
+# nomination window, declines a Right to Match card (and never raises or matches), and has
+# any fill-round place they still owe filled with the best option at once. They still pick
+# their twelve with everyone else: a trade window can change squads before that.
+FINISH = "finish"
+FINISH_PHASES = ("bid", "accel_gate", "nominate", "fill", "rtm_use", "rtm_raise", "rtm_match")
+UNFINISH_PHASES = ("bid", "accel_gate", "nominate", "rtm_use", "rtm_raise", "rtm_match")
+FINISHED = "finished"             # the flag a finished person carries in `flags`
+
+IGNORED_KINDS = (*CONTROL_KINDS, SPEED_KIND, ACCEL_AT, SEAT_CTL, FINISH)   # [A369-A377]
 
 
 def seat_controls(room) -> list[tuple[int, dict]]:
     """[A374] Every seat change, with the number of replayed moves recorded before it: the
-    place in the replay's own move list where it takes effect."""
+    place in the replay's own move list where it takes effect. [A377] A finish too."""
     out, q = [], 0
     for mv in room.moves:
         k = mv.get("k")
-        if k == SEAT_CTL:
+        if k in (SEAT_CTL, FINISH):
             out.append((q, mv))
         elif k not in IGNORED_KINDS:
             q += 1
@@ -218,6 +234,8 @@ def humans_at_start(room) -> dict[str, str]:
     every seat change undone, newest first."""
     humans = {pid: p.franchise for pid, p in room.players.items() if not p.is_cpu}
     for _q, mv in reversed(seat_controls(room)):
+        if mv.get("k") != SEAT_CTL:
+            continue                      # [A377] a finish changes nobody's seat
         op = mv.get("op")
         if op == "cpu":
             humans[mv["seat"]] = mv["fr"]
@@ -363,7 +381,12 @@ class RoomAuctionReplay:
         return (team_index in self.passed or team_index in self.proxies
                 or self.leader == team_index or not self.can_bid(team)
                 or "all" in flags.get(team_index, set())
+                or FINISHED in flags.get(team_index, set())                       # [A377]
                 or (self.lot.set_code, self.round_no) in flags.get(team_index, set()))
+
+    def finished(self, team_index: int | None) -> bool:
+        """[A377] Whether this person has finished their own auction."""
+        return team_index is not None and FINISHED in self.flags.get(team_index, set())
 
     def skipping(self, team_index: int) -> str | None:
         """[A170] 'all' or 'set' when this human is passing on the current lot because of
@@ -674,15 +697,25 @@ class _RoomRtm(au.Human):
     def rtm_use(self, auction, team, lot, price, winner):
         # Someone who skipped to the end is not held up by questions: exactly single
         # player's `pall`, which declines every card without asking.
-        if "all" in self.flags.get(team.index, set()):
+        if "all" in self.flags.get(team.index, set()) or self._finished(team):
             return False
         return bool(self._take("rtm_use", team, winner, price)["use"])
 
     def rtm_raise(self, auction, team, lot, price, holder):
+        if self._finished(team):          # [A377] no raise: the card is matched at the hammer
+            return price
         return int(self._take("rtm_raise", team, holder, price)["price"])
 
     def rtm_match(self, auction, team, lot, price, winner):
+        if self._finished(team):          # [A377]
+            return False
         return bool(self._take("rtm_match", team, winner, price)["yes"])
+
+    def _finished(self, team) -> bool:
+        """[A377] Finished, counting a finish recorded while this question waits."""
+        if self.sync is not None:
+            self.sync(self.pos)
+        return FINISHED in self.flags.get(team.index, set())
 
 
 _RESERVE: dict[int, list[Card]] = {}
@@ -862,6 +895,16 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         while applied < len(pending) and pending[applied][0] <= at:
             mv = pending[applied][1]
             applied += 1
+            if mv.get("k") == FINISH:                                   # [A377]
+                h = team_of.get(mv.get("seat"))
+                if h is None:
+                    raise AuctionRoomError("only a person playing can finish")
+                if mv.get("on", True):
+                    flags[h].add(FINISHED)
+                else:
+                    flags[h].discard(FINISHED)
+                out.append(("finish" if mv.get("on", True) else "unfinish", h, mv))
+                continue
             h = by_short.get(mv.get("fr"))
             op = mv.get("op")
             if h is None or op not in SEAT_OPS:
@@ -884,6 +927,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
                     raise AuctionRoomError("that seat does not run this franchise")
                 del team_of[mv["seat"]]
                 team_of[mv["to"]] = h
+                flags.get(h, set()).discard(FINISHED)   # [A377] the newcomer has not finished
             out.append((op, h, mv))
         return out
 
@@ -1042,11 +1086,17 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             eligible = auction.unsold
             ids = {x.card.person_id for x in eligible}
             noms: dict[int, list[str]] = {}
-            done: set[int] = set()
+            # [A377] a person who has finished names nobody and is not waited for
+            done: set[int] = {h for h in human_idx if FINISHED in flags.get(h, set())}
             while not human_idx <= done:
                 for op, h, _mv in sync(pos):                            # [A374]
                     if op == "cpu":
                         noms.pop(h, None)
+                        done.discard(h)
+                    elif op == "finish":
+                        noms.pop(h, None)
+                        done.add(h)
+                    elif op == "unfinish":
                         done.discard(h)
                 if human_idx <= done:
                     break
@@ -1106,10 +1156,14 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             continue
         if team.human:
             sync(pos)                       # [A374] only where the room would wait
-        if team.human:
+        if team.human and FINISHED in flags.get(team.index, set()):
+            # [A377] finished: the best option, as an absent seat's pick (A373), unrecorded
+            # because the finish already in the log decides it on every replay
+            card = options[0]
+        elif team.human:
             if pos >= len(moves):
                 return RoomAuctionReplay(auction, team_of, "fill", fill_team=team.index,
-                                         fill_options=options)
+                                         fill_options=options, flags=flags)
             mv = moves[pos]
             if mv.get("k") != "fill" or team_of.get(mv.get("seat")) != team.index:
                 raise AuctionRoomError(f"move {pos}: expected {team.short}'s fill choice")
@@ -1140,7 +1194,8 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         return RoomAuctionReplay(auction, team_of, "failed", failed_team=unfieldable[0].index)
 
     # [A174] The trade window, between the people only, if the room has one.
-    window = RoomAuctionReplay(auction, team_of, "trade", trades_per_team=trades_per_team)
+    window = RoomAuctionReplay(auction, team_of, "trade", trades_per_team=trades_per_team,
+                               flags=flags)
     if trades and len(human_idx) >= 2:
         pos = _trade_window(window, moves, pos, human_idx, team_of, sync=sync)
         if pos is None:
@@ -1149,7 +1204,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
     # Every human picks a twelve, in any order.
     result = RoomAuctionReplay(auction, team_of, "twelve", offers=window.offers,
                                trades=window.trades, trade_ready=window.trade_ready,
-                               trades_per_team=trades_per_team)
+                               trades_per_team=trades_per_team, flags=flags)
     while True:
         # [A374] only while someone's twelve is awaited: the room is waiting there
         for op, _h, ctl in (sync(pos) if len(result.twelves) < len(team_of) else ()):
@@ -1543,10 +1598,18 @@ def _check_lot(r: RoomAuctionReplay, lot: int | None, round_name: str | None) ->
         raise AuctionRoomError("that lot has closed")
 
 
+def _not_finished(r: RoomAuctionReplay, team: au.Team) -> None:
+    """[A377] A person who finished their auction is out of the bidding until they come
+    back to it, which is its own move: a bid must not quietly undo a finish."""
+    if r.finished(team.index):
+        raise AuctionRoomError("you have finished your auction -- press Back to bidding first")
+
+
 def bid(room, deck: Deck, player_id: str, price: int, lot: int | None = None,
         round_name: str | None = None) -> RoomAuctionReplay:
     r = replay(room, deck)
     team = _seat(r, player_id)
+    _not_finished(r, team)
     _check_lot(r, lot, round_name)
     if price != r.next_price:
         # Your own bid already in (a retry after a lost response) is not an error.
@@ -1563,6 +1626,7 @@ def limit(room, deck: Deck, player_id: str, maximum: int, lot: int | None = None
           round_name: str | None = None) -> RoomAuctionReplay:
     r = replay(room, deck)
     team = _seat(r, player_id)
+    _not_finished(r, team)
     _check_lot(r, lot, round_name)
     if r.proxies.get(team.index) == min(maximum, team.max_bid()):
         return r                              # already set: a retried request, not a move
@@ -1589,6 +1653,35 @@ def pass_lot(room, deck: Deck, player_id: str, scope: str, lot: int | None = Non
     kind = {"lot": "pass", "set": "skip_set", "all": "skip_all", "player": "skip_lot"}[scope]
     return record(room, deck, {"k": kind, "seat": player_id, "lot": r.lot.index,
                                "r": r.round_no})
+
+
+def finish(room, deck: Deck, player_id: str, on: bool = True,
+           now: float | None = None) -> RoomAuctionReplay:
+    """[A377] A person finishes their own auction (or, before the fill round, comes back to
+    it). Any person playing, never the host's call for them: it decides nothing for anyone
+    else. Allowed from the first lot until the fill round is over; coming back only while
+    lots are still being sold. A repeat records nothing, so a resent request is harmless."""
+    r = replay(room, deck)
+    team = _seat(r, player_id)
+    if on == r.finished(team.index):
+        return r
+    phases = FINISH_PHASES if on else UNFINISH_PHASES
+    if r.phase not in phases:
+        raise AuctionRoomError("you can finish once the bidding has started and before the twelves"
+                               if on else "the bidding is over")
+    if r.phase.startswith("rtm") and r.rtm_team == team.index:
+        raise AuctionRoomError("answer the Right to Match question first")
+    now = time.time() if now is None else now
+    room.moves = room.moves + [{"k": FINISH, "seat": player_id, "on": bool(on),
+                                "at": round(now, 3)}]
+    after = replay(room, deck)               # raises if invalid; `submit` restores the log
+    if after.phase == "failed":
+        _fail(room, after)
+    elif after.phase == "complete":
+        room.status = "complete"
+    elif after.stage() != r.stage():
+        room.turn_started_at = now + _stage_seconds(after, room)
+    return after
 
 
 def pause_state(room) -> dict | None:
@@ -1723,6 +1816,7 @@ def nominate(room, deck: Deck, player_id: str, window: int, names: list[str],
     and a list saved as you go is the list that counts when time runs out."""
     r = replay(room, deck)
     team = _seat(r, player_id)
+    _not_finished(r, team)                                              # [A377]
     if r.phase != "nominate" or r.accel_window != window:
         raise AuctionRoomError("the nominations have closed")
     names = list(dict.fromkeys(names))

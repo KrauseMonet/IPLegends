@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=fd8b958530">
+<link rel="stylesheet" href="/static/style.css?v=65d7f15f6e">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -223,6 +223,11 @@
       <span id="aucPauseText"></span>
       <button class="act minor" id="aucPauseBtn" onclick="togglePause(this)">Pause</button>
     </div>
+    <!-- [A377] Finish your own auction, and once finished, your squad or the floor. -->
+    <div id="aucFinishBar" class="auc-pausebar auc-finishbar hide">
+      <span id="aucFinishText"></span>
+      <span class="auc-finish-acts" id="aucFinishActs"></span>
+    </div>
     <!-- ============ THE FLOOR ============ -->
     <section id="aucFloor" class="hide">
       <div class="auc-floor">
@@ -382,6 +387,17 @@
           <div class="scorecard-frame" id="aucRtmBody"></div>
         </div>
       </div>
+
+      <!-- [A377] A person who has finished their own auction: their squad, while the
+           room bids on. -->
+      <section id="aucDone" class="hide">
+        <div class="auc-hero">
+          <div class="auc-kicker">Auction room</div>
+          <h2 class="auc-title">Your auction is <span>done</span></h2>
+          <p class="auc-lede" id="aucDoneText"></p>
+          <div class="actions" id="aucDoneActs"></div>
+        </div>
+      </section>
 
       <section id="aucWait" class="hide">
         <div class="auc-hero">
@@ -623,14 +639,14 @@
 <script src="/static/reveal.js?v=73f681ffab"></script>
 <script src="/static/analysis.js?v=8700575431"></script>
 <script>window.AUCTION_ROOM = true;</script>
-<script src="/static/room.js?v=6354891888"></script>
+<script src="/static/room.js?v=bbe7df7992"></script>
 <script src="/static/room_chat.js?v=9c27f8232f"></script>
 <script src="/static/room_voice.js?v=e8420264a8"></script>
 <script src="/static/auction_sound.js?v=afde8f3c8a"></script>
 <script src="/static/auction_report.js?v=9ac3d3581c"></script>
 <script src="/static/statcard.js?v=09a5ec2ff8"></script>
-<script src="/static/squadsheet.js?v=bcbd9b4834"></script>
-<script src="/static/auction.js?v=bc61f93c8a"></script>
+<script src="/static/squadsheet.js?v=3b2d56eabf"></script>
+<script src="/static/auction.js?v=69be125b08"></script>
 <script src="/static/accel.js?v=2f018c1a67"></script>
 </body>
 </html>

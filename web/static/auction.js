@@ -22,8 +22,9 @@ if (!AUCTION_ROOM) window.effectiveDraftMode = () => 'stat';
 
 // Team colours are no longer picked here: they are derived from each crest and served as
 // `.crest-KEY` classes in crests.css (tools.build_crests), and an auction franchise's short
-// code IS its crest key. The crest image itself comes from META.crests.
-function teamCrestUrl(short){ return ((META && META.crests) || {})[short] || null; }
+// code IS its crest key. The crest image itself comes from META.crests, through
+// `teamCrestUrl`, which lives in squadsheet.js since A376 (the season page draws the sheet
+// without loading this file).
 const FRANCHISES = [
   ['CSK', 'Chennai Super Kings'], ['MI', 'Mumbai Indians'],
   ['RCB', 'Royal Challengers Bengaluru'], ['KKR', 'Kolkata Knight Riders'],
@@ -148,7 +149,8 @@ function startAuction(ctrl){
 
 function show(id){
   // A room page carries only the floor, the fill round, the twelve and the wait panel.
-  ['aucSetup', 'aucRetain', 'aucPreRetain', 'aucFloor', 'aucFill', 'aucTrade', 'aucAccel', 'aucTwelve', 'aucWait'].forEach(s => {
+  ['aucSetup', 'aucRetain', 'aucPreRetain', 'aucFloor', 'aucFill', 'aucTrade', 'aucAccel', 'aucTwelve', 'aucWait',
+   'aucDone'].forEach(s => {
     const el = $('#' + s);
     if (el) el.classList.toggle('hide', s !== id);
   });
@@ -168,6 +170,7 @@ async function apply(d, animate){
   if (!d.pre_auction) EDITING_RETAIN = false;
   renderPauseBar(d);
   renderPreBar(d);
+  renderFinishBar(d);                                                               // [A377]
   if (window.renderAccelBar) window.renderAccelBar(d);                            // [A370]
   // [A232] The hammer has fallen for the last time: the morning-after paper, once, as it
   // happens. A reload does not repeat it; the button on the twelve screen opens it again.
@@ -182,6 +185,7 @@ async function apply(d, animate){
   else if (d.phase === 'preretain' || (editing && d.pre_retain)){
     renderPreRetain(); show('aucPreRetain');                                       // [A350]
   }
+  else if (finishedNow(d) && !DONE_WATCH){ renderDone(); show('aucDone'); }        // [A377]
   else if (d.phase === 'bid' || isRtm(d.phase) || d.phase === 'rtm_watch'){
     const entering = $('#aucFloor').classList.contains('hide');
     show('aucFloor'); renderFloor();
@@ -1064,14 +1068,16 @@ function renderBidControls(){
   const note = $('#aucNote');
   // [A345] A watcher sees the price, the leader and the clock, and nothing to press -- but
   // the host running the room without a seat keeps the skips.
-  const watch = watching();
+  // [A377] Someone who has finished their own auction watches the floor the same way.
+  const watch = watching() || !!d.you_finished;
   for (const el of [document.querySelector('#aucBidBox .auc-style-row'), $('#aucPassBtn')])
     if (el) el.classList.toggle('hide', watch);
   if (watch){
     $('#aucLive').classList.add('hide');
     $('#aucLimit').classList.add('hide');
+    const who = d.you_finished ? "You've finished your auction." : "You're watching.";
     note.textContent = d.paused ? 'Paused by the host.'
-      : d.leader ? `${d.leader} lead at ${cr(d.price)}. You're watching.` : "You're watching.";
+      : d.leader ? `${d.leader} lead at ${cr(d.price)}. ${who}` : who;
     const host = window.roomIsHost && window.roomIsHost();
     for (const id of ['#aucSkipLotBtn', '#aucSkipSetBtn', '#aucSkipAllBtn']){
       const b = $(id);
@@ -1412,6 +1418,81 @@ async function setSpeed(v, ctrl){
   try { await window.roomAuctionPost('speed', {speed: v}); }
   catch(e){ slip(e.message); }
   finally { ctrl.disabled = false; }
+}
+
+// --- [A377] finishing your own auction -------------------------------------------------------
+//
+// A person happy with their squad finishes without waiting for the host: they pass on every
+// lot left, name nobody, have any place they still owe filled with the best player on offer,
+// and see their squad while the room bids on. They can come back while lots are still being
+// sold, and still pick their twelve with everyone else.
+
+let DONE_WATCH = false;          // finished, but watching the floor rather than the squad
+
+function finishedNow(d){
+  return !!(AUCTION_ROOM && d && d.you_finished && !d.squad_final
+            && !['twelve', 'trade', 'complete'].includes(d.phase));
+}
+
+// The places a squad still owes, as the fill round counts them: to the minimum in a mini
+// auction, every open place otherwise.
+function placesOwed(d){
+  const have = (d.squad || []).length;
+  return Math.max(0, (d.squad_min != null ? d.squad_min : d.squad_size) - have);
+}
+
+function renderFinishBar(d){
+  const bar = $('#aucFinishBar');
+  if (!bar) return;
+  const finished = finishedNow(d);
+  const show_ = AUCTION_ROOM && !watching() && (d.can_finish || (finished && DONE_WATCH));
+  bar.classList.toggle('hide', !show_);
+  if (!show_) return;
+  const acts = $('#aucFinishActs');
+  if (finished){
+    $('#aucFinishText').textContent = "You've finished your auction";
+    acts.innerHTML = `<button class="act minor" onclick="doneView(false)">Your squad sheet</button>${
+      d.can_unfinish ? '<button class="act minor" onclick="finishAuction(false, this)">Back to bidding</button>' : ''}`;
+  } else {
+    $('#aucFinishText').textContent = 'Happy with your squad?';
+    acts.innerHTML = '<button class="act minor" onclick="finishAuction(true, this)">Finish my auction</button>';
+  }
+}
+
+function renderDone(){
+  const d = A, owed = placesOwed(d);
+  const lot = d.lot ? ` Lot ${d.lot.lot + 1} of ${d.lot.lots_total} is on the block.` : '';
+  $('#aucDoneText').textContent = (owed
+    ? `The room bids on without you. When the bidding ends, the fill round adds ${owed} `
+      + `player${owed === 1 ? '' : 's'} at ₹30L each, the best on offer.`
+    : 'The room bids on without you. Your squad is complete.')
+    + ` You pick your twelve when everyone has finished.${lot}`;
+  $('#aucDoneActs').innerHTML = `<button class="act" onclick="doneView(true)">Watch the floor</button>${
+    d.can_unfinish ? '<button class="act" onclick="finishAuction(false, this)">Back to bidding</button>' : ''}`;
+  ssRender('aucDone', true);
+  if (!(d.squad || []).length)
+    $('#aucDoneText').textContent = 'You have not bought anyone yet. ' + $('#aucDoneText').textContent;
+}
+
+function doneView(watchFloor){
+  DONE_WATCH = !!watchFloor;
+  if (A) apply(A, false);
+}
+
+async function finishAuction(on, ctrl){
+  if (!A) return;
+  if (on){
+    const owed = placesOwed(A);
+    if (!confirm('Finish your auction? You pass on every player left and stop being waited for.'
+        + (owed ? ` The fill round will add ${owed} player${owed === 1 ? '' : 's'} at ₹30L, the best on offer.` : '')
+        + ' You can come back while players are still being sold.')) return;
+  }
+  if (ctrl) ctrl.disabled = true;
+  try {
+    DONE_WATCH = false;
+    await window.roomAuctionPost('finish', {on});
+  } catch(e){ slip(e.message); }
+  finally { if (ctrl) ctrl.disabled = false; }
 }
 
 async function togglePause(ctrl){

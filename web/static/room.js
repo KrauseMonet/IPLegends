@@ -1793,6 +1793,19 @@ function roomFixtureRow(cm){
     </div>`;
 }
 
+// [A376] The squad sheet stays a button away once the matches have started: the room's
+// payload keeps carrying the finished auction (as this seat sees it), so nothing is fetched.
+function roomHasSheet(){
+  const a = ROOM && ROOM.auction;
+  return !!(a && a.squad_final && a.you && a.squad && a.squad.length);
+}
+function roomSheetBtn(cls = 'act'){
+  return roomHasSheet() ? `<button class="${cls}" onclick="ssOpen(ROOM.auction)">Squad sheet</button>` : '';
+}
+function roomSheetRow(){
+  return roomHasSheet() ? `<div class="actions rs-actions rs-sheet">${roomSheetBtn('act minor')}</div>` : '';
+}
+
 function roomWaitingHtml(m, myMatch){
   // A league room's own group stage: paced one fixture at a time (or all at once via
   // Skip ahead), mutually exclusive with the knockout-round logic below it since this
@@ -1814,7 +1827,7 @@ function roomWaitingHtml(m, myMatch){
     const pct = Math.round(100 * m.league_revealed / m.league_total);
     return `${roomCard('Group stage',
         `${m.league_revealed}<span> of ${m.league_total} played</span>`,
-        `<div class="gauge rs-gauge"><i style="width:${pct}%"></i></div>${actions}`)}
+        `<div class="gauge rs-gauge"><i style="width:${pct}%"></i></div>${actions}${roomSheetRow()}`)}
     ${leagueTableHtml ? `<div class="room-gap">${leagueTableHtml}</div>` : ''}`;
   }
 
@@ -1841,7 +1854,7 @@ function roomWaitingHtml(m, myMatch){
   const tableHtml = roomTableHtml(m);
 
   const title = pendingRows ? 'Waiting on the toss' : (m.advance_ready ? 'Round complete' : 'Playing…');
-  return `${roomCard(m.round_label || 'Playoffs', title, `${pendingRows}${advanceHtml}`)}
+  return `${roomCard(m.round_label || 'Playoffs', title, `${pendingRows}${advanceHtml}${roomSheetRow()}`)}
   ${tableHtml ? `<div class="room-gap">${tableHtml}</div>` : ''}`;
 }
 
@@ -1852,6 +1865,7 @@ function roomSpectateChoiceHtml(){
      <div class="actions rs-actions">
        <button class="act lead" onclick="roomChooseSpectateExit('card')">See your journey card</button>
        <button class="act" onclick="roomChooseSpectateExit('follow')">Follow the tournament</button>
+       ${roomSheetBtn()}
      </div>
      <div class="rs-status" id="roomAutoLine"></div>`, 'out');
 }
@@ -2014,8 +2028,9 @@ function renderRoomStartReview(m){
   const actions = m.you_decide_start
     ? `<div class="actions rs-actions">
          <button class="act lead" onclick="roomStartMatches(this)">Start the matches</button>
+         ${roomSheetBtn()}
        </div>`
-    : `<div class="rs-status">The host starts the matches when everyone has had a look.</div>`;
+    : `<div class="rs-status">The host starts the matches when everyone has had a look.</div>${roomSheetRow()}`;
   const style = me.kit ? kitStyle(me.kit) : '';
   el.innerHTML = `<div class="mr rs rs-squad"${style ? ` style="${style}"` : ''}>
       <div class="mr-stage">Squads complete · your twelve</div>
@@ -2181,8 +2196,9 @@ function showRoomMatchComplete(m){
   });
   const el = $('#roomMatchBody');
 
-  const journeyBtn = m.squad
-    ? `<button class="act" onclick="showRoomJourneyCard()">Journey card</button>` : '';
+  const journeyBtn = (m.squad
+    ? `<button class="act" onclick="showRoomJourneyCard()">Journey card</button>` : '')
+    + roomSheetBtn();                                                       // [A376]
   // Lead action, same as solo's own "Draft again" on its result screen -- any seated
   // player (not just the host) can fire it; the room resets in place (same code, same
   // seats) and everyone else's next poll picks the reset up on its own (roomPlayAgain's

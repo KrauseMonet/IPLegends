@@ -415,6 +415,27 @@ def _note_accel(conn, room: rooms.Room, before, after) -> None:
                                  f"{mins} minute{'s' if mins != 1 else ''}.", EVENT_NAME)
 
 
+def _finished_teams(r) -> set[int]:
+    return {h for h, f in (getattr(r, "flags", None) or {}).items() if "finished" in f}
+
+
+def _note_finished(conn, room: rooms.Room, before, after) -> None:
+    """[A377] A person finishing their own auction, or coming back to it."""
+    if before.phase in PRE_PHASES:
+        return
+    was, now = _finished_teams(before), _finished_teams(after)
+    names = {after.team_of[pid]: p.name for pid, p in room.players.items()
+             if pid in after.team_of}
+    teams = after.auction.teams
+    for h in sorted(now - was):
+        _system(conn, room.code, f"{names.get(h, teams[h].short)} ({teams[h].short}) has finished "
+                                 f"their auction.", EVENT_NAME)
+    for h in sorted(was - now):
+        if h in names:
+            _system(conn, room.code, f"{names[h]} ({teams[h].short}) is back in the bidding.",
+                    EVENT_NAME)
+
+
 def note_auction(conn, room: rooms.Room, before, after) -> None:
     """Write what happened between two replays of a room's auction into its chat: every
     sale, every trade, the bidding starting and the auction ending. Written by the server
@@ -438,5 +459,6 @@ def note_auction(conn, room: rooms.Room, before, after) -> None:
     for t in trades_after[len(trades_before):]:
         _system(conn, room.code, _trade_words(after, t), EVENT_NAME)
     _note_accel(conn, room, before, after)
+    _note_finished(conn, room, before, after)                           # [A377]
     if before.phase not in ("twelve", "complete") and after.phase == "twelve":
         _system(conn, room.code, "The auction is over: everyone picks a twelve.", EVENT_NAME)

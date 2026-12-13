@@ -6,6 +6,10 @@
 // Single-player auctions and auction rooms both load it; it reads only the AuctionOut the
 // floor already holds.
 
+// The crest of an auction franchise, by its short code (which IS its crest key). Here
+// rather than in auction.js since A376: the season page draws the sheet without it.
+function teamCrestUrl(short){ return ((typeof META !== 'undefined' && META && META.crests) || {})[short] || null; }
+
 const SS_HOW = {bought: '', rtm: 'Right to Match', fill: 'Fill round', traded: 'Traded',
                 retained: 'Retained', legend: 'Legend'};
 const SS_HOW_SHORT = {bought: '', rtm: 'RTM', fill: 'FILL ROUND', traded: 'TRADED',
@@ -308,12 +312,14 @@ function ssShareText(m){
     m.signed.length === 1 ? '' : 's'}${top ? `, led by ${top.card.name} at ${ssMoney(top.price)}` : ''}. Build yours at ${SITE_ORIGIN}/auction`;
 }
 
-async function ssOpen(){
-  const m = ssModel(typeof A !== 'undefined' ? A : null);
+// `d` is any AuctionOut: the floor's own (`A`) by default, or [A376] one fetched once the
+// matches have started -- a room's `ROOM.auction`, or the season page's own fetch.
+async function ssOpen(d){
+  const m = ssModel(d || (typeof A !== 'undefined' ? A : null));
   if (!m) return;
   try {
     await scShow(cv => ssDraw(cv, m), `${m.short.toLowerCase()}-squad-sheet.png`, ssShareText(m));
   } catch (e){ if (typeof slip === 'function') slip('Could not draw the squad sheet.'); }
 }
 
-if (typeof module !== 'undefined') module.exports = {ssModel, ssShareText, ssMoney};
+if (typeof module !== 'undefined') module.exports = {ssModel, ssShareText, ssMoney, teamCrestUrl};

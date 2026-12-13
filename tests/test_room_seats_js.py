@@ -128,8 +128,14 @@ def test_join_and_watch_go_back_to_a_seat_held_first(name, route):
 
 def test_only_a_seat_is_remembered_as_a_seat_never_a_watcher():
     assert "enterSeat(" not in body(SETUP, "watchRoom")
-    for name in ("joinRoom", "joinOpenRoom", "createRoom"):
-        assert "enterSeat(" in body(SETUP, name)
+    assert "enterSeat(" in body(SETUP, "createRoom")
+    # [A374] A join after an auction's bidding has started arrives without a seat: only an
+    # id the server returned among the players is remembered as one.
+    for name in ("joinRoom", "joinOpenRoom"):
+        assert "enterJoined(code, r)" in body(SETUP, name)
+    joined = body(SETUP, "enterJoined")
+    assert "r.room.players.some(p => p.player_id === r.player_id)) enterSeat(" in joined
+    assert "else enterRoom(code, r.player_id)" in joined
     assert "rememberSeat(code, playerId)" in body(SETUP, "enterSeat")
 
 

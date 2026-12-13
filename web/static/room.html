@@ -28,7 +28,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=2d4df2d1f5">
+<link rel="stylesheet" href="/static/style.css?v=fd8b958530">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -214,6 +214,9 @@
          The auction page's own floor, fill round and twelve, reused verbatim: auction.js
          draws all three in room mode (window.AUCTION_ROOM), so there is one floor to keep
          working, not two. -->
+    <!-- [A374] Arrived after the bidding began in a room that cannot be watched. -->
+    <div id="roomWaitSeat" class="hide"></div>
+
     <div id="roomAuction" class="hide">
     <!-- [A249] Paused, for everyone; the host's Pause / Resume, in every phase. -->
     <div id="aucPauseBar" class="auc-pausebar hide">
@@ -620,14 +623,14 @@
 <script src="/static/reveal.js?v=73f681ffab"></script>
 <script src="/static/analysis.js?v=8700575431"></script>
 <script>window.AUCTION_ROOM = true;</script>
-<script src="/static/room.js?v=590c8a836b"></script>
+<script src="/static/room.js?v=6354891888"></script>
 <script src="/static/room_chat.js?v=9c27f8232f"></script>
 <script src="/static/room_voice.js?v=e8420264a8"></script>
 <script src="/static/auction_sound.js?v=afde8f3c8a"></script>
 <script src="/static/auction_report.js?v=9ac3d3581c"></script>
 <script src="/static/statcard.js?v=09a5ec2ff8"></script>
 <script src="/static/squadsheet.js?v=bcbd9b4834"></script>
-<script src="/static/auction.js?v=44ba784fda"></script>
+<script src="/static/auction.js?v=bc61f93c8a"></script>
 <script src="/static/accel.js?v=2f018c1a67"></script>
 </body>
 </html>

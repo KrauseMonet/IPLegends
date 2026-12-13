@@ -217,7 +217,7 @@ async function joinOpenRoom(code, ctrl){
     try {
       const r = await api(`/api/rooms/${code}/join`, {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({name, kit: savedKit()})});
-      enterSeat(code, r.player_id);
+      enterJoined(code, r);
     } catch(e){ slip(e.message); }
   });
 }
@@ -275,7 +275,7 @@ async function joinRoom(ctrl){
     try {
       const r = await api(`/api/rooms/${code}/join`, {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({name, kit: savedKit()})});
-      enterSeat(code, r.player_id);
+      enterJoined(code, r);
     } catch(e){
       // [A345] a started or full room can still be watched, if it is a Pro auction room
       slip(/started|full/.test(e.message) ? `${e.message}. If it's a Pro auction room, press Watch to follow it.` : e.message);
@@ -299,6 +299,13 @@ function enterRoom(code, playerId){
 }
 
 // [A373] The server has just given this id a seat: remember it as this room's seat.
+// [A374] An auction whose bidding has started takes a newcomer in without a seat, for the
+// host to give them one: only a seat is remembered as one (A373).
+function enterJoined(code, r){
+  if (r.room && r.room.players.some(p => p.player_id === r.player_id)) enterSeat(code, r.player_id);
+  else enterRoom(code, r.player_id);
+}
+
 function enterSeat(code, playerId){
   rememberSeat(code, playerId);
   enterRoom(code, playerId);

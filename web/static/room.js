@@ -469,6 +469,9 @@ function applyRoom(room){
   // carries no new room state can still carry a new message.
   if (typeof chatOnRoom === 'function') chatOnRoom(room);
   if (typeof voiceOnRoom === 'function') voiceOnRoom(room);   // [A362], same reason
+  // [A374] Someone arriving does not move the version either (A345), so who is waiting for
+  // a seat is read from every payload, as presence is.
+  roomSeatChanges(room);
   if (room.version <= ROOM_VERSION_SEEN){ roomPresence(room); return false; }
   ROOM_VERSION_SEEN = room.version;
   // [A311] Run it back: a new run is a new tournament on the same squads, so whatever this
@@ -693,14 +696,21 @@ function renderRoom(){
   if (!r) return;
   $('#roomLobby').classList.toggle('hide', r.status !== 'lobby');
   $('#roomDraft').classList.toggle('hide', r.status !== 'drafting');
-  $('#roomAuction').classList.toggle('hide', r.status !== 'auctioning');
+  // [A374] Arrived after the bidding began in a room that cannot be watched: wait for a seat.
+  const waiting = r.status === 'auctioning' && !!r.you_wait;
+  $('#roomAuction').classList.toggle('hide', r.status !== 'auctioning' || waiting);
+  $('#roomWaitSeat').classList.toggle('hide', !waiting);
   $('#roomResult').classList.toggle('hide', r.status !== 'complete');
   $('#roomFailed').classList.toggle('hide', r.status !== 'failed');
 
   if (r.status !== 'drafting') roomTurnAlert(false);
   if (r.status === 'lobby') renderRoomLobby(r);
   else if (r.status === 'drafting') renderRoomDraft(r);
-  else if (r.status === 'auctioning') renderRoomAuction(r);
+  else if (waiting) renderRoomWaitSeat(r);
+  else if (r.status === 'auctioning'){
+    renderRoomAuction(r);
+    if (typeof renderSeatBar === 'function') renderSeatBar();
+  }
   else if (r.status === 'failed') renderRoomFailed(r);
   else renderRoomResult(r);
 }
@@ -2644,6 +2654,46 @@ function roomCalendarFile(){
   a.download = `fineleg-${what}-${ROOM_CODE}.ics`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// --- seats once the bidding has started [A374] ----------------------------------------------
+//
+// The host may hand a person's seat to someone who arrived (every auction room), and in a Pro
+// room remove a person or give a computer team's franchise away. Who is waiting reaches only
+// the host, by handle; the bar itself is auction.js's `renderSeatBar`.
+let ROOM_SEAT_INFO = {ops: [], arrivals: []};
+function roomSeatChanges(room){
+  if (ROOM && room.code !== ROOM.code) return;
+  ROOM_SEAT_INFO = {ops: room.seat_ops || [], arrivals: room.arrivals || []};
+  if (ROOM && ROOM.status === 'auctioning' && typeof renderSeatBar === 'function') renderSeatBar();
+}
+window.roomSeatInfo = () => {
+  if (!ROOM) return null;
+  return {
+    ops: ROOM_SEAT_INFO.ops, arrivals: ROOM_SEAT_INFO.arrivals, me: MY_PID,
+    people: ROOM.players.filter(p => !p.is_cpu && p.player_id !== ROOM.host_id)
+                        .map(p => ({id: p.player_id, name: p.name, franchise: p.franchise})),
+    cpu: ROOM.players.filter(p => p.is_cpu && p.franchise).map(p => p.franchise),
+  };
+};
+window.roomSeatChange = async body => {
+  const myGen = ++ROOM_GEN;
+  const room = await roomApi(`/api/rooms/${ROOM_CODE}/auction/seat`, {method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({player_id: MY_PID, ...body})});
+  if (myGen !== ROOM_GEN) return;
+  applyRoom(room); renderRoom();
+};
+function renderRoomWaitSeat(r){
+  $('#roomWaitSeat').innerHTML = `
+    <div class="rw-card">
+      <div class="kicker">Room ${esc(r.code)}</div>
+      <h2>The auction is under way</h2>
+      <p>You're in the room without a seat. <b>${esc(r.host_name || 'The host')}</b> can hand you one:
+         your own franchise back if you lost your seat, or one a player is leaving.</p>
+      <p class="note">Keep this page open. It moves to the auction floor the moment you have a seat.</p>
+      <div class="actions"><button class="act minor" onclick="leaveRoomAndGoHome()">Leave</button></div>
+    </div>`;
 }
 
 // Presence moves without moving the room's version (a poll is not a state change, A119), so

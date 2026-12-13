@@ -1127,6 +1127,12 @@ class RoomPlayerOut(BaseModel):
     bowling_rating: int | None = None
 
 
+class RoomArrivalOut(BaseModel):
+    """[A374] Someone without a seat, as the host sees them: masked to a handle (A364)."""
+    player_id: str
+    name: str
+
+
 class RoomStateOut(BaseModel):
     code: str
     format: str
@@ -1183,6 +1189,14 @@ class RoomStateOut(BaseModel):
                                 "as host")
     you_watch: bool = Field(default=False, description="[A345] the caller is watching, "
                             "not seated")
+    you_wait: bool = Field(default=False, description="[A374] the caller arrived after the "
+                           "bidding began in a room that cannot be watched: waiting for the "
+                           "host to give them a seat")
+    arrivals: list["RoomArrivalOut"] = Field(
+        default_factory=list, description="[A374] the host only: people in the room without "
+                                          "a seat, who can be handed one")
+    seat_ops: list[str] = Field(default_factory=list, description="[A374] the host only: the "
+                                "seat changes they may make now (hand, cpu, seat)")
     auction: "AuctionOut | None" = Field(
         default=None, description="auction rooms only: the floor as the CALLER sees it")
     round: int = Field(description="len(moves) // seats -- which snake wave we're in")
@@ -4252,8 +4266,20 @@ def _watch_fields(room: rooms.Room, caller_id: str | None) -> dict:
                 watchers_max=rooms.WATCHERS_MAX,
                 you_watch=caller_id is not None and caller_id in room.spectators
                 and caller_id not in room.players,
+                you_wait=rooms.waiting_for_seat(room, caller_id),
+                **_seat_fields(room, caller_id),
                 chat_seq=room.chat_seq, voice_seq=room.voice_seq,
                 voice_on=voice.why_not(room, caller_id) is None)
+
+
+def _seat_fields(room: rooms.Room, caller_id: str | None) -> dict:
+    """[A374] What only the host needs to change who plays while the bidding runs."""
+    ops = room_auction.seat_ops(room) if caller_id == room.host_id else []
+    if not ops:
+        return {}
+    return dict(seat_ops=ops, arrivals=[
+        RoomArrivalOut(player_id=k, name=v or "Player")
+        for k, v in room.spectators.items() if k not in room.players])
 
 
 def _room_state_out(room: rooms.Room, deck, caller_id: str | None = None) -> RoomStateOut:
@@ -4378,8 +4404,8 @@ def _auction_room_state_shown(room: rooms.Room, deck, caller_id: str | None) -> 
             batting_rating=rating.batting if rating else None,
             bowling_rating=rating.bowling if rating else None))
     auction_view = None
-    if room.status in ("auctioning", "complete"):
-        auction_view = _room_auction_out(room, deck, caller_id)
+    if room.status in ("auctioning", "complete") and not rooms.waiting_for_seat(room, caller_id):
+        auction_view = _room_auction_out(room, deck, caller_id)       # [A374] not a waiter
     return RoomStateOut(
         code=room.code, format=room.format, seats=room.seats,
         timer_seconds=room.timer_seconds, host_id=room.host_id, status=room.status,
@@ -5694,6 +5720,32 @@ def room_auction_speed(code: str, body: RoomSpeedIn):
     """[A369] The host changes how fast the clocks run, from the next lot. Every auction
     room's host; a repeat is a no-op."""
     return _auction_move(code, body.player_id, room_auction.set_speed, body.speed)
+
+
+class RoomSeatIn(BaseModel):
+    player_id: str
+    op: str = Field(description="[A374] hand (a seat to someone without one), cpu (remove a "
+                                "person: a computer team runs their franchise) or seat (give "
+                                "a computer team's franchise to someone without one)")
+    seat: str | None = Field(default=None, description="the person playing: a handle")
+    to: str | None = Field(default=None, description="who takes it: a handle")
+    franchise: str | None = Field(default=None, description="for seat: the franchise")
+
+
+@app.post("/api/rooms/{code}/auction/seat", response_model=RoomStateOut)
+def room_auction_seat(code: str, body: RoomSeatIn) -> RoomStateOut:
+    """[A374] The host changes who plays once the bidding has started. Handing a seat over
+    is every auction room's; removing a person and giving a computer team's franchise
+    away are a Pro room's. A refusal is a 409 with the reason."""
+    with _db() as conn:
+        try:
+            room, gone = room_auction.change_seat(conn, code, STATE["deck"], body.player_id,
+                                                  body.op, body.seat, body.to, body.franchise)
+        except (room_auction.AuctionRoomError, rooms.RoomError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        for pid in gone:
+            voice.drop(conn, code, pid)               # [A362] out of the seat, out of the call
+    return _room_state_out(room, STATE["deck"], caller_id=body.player_id)
 
 
 class RoomAccelIn(BaseModel):

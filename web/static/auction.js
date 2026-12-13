@@ -1309,6 +1309,78 @@ async function preKick(ctrl){
   finally { ctrl.disabled = false; }
 }
 
+// [A374] The host's seats bar, once the bidding has started: give a seat to someone who has
+// arrived (their own back, or one a player is leaving), and in a Pro room remove a person (a
+// computer team runs the franchise) or give a computer team's franchise away. Built here, as
+// the pre-auction bar is; drawn on every poll, since an arrival moves no version.
+function renderSeatBar(){
+  if (!AUCTION_ROOM) return;
+  let bar = document.getElementById('aucSeatBar');
+  if (!bar){
+    bar = document.createElement('div');
+    bar.id = 'aucSeatBar';
+    bar.className = 'auc-prebar auc-seatbar hide';
+    $('#aucPauseBar').insertAdjacentElement('beforebegin', bar);
+  }
+  const info = (window.roomSeatInfo && window.roomSeatInfo()) || {ops: [], arrivals: []};
+  const ops = info.ops || [];
+  const pro = ops.includes('cpu');
+  const arr = info.arrivals || [];
+  if (!ops.length || (!pro && !arr.length) || (A && (A.pre_auction || A.phase === 'complete'))){
+    bar.classList.add('hide'); bar.innerHTML = ''; return;
+  }
+  bar.classList.remove('hide');
+  if (document.activeElement && bar.contains(document.activeElement)) return;
+  const name = a => a.player_id === info.me ? 'You' : a.name;
+  const people = info.people || [];
+  const targets = people.map(p => `<option value="seat:${esc(p.id)}">${esc(p.franchise || '')} · ${esc(p.name)}</option>`)
+    .concat(pro ? (info.cpu || []).map(f => `<option value="fr:${esc(f)}">${esc(f)} · computer team</option>`) : []);
+  bar.innerHTML = `
+    <div class="pb-main">
+      <span class="pb-stage">Seats</span>
+      <span class="pb-note">${arr.length
+        ? `${arr.map(a => esc(name(a))).join(', ')} ${arr.length === 1 ? 'is' : 'are'} in the room without a seat.`
+        : 'Anyone who joins with the room code now waits here for a seat.'}</span>
+    </div>
+    <div class="pb-acts">
+      ${arr.length && targets.length ? `<span class="sb-row"><select id="aucSeatWho" aria-label="Who takes a seat">
+          <option value="">Who…</option>${arr.map(a => `<option value="${esc(a.player_id)}">${esc(name(a))}</option>`).join('')}
+        </select><select id="aucSeatTo" aria-label="Which seat">
+          <option value="">Seat…</option>${targets.join('')}
+        </select><button class="act minor" onclick="seatGive(this)">Give seat</button></span>` : ''}
+      ${pro && people.length ? `<span class="sb-row"><select id="aucSeatOut" aria-label="Remove a player">
+          <option value="">Remove…</option>${people.map(p => `<option value="${esc(p.id)}">${esc(p.franchise || '')} · ${esc(p.name)}</option>`).join('')}
+        </select><button class="act minor" onclick="seatRemove(this)">Remove</button></span>` : ''}
+    </div>`;
+}
+async function seatGive(ctrl){
+  const who = $('#aucSeatWho'), to = $('#aucSeatTo');
+  if (!who.value || !to.value){ slip('Choose who, and which seat.'); return; }
+  const whoName = who.options[who.selectedIndex].textContent;
+  const label = to.options[to.selectedIndex].textContent;
+  const [kind, val] = [to.value.slice(0, to.value.indexOf(':')), to.value.slice(to.value.indexOf(':') + 1)];
+  const body = kind === 'seat' ? {op: 'hand', seat: val, to: who.value}
+                               : {op: 'seat', franchise: val, to: who.value};
+  const msg = kind === 'seat'
+    ? `Give ${label} to ${whoName}? The player there loses the seat; the squad and purse go with it.`
+    : `Give ${val} to ${whoName}? They bid for it from now on, with the squad and purse it has.`;
+  if (!confirm(msg)) return;
+  ctrl.disabled = true;
+  try { await window.roomSeatChange(body); }
+  catch(e){ slip(e.message); }
+  finally { ctrl.disabled = false; }
+}
+async function seatRemove(ctrl){
+  const sel = $('#aucSeatOut');
+  if (!sel.value) return;
+  const label = sel.options[sel.selectedIndex].textContent;
+  if (!confirm(`Remove ${label}? A computer team runs the franchise from now on.`)) return;
+  ctrl.disabled = true;
+  try { await window.roomSeatChange({op: 'cpu', seat: sel.value}); }
+  catch(e){ slip(e.message); }
+  finally { ctrl.disabled = false; }
+}
+
 // The seconds left on the current stage: frozen at what was left while paused.
 function stageLeft(){ return A && A.paused ? A.paused_left : window.roomAuctionDeadline(); }
 // [A369] The host's speed: three presets, from the next lot. Standard is the room's own

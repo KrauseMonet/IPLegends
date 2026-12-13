@@ -599,6 +599,9 @@ def join_room(conn, code: str, name: str, deck: Deck,
         franchise = room.players[cpu].franchise
         _remove_seat(conn, room, code, cpu)
     elif room.status != "lobby":
+        if arrival_open(room):
+            # [A374] the bidding has started: in without a seat, for the host to give one
+            return _add_spectator(conn, room, name)
         raise RoomError("this room has already started")
     elif room.full:
         raise RoomError("this room is full")
@@ -853,6 +856,20 @@ def can_watch(room: Room) -> bool:
     return can_watch_game(room.game, room.pro)
 
 
+def arrival_open(room: Room) -> bool:
+    """[A374] Someone may arrive in an auction room whose bidding has started, without a
+    seat, so the host can hand them one: in a Pro room they watch; in any other they wait
+    for a seat and see nothing of the floor until they have one."""
+    return (room.game in WATCH_GAMES and room.status == "auctioning"
+            and not in_pre_auction(room))
+
+
+def waiting_for_seat(room: Room, member: str | None) -> bool:
+    """[A374] An arrival in a room that cannot be watched: they wait for the host."""
+    return (member is not None and member in room.spectators and member not in room.players
+            and not can_watch(room))
+
+
 def watch_room(conn, code: str, name: str) -> tuple[Room, str]:
     """Join to watch, at any stage of the room. ONE statement that appends the watcher and
     checks the cap together, so two people arriving in the same instant cannot both take
@@ -862,8 +879,12 @@ def watch_room(conn, code: str, name: str) -> tuple[Room, str]:
     change."""
     name = clean_player_name(name)
     room = _load_room(conn, code, lock=False)
-    if not can_watch(room):
+    if not can_watch(room) and not arrival_open(room):
         raise RoomError("only a Pro auction room can be watched")
+    return _add_spectator(conn, room, name)
+
+
+def _add_spectator(conn, room: Room, name: str) -> tuple[Room, str]:
     watcher_id = secrets.token_urlsafe(8)
     row = conn.execute(
         """

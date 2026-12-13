@@ -4673,6 +4673,15 @@ html{scroll-padding-top:80px}
 .auc-prebar select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;
   padding:7px 9px;font:inherit;font-size:13px}
 @media (max-width:560px){.auc-prebar .pb-acts{width:100%}.auc-prebar .pb-acts .act.lead{flex:1 1 100%}}
+/* [A374] the host's seats bar, and the page of someone waiting for a seat */
+.auc-seatbar .pb-stage{color:var(--ink-2)}
+.auc-seatbar .sb-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media (max-width:560px){.auc-seatbar .sb-row{width:100%}.auc-seatbar .sb-row select{flex:1 1 30%;min-width:0}}
+#roomWaitSeat .rw-card{max-width:560px;margin:40px auto;padding:26px 24px;border:1px solid var(--line);
+  border-radius:18px;background:var(--panel);text-align:center}
+#roomWaitSeat .rw-card h2{margin:6px 0 10px}
+#roomWaitSeat .rw-card p{color:var(--ink-2);line-height:1.5}
+#roomWaitSeat .rw-card .actions{justify-content:center;margin-top:16px}
 
 /* [A370] The accelerated auction by nomination: the host's bar, the gate, and the page of names */
 .auc-accelbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;

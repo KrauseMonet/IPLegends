@@ -216,8 +216,9 @@ def test_after_the_bidding_starts_nobody_joins_moves_or_leaves(deck, clock):
     conn = FakeConn()
     code, host, guest = mega(conn, deck)
     go(conn, code, deck, ra.start_bidding, host)
-    with pytest.raises(rooms.RoomError, match="already started"):
-        rooms.join_room(conn, code, "Cara", deck)
+    # [A374] Joining now arrives WITHOUT a seat, for the host to give one: no franchise moves.
+    room, cara = rooms.join_room(conn, code, "Cara", deck)
+    assert cara not in room.players and cara in room.spectators
     with pytest.raises(rooms.RoomError):
         rooms.choose_franchise(conn, code, guest, "MI")
     with pytest.raises(rooms.RoomError):

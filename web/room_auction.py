@@ -182,7 +182,51 @@ ACCEL_GATE_SECONDS = 300          # the host's choice waits this long, then the 
                                   # freeze the room): names the first time, finish after
 ACCEL_GAMES = ("mini",)           # ratified: the 2027 mini auction's rooms only
 
-IGNORED_KINDS = (*CONTROL_KINDS, SPEED_KIND, ACCEL_AT)   # [A369, A370] left out of `replay`
+# [A374] Who runs a team can change once the bidding has started. Each change is a move of
+# its own, left out of the replay's move list like the control moves above and applied at
+# the place in the log where it was recorded (`seat_controls`): the replay switches the
+# team there, so every earlier lot replays exactly as it was played.
+#
+#     {"k": "seat_ctl", "op": "cpu",  "seat": pid, "fr": short}   a person is removed: a
+#                                                                 computer team runs it
+#     {"k": "seat_ctl", "op": "seat", "seat": pid, "fr": short}   a newcomer takes over a
+#                                                                 computer team's franchise
+#     {"k": "seat_ctl", "op": "hand", "seat": pid, "to": pid2, "fr": short}
+#                                                                 a seat passes to someone
+#                                                                 else; `seat` stops working
+SEAT_CTL = "seat_ctl"
+SEAT_OPS = ("cpu", "seat", "hand")
+
+IGNORED_KINDS = (*CONTROL_KINDS, SPEED_KIND, ACCEL_AT, SEAT_CTL)   # [A369, A370, A374]
+
+
+def seat_controls(room) -> list[tuple[int, dict]]:
+    """[A374] Every seat change, with the number of replayed moves recorded before it: the
+    place in the replay's own move list where it takes effect."""
+    out, q = [], 0
+    for mv in room.moves:
+        k = mv.get("k")
+        if k == SEAT_CTL:
+            out.append((q, mv))
+        elif k not in IGNORED_KINDS:
+            q += 1
+    return out
+
+
+def humans_at_start(room) -> dict[str, str]:
+    """[A374] Who held each person's franchise when the bidding began: the seats now, with
+    every seat change undone, newest first."""
+    humans = {pid: p.franchise for pid, p in room.players.items() if not p.is_cpu}
+    for _q, mv in reversed(seat_controls(room)):
+        op = mv.get("op")
+        if op == "cpu":
+            humans[mv["seat"]] = mv["fr"]
+        elif op == "seat":
+            humans.pop(mv["seat"], None)
+        elif op == "hand":
+            humans.pop(mv["to"], None)
+            humans[mv["seat"]] = mv["fr"]
+    return humans
 
 
 def accel_after(room) -> str | None:
@@ -439,7 +483,7 @@ def legend_name(raw) -> str:
     return name.strip()[:30] or "Legend"
 
 
-def legend_cards(room) -> dict[str, list[Card]]:
+def legend_cards(room, pids=None) -> dict[str, list[Card]]:
     """[A215] Each person's career legends as cards: the saved card, with a person id of its
     own (every legend was `career-you`) so two can share a squad list, a scorecard and the
     caps without one being mistaken for the other. [A311] A seat may hold more than one;
@@ -449,9 +493,15 @@ def legend_cards(room) -> dict[str, list[Card]]:
 
     out = {}
     for pid in (getattr(room, "legends", None) or {}):
-        p = room.players.get(pid)
-        if p is None or p.is_cpu:
-            continue
+        if pids is not None:
+            # [A374] the seats as the bidding began: a legend stays with his franchise
+            # whoever runs it now
+            if pid not in pids:
+                continue
+        else:
+            p = room.players.get(pid)
+            if p is None or p.is_cpu:
+                continue
         cards = []
         for i, leg in enumerate(x for x in seat_legends(room, pid) if x):
             card = _card_from(leg["card"])
@@ -481,13 +531,14 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
     """The room's auction as of its move log. Cached per (room, seed, moves so far): the
     log only ever grows, so that triple names one state exactly, and every seat polling
     the room once a second would otherwise rebuild the same auction over and over."""
-    humans = {pid: p.franchise for pid, p in room.players.items() if not p.is_cpu}
+    humans = humans_at_start(room)                                  # [A374]
+    controls = seat_controls(room)
     mega = room.game == "mega"
     mini = room.game == "mini"
     # [A301] a mini auction's squads are the real retained ones: no legends, no trades
     trades = bool(getattr(room, "trades", False)) and not mini
     limit = trades_limit(room)
-    legends = {} if mini else legend_cards(room)
+    legends = {} if mini else legend_cards(room, humans)
     from web import house_rules
     house = (house_rules.value(room, "retentions"), house_rules.value(room, "rtm_cards"))
     economy = None if mini else house_rules.economy(room)          # [A334]
@@ -504,7 +555,7 @@ def replay(room, deck: Deck) -> RoomAuctionReplay:
     moves = [m for m in room.moves if m.get("k") not in IGNORED_KINDS]   # [A249, A369]
     result = _replay(room.seed, humans, moves, deck, mega, trades, legends, mini, limit,
                      max_retentions=house[0], rtm_cards=house[1], economy=economy, premoves=pre,
-                     accel=accel_after(room))
+                     accel=accel_after(room), controls=controls)
     _CACHE[key] = result
     if len(_CACHE) > _CACHE_SIZE:
         _CACHE.popitem(last=False)
@@ -604,15 +655,18 @@ class _RoomRtm(au.Human):
     engine's own `_right_to_match`, so the rule is the single-player one exactly -- only
     where each human answer comes from differs."""
 
-    def __init__(self, moves, pos, team_of, flags):
-        self.moves, self.pos, self.pid_of = moves, pos, {i: p for p, i in team_of.items()}
-        self.flags = flags
+    def __init__(self, moves, pos, team_of, flags, sync=None):
+        self.moves, self.pos, self.team_of = moves, pos, team_of
+        self.flags, self.sync = flags, sync
 
     def _take(self, kind, team, other, price):
+        if self.sync is not None:
+            self.sync(self.pos)           # [A374] only a handover can land here
         if self.pos >= len(self.moves):
             raise _Pause(kind, team.index, other.index, price)
         mv = self.moves[self.pos]
-        if mv.get("k") != kind or mv.get("seat") != self.pid_of[team.index]:
+        pid_of = {i: p for p, i in self.team_of.items()}
+        if mv.get("k") != kind or mv.get("seat") != pid_of.get(team.index):
             raise AuctionRoomError(f"move {self.pos}: expected {team.short}'s {kind}")
         self.pos += 1
         return mv
@@ -662,7 +716,8 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             rtm_cards: int | None = None,
             economy: "au.Economy | None" = None,
             premoves: bool = False,
-            accel: str | None = None) -> RoomAuctionReplay:
+            accel: str | None = None,
+            controls: list[tuple[int, dict]] | None = None) -> RoomAuctionReplay:
     """[A301] `mini` plays the 2027 mini auction: the real retained squads, purses and
     places (`game.mini2027.Preset`), the official list (A356), the mini computer bidding
     (`game.auction.mini_ceiling`), and a fill round that stops at a squad of 18 -- exactly
@@ -794,6 +849,44 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
                                      pre_retained=dict(pre_kept), trades=list(pre_trades))
     flags: dict[int, set] = {i: set() for i in human_idx}
 
+    # [A374] Seat changes, applied where they were recorded. Every place below that waits
+    # on a person calls `sync` first: the replay reaches that place with `pos` equal to the
+    # number of moves recorded before the change, so a change lands at the same point on
+    # every replay, and nothing before it moves.
+    pending = list(controls or ())
+    applied = 0
+
+    def sync(at: int) -> list[tuple[str, int, dict]]:
+        nonlocal applied
+        out = []
+        while applied < len(pending) and pending[applied][0] <= at:
+            mv = pending[applied][1]
+            applied += 1
+            h = by_short.get(mv.get("fr"))
+            op = mv.get("op")
+            if h is None or op not in SEAT_OPS:
+                raise AuctionRoomError("not a seat change")
+            if op == "cpu":
+                if team_of.get(mv.get("seat")) != h:
+                    raise AuctionRoomError("that seat does not run this franchise")
+                del team_of[mv["seat"]]
+                human_idx.discard(h)
+                teams[h].human = False
+            elif op == "seat":
+                if teams[h].human or mv.get("seat") in team_of:
+                    raise AuctionRoomError("that franchise already has a person")
+                team_of[mv["seat"]] = h
+                human_idx.add(h)
+                teams[h].human = True
+                flags[h] = set()
+            else:
+                if team_of.get(mv.get("seat")) != h or mv.get("to") in team_of:
+                    raise AuctionRoomError("that seat does not run this franchise")
+                del team_of[mv["seat"]]
+                team_of[mv["to"]] = h
+            out.append((op, h, mv))
+        return out
+
     def full() -> bool:
         return all(t.open_places == 0 for t in teams)
 
@@ -803,9 +896,11 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         nonlocal pos
         state = RoomAuctionReplay(auction, team_of, "bid", lot=lot, round_no=round_no,
                                   flags=flags)
-        auto = {t.index: (au.mini_ceiling(t, lot, seed, round_no, auction.market) if mini
-                          else au.cpu_ceiling(t, lot, seed, round_no, mega))
-                for t in teams if not t.human}
+        def ceiling(t: au.Team) -> int:
+            return (au.mini_ceiling(t, lot, seed, round_no, auction.market) if mini
+                    else au.cpu_ceiling(t, lot, seed, round_no, mega))
+
+        auto = {t.index: ceiling(t) for t in teams if not t.human}
 
         def reply():
             state.bids = au.continue_bidding(lot, state.bids, {**auto, **state.proxies},
@@ -813,7 +908,25 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
 
         reply()                           # the computer teams open the bidding
         closed = False
-        while not all(state.human_done(h, flags) for h in human_idx):
+        while True:
+            if all(state.human_done(h, flags) for h in human_idx):
+                break
+            # [A374] A seat changed hands while this lot was open: a computer team takes
+            # over at once with its own limit; a newcomer starts free to bid, keeping a
+            # lead the computer team had. Only HERE, where the room waits: a lot every
+            # person is already done with was decided before the change was made.
+            changes = sync(pos)
+            for op, h, _mv in changes:
+                if op == "cpu":
+                    auto[h] = ceiling(teams[h])
+                    state.proxies.pop(h, None)
+                    state.passed.discard(h)
+                elif op == "seat":
+                    auto.pop(h, None)
+            if changes:
+                reply()
+                if all(state.human_done(h, flags) for h in human_idx):
+                    break
             if pos >= len(moves):
                 return state              # waiting on the people
             mv = moves[pos]
@@ -876,7 +989,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         if not (mega and state.bids):
             _commit(auction, lot, round_name, state.bids)
             return None
-        policy = _RoomRtm(moves, pos, team_of, flags)
+        policy = _RoomRtm(moves, pos, team_of, flags, sync)
         auction.current_bids = state.bids
         try:
             buyer, price, event = au._right_to_match(
@@ -913,6 +1026,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
         auction.accel_lists = []
         w = 0
         while not full() and auction.unsold:
+            sync(pos)                                                   # [A374]
             if pos >= len(moves):
                 return RoomAuctionReplay(auction, team_of, "accel_gate", accel_window=w,
                                          flags=flags)
@@ -930,6 +1044,12 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             noms: dict[int, list[str]] = {}
             done: set[int] = set()
             while not human_idx <= done:
+                for op, h, _mv in sync(pos):                            # [A374]
+                    if op == "cpu":
+                        noms.pop(h, None)
+                        done.discard(h)
+                if human_idx <= done:
+                    break
                 if pos >= len(moves):
                     return RoomAuctionReplay(auction, team_of, "nominate", accel_window=w,
                                              nom_seconds=secs, nominations=dict(noms),
@@ -985,6 +1105,8 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
             auction.stranded.append(team.index)
             continue
         if team.human:
+            sync(pos)                       # [A374] only where the room would wait
+        if team.human:
             if pos >= len(moves):
                 return RoomAuctionReplay(auction, team_of, "fill", fill_team=team.index,
                                          fill_options=options)
@@ -1020,7 +1142,7 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
     # [A174] The trade window, between the people only, if the room has one.
     window = RoomAuctionReplay(auction, team_of, "trade", trades_per_team=trades_per_team)
     if trades and len(human_idx) >= 2:
-        pos = _trade_window(window, moves, pos, human_idx, team_of)
+        pos = _trade_window(window, moves, pos, human_idx, team_of, sync=sync)
         if pos is None:
             return window
 
@@ -1028,7 +1150,15 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
     result = RoomAuctionReplay(auction, team_of, "twelve", offers=window.offers,
                                trades=window.trades, trade_ready=window.trade_ready,
                                trades_per_team=trades_per_team)
-    while pos < len(moves):
+    while True:
+        # [A374] only while someone's twelve is awaited: the room is waiting there
+        for op, _h, ctl in (sync(pos) if len(result.twelves) < len(team_of) else ()):
+            if op == "cpu":
+                result.twelves.pop(ctl["seat"], None)
+            elif op == "hand" and ctl["seat"] in result.twelves:
+                result.twelves[ctl["to"]] = result.twelves.pop(ctl["seat"])
+        if pos >= len(moves):
+            break
         mv = moves[pos]
         pos += 1
         if mv.get("k") != "twelve" or mv.get("seat") not in team_of:
@@ -1041,7 +1171,8 @@ def _replay(seed: int, humans: dict[str, str], moves: list[dict], deck: Deck,
 
 
 def _trade_window(state: RoomAuctionReplay, moves: list[dict], pos: int,
-                  humans: set[int], team_of: dict[str, int], pre=None) -> int | None:
+                  humans: set[int], team_of: dict[str, int], pre=None,
+                  sync=None) -> int | None:
     """Replay the trade window into `state`. Returns where the twelves' moves begin, or
     None while the window is still open.
 
@@ -1050,6 +1181,15 @@ def _trade_window(state: RoomAuctionReplay, moves: list[dict], pos: int,
     from the adjusted preset. Offers, answers, withdrawals and voiding stay here, once."""
     teams = state.auction.teams
     while not _window_over(state, humans):
+        # [A374] a person removed takes their open offers, and anyone's to them, with them
+        for op, h, _mv in (sync(pos) if sync is not None else ()):
+            if op == "cpu":
+                state.trade_ready.discard(h)
+                for o in state.offers:
+                    if o.state == "open" and h in (o.a, o.b):
+                        o.state = "void"
+        if _window_over(state, humans):
+            break
         if pos >= len(moves):
             return None
         mv = moves[pos]
@@ -2039,6 +2179,150 @@ def submit(conn, code: str, deck: Deck, action, player_id: str, *args):
     if speed(room) != pace:
         note_speed(conn, room)
     return room
+
+
+# --- who plays, once the bidding has started [A374] -----------------------------------------
+#
+# Ratified by the user 2026-12-12. The host of an auction room may:
+#   * hand a person's seat to someone who has arrived (watching, or waiting for a seat) --
+#     free in every auction room, because its first use is giving a player who lost their
+#     seat (another browser, a cleared phone) their franchise back (A373 could not);
+#   * remove a person, whose franchise a computer team then runs -- a Pro room's;
+#   * give a franchise a computer team runs to someone who has arrived -- a Pro room's.
+# Before the bidding the existing pre-auction moves do this (A363); after the twelves the
+# matches are keyed to the seats, so it stops there.
+
+SEAT_CHANGE_PHASES = ("bid", "accel_gate", "nominate", "fill", "trade", "twelve")
+PRO_SEAT_OPS = ("cpu", "seat")
+
+
+def seat_change_errors(room, r: RoomAuctionReplay, op: str) -> list[str]:
+    """Why the host may not change who plays right now, in words; empty if they may."""
+    if op not in SEAT_OPS:
+        return ["not a seat change"]
+    if op in PRO_SEAT_OPS and not room.pro:
+        return ["removing and adding players during the auction comes with a Pro room"]
+    if room.status != "auctioning" or in_pre_auction(room):
+        return ["players change this way once the bidding has started"]
+    if r.phase.startswith("rtm"):
+        if op != "hand":
+            return ["wait for the Right to Match question to be answered"]
+    elif r.phase not in SEAT_CHANGE_PHASES:
+        return ["players can't be changed at this stage"]
+    return []
+
+
+def seat_ops(room) -> list[str]:
+    """[A374] The seat changes this room's host may make while the bidding runs."""
+    if not rooms.arrival_open(room):
+        return []
+    return ["hand", *PRO_SEAT_OPS] if room.pro else ["hand"]
+
+
+def _arrival(room, member: str | None) -> str:
+    """Someone in the room without a seat: watching, or waiting to be given one."""
+    if not member or member not in room.spectators or member in room.players:
+        raise AuctionRoomError("pick someone who is in the room without a seat")
+    return member
+
+
+def change_seat(conn, code: str, deck: Deck, host_id: str, op: str, seat: str | None = None,
+                newcomer: str | None = None, franchise: str | None = None,
+                now: float | None = None):
+    """[A374] One seat change, under the room's row lock. `seat` and `newcomer` may be
+    handles (A364). Recorded as a SEAT_CTL move and checked by replaying it before anything
+    is written, so a change the replay refuses changes nothing."""
+    now = time.time() if now is None else now
+    room = rooms._load_room(conn, code)
+    if not is_auction(room):
+        raise AuctionRoomError("this is not an auction room")
+    if host_id != room.host_id:
+        raise AuctionRoomError("only the host can change who plays")
+    rooms._here(room, host_id)
+    first = replay(room, deck)
+    resolve(room, deck, now)
+    before = replay(room, deck)
+    errors = seat_change_errors(room, before, op)
+    if errors:
+        raise AuctionRoomError(errors[0])
+    seat = rooms.resolve_member(room, seat) if seat else None
+    newcomer = rooms.resolve_member(room, newcomer) if newcomer else None
+    players = dict(room.players)
+    gone: list[str] = []
+    if op in ("cpu", "hand"):
+        p = players.get(seat)
+        if p is None or p.is_cpu or seat not in before.team_of:
+            raise AuctionRoomError("that person is not playing in this room")
+        if seat == room.host_id:
+            raise AuctionRoomError("make someone else the host first" if op == "hand"
+                                   else "the host can't be removed")
+        short = p.franchise
+    if op == "cpu":
+        if len(before.team_of) <= 1:
+            raise AuctionRoomError("the last person playing can't be removed")
+        cpu_id = f"__cpu_{short}__"
+        players = {(cpu_id if k == seat else k):
+                   (rooms.RoomPlayer(cpu_id, dict(au.FRANCHISES)[short], is_cpu=True,
+                                     franchise=short) if k == seat else v)
+                   for k, v in players.items()}
+        gone.append(seat)
+        move = {"k": SEAT_CTL, "op": "cpu", "seat": seat, "fr": short}
+        words = f"{p.name} has left the auction; a computer team runs {short} from here."
+    elif op == "hand":
+        newcomer = _arrival(room, newcomer)
+        name = room.spectators[newcomer] or "Player"
+        players = {(newcomer if k == seat else k):
+                   (rooms.RoomPlayer(newcomer, name, is_cpu=False, franchise=short)
+                    if k == seat else v) for k, v in players.items()}
+        gone.append(seat)
+        move = {"k": SEAT_CTL, "op": "hand", "seat": seat, "to": newcomer, "fr": short}
+        words = f"The host handed {short} from {p.name} to {name}."
+    else:
+        newcomer = _arrival(room, newcomer)
+        name = room.spectators[newcomer] or "Player"
+        cpu_id = next((k for k, v in players.items() if v.is_cpu and v.franchise == franchise),
+                      None)
+        if cpu_id is None:
+            raise AuctionRoomError("that franchise is not run by a computer team")
+        short = franchise
+        players = {(newcomer if k == cpu_id else k):
+                   (rooms.RoomPlayer(newcomer, name, is_cpu=False, franchise=short)
+                    if k == cpu_id else v) for k, v in players.items()}
+        gone.append(cpu_id)
+        move = {"k": SEAT_CTL, "op": "seat", "seat": newcomer, "fr": short}
+        words = f"{name} takes over {short}."
+    kept = (room.players, room.moves)
+    room.players = players
+    room.moves = room.moves + [move]
+    try:
+        after = replay(room, deck)            # raises if the change does not replay
+    except AuctionRoomError:
+        room.players, room.moves = kept
+        raise
+    if after.phase == "failed":
+        _fail(room, after)
+    elif after.phase == "complete":
+        room.status = "complete"
+    elif after.stage() != before.stage():
+        room.turn_started_at = now + _stage_seconds(after, room)
+    elif op != "cpu":
+        # someone new is at the keyboard: they get the time a bid leaves, or the whole
+        # stage's time for a choice that needs reading (a fill pick, a twelve, names)
+        extra = bid_window(room) if after.phase == "bid" else _stage_seconds(after, room)
+        room.turn_started_at = max(room.turn_started_at, now + extra)
+    for pid in gone:
+        conn.execute("delete from room_players where room_code = %s and player_id = %s",
+                     (room.code, pid))
+    if newcomer is not None:
+        conn.execute("update rooms set spectators = spectators - %s::text where code = %s",
+                     (newcomer, room.code))
+        room.spectators = {k: v for k, v in room.spectators.items() if k != newcomer}
+    _resolve_absent(room, deck, now)
+    rooms._save_room(conn, room)
+    from web import room_chat
+    room_chat._system(conn, room.code, words, room_chat.EVENT_NAME)
+    note_chat(conn, room, deck, first)
+    return room, gone
 
 
 def speed_words(room) -> str:

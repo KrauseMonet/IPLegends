@@ -1445,3 +1445,62 @@ async function liveSeat(code){
   return {pid, room};
 }
 /* --- end room seats ------------------------------------------------------------------------ */
+
+/* --- announcements strip [A380] ------------------------------------------------------------
+   The newest post from /announcements, in one line under the top bar, on the reading pages
+   only: never on a game screen, where it would take room on a phone mid-game. Read from a
+   small JSON the CDN keeps for five minutes, so a new post reaches every page without
+   rewriting any of them. Closing it remembers the post, so it comes back only for the next
+   one; a post older than NEWS_MAX_AGE_DAYS is not news. */
+const NEWS_PATHS = /^\/(?:$|almanack(?:\/|$)|seasons(?:\/|$)|teams(?:\/|$)|articles(?:\/|$)|guides(?:\/|$)|puzzles$|records$|about$|faq$|ipl-auction-2027$)/;
+const NEWS_SEEN_KEY = 'iplegends_news_seen_v1';
+const NEWS_MAX_AGE_DAYS = 30;
+const NEWS_KINDS = {new: 'New', improved: 'Improved', fixed: 'Fixed', notice: 'Notice'};
+
+function newsStripWanted(path){ return NEWS_PATHS.test(path); }
+
+// The post to show, or null: the newest one, unless it was closed, is too old, or is the page
+// being read. `now` in ms, `seen` the slug last closed.
+function newsToShow(data, path, seen, now){
+  const post = data && Array.isArray(data.posts) ? data.posts[0] : null;
+  if (!post || !post.slug || !post.path || !post.title) return null;
+  if (post.slug === seen || path === post.path) return null;
+  const age = (now - Date.parse(post.date + 'T00:00:00Z')) / 86400000;
+  if (!(age <= NEWS_MAX_AGE_DAYS)) return null;
+  return post;
+}
+
+function newsStripHtml(post){
+  const kind = NEWS_KINDS[post.kind] || 'News';
+  return `<a class="news-link" href="${esc(post.path)}"><span class="news-kind news-${esc(post.kind)}">${kind}</span>`
+    + `<b>${esc(post.title)}</b><span class="news-more">Read &rarr;</span></a>`
+    + `<button type="button" class="news-close" aria-label="Close this announcement">&times;</button>`;
+}
+
+async function mountNewsStrip(){
+  if (!newsStripWanted(location.pathname)) return;
+  const nav = document.querySelector('nav.topnav');
+  if (!nav || document.querySelector('.news-strip')) return;
+  let data;
+  try {
+    const r = await fetch('/announcements/latest.json');
+    if (!r.ok) return;
+    data = await r.json();
+  } catch(e){ return; }
+  let seen = null;
+  try { seen = localStorage.getItem(NEWS_SEEN_KEY); } catch(e){}
+  const post = newsToShow(data, location.pathname, seen, Date.now());
+  if (!post) return;
+  const el = document.createElement('div');
+  el.className = 'news-strip';
+  el.setAttribute('role', 'region');
+  el.setAttribute('aria-label', 'Latest announcement');
+  el.innerHTML = newsStripHtml(post);
+  el.querySelector('.news-close').addEventListener('click', () => {
+    try { localStorage.setItem(NEWS_SEEN_KEY, post.slug); } catch(e){}
+    el.remove();
+  });
+  nav.insertAdjacentElement('afterend', el);
+}
+document.addEventListener('DOMContentLoaded', mountNewsStrip);
+/* --- end announcements strip --------------------------------------------------------------- */

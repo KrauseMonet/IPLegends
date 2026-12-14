@@ -21,13 +21,13 @@ ORIGIN = "https://fineleg.app"
 
 PAGES = ["/", "/draft", "/auction", "/ipl-auction-2027", "/ipl-auction-2027/predict", "/career", "/rooms", "/daily", "/puzzles", "/past-puzzles", "/bingo", "/guess",
          "/common", "/xi", "/trio", "/flashback", "/records", "/almanack", "/almanack/players", "/almanack/records", "/almanack/grounds",
-         "/almanack/head-to-head", "/almanack/auctions", "/almanack/replay", "/almanack/compare", "/almanack/explorer", "/seasons", "/teams", "/guides", "/articles",
+         "/almanack/head-to-head", "/almanack/auctions", "/almanack/replay", "/almanack/compare", "/almanack/explorer", "/seasons", "/teams", "/guides", "/articles", "/announcements",
          "/about", "/faq", "/contact", "/sponsor", "/terms", "/privacy"]
 
 
 def urls() -> list[str]:
     out = list(PAGES)
-    for folder in ("guides", "articles", "seasons", "teams"):
+    for folder in ("guides", "articles", "announcements", "seasons", "teams"):
         out += [f"/{folder}/{p.stem}" for p in sorted((STATIC / folder).glob("*.html"))]
     # [A315] only the player pages that are indexed: a noindex page has no place in a sitemap.
     for folder in ("players", "grounds", "auctions"):

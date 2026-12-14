@@ -582,6 +582,23 @@ def _subpage(folder: str, name: str) -> FileResponse:
     return FileResponse(STATIC / folder / f"{name}.html")
 
 
+# [A380] The announcements: written by `tools.build_announcements` from web/announcements/.
+@app.get("/announcements", include_in_schema=False)
+def announcements_page() -> FileResponse:
+    return FileResponse(STATIC / "announcements.html")
+
+
+@app.get("/announcements/latest.json", include_in_schema=False)
+def announcements_latest() -> FileResponse:
+    return FileResponse(STATIC / "announcements" / "latest.json", media_type="application/json",
+                        headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.get("/announcements/{slug}", include_in_schema=False)
+def announcement_page(slug: str) -> FileResponse:
+    return _subpage("announcements", slug)
+
+
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap_xml() -> FileResponse:
     return FileResponse(STATIC / "sitemap.xml", media_type="application/xml")

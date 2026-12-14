@@ -94,6 +94,9 @@
     { "src": "/guides/([a-z-]+)", "dest": "/web/static/guides/$1.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/ipl-auction-2027", "dest": "/web/static/ipl-auction-2027.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/ipl-auction-2027/predict", "dest": "/web/static/predict.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
+    { "src": "/announcements", "dest": "/web/static/announcements.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
+    { "src": "/announcements/latest.json", "dest": "/web/static/announcements/latest.json", "headers": { "cache-control": "public, max-age=300, stale-while-revalidate=3600", "content-type": "application/json; charset=utf-8" } },
+    { "src": "/announcements/([a-z0-9-]+)", "dest": "/web/static/announcements/$1.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/articles", "dest": "/web/static/articles.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
     { "src": "/articles/([a-z-]+)", "dest": "/web/static/articles/$1.html", "headers": { "cache-control": "public, max-age=0, must-revalidate" } },
 

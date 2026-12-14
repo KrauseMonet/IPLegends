@@ -31,7 +31,8 @@ def hrefs(text: str) -> list[str]:
 
 
 def internal(urls):
-    return [u for u in urls if u.startswith("/") and not u.startswith("/static/")]
+    # [A380] a #fragment names a place on the page, not a path, so it is left off
+    return [u.split("#")[0] for u in urls if u.startswith("/") and not u.startswith("/static/")]
 
 
 def served_paths() -> set[str]:

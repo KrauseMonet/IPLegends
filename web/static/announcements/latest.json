@@ -1,0 +1,28 @@
+{
+ "posts": [
+  {
+   "slug": "predict-the-auction",
+   "path": "/announcements/predict-the-auction",
+   "title": "Predict the IPL 2027 auction",
+   "date": "2026-12-14",
+   "kind": "new",
+   "summary": "Predict each franchise's biggest buy, the record buy and its price, how many are sold and one star who goes unsold. If more than 20 people enter, the top three win a Founder Pass."
+  },
+  {
+   "slug": "where-to-find-us",
+   "path": "/announcements/where-to-find-us",
+   "title": "Announcements, and where to find us",
+   "date": "2026-12-14",
+   "kind": "notice",
+   "summary": "Every feature on Fine Leg XI now has a dated write-up here, the newest shows at the top of the reading pages, and the footer shows where to follow the site and its maker."
+  },
+  {
+   "slug": "seats-and-finishing",
+   "path": "/announcements/seats-and-finishing",
+   "title": "Seats you can't lose, and finishing your own auction",
+   "date": "2026-12-13",
+   "kind": "improved",
+   "summary": "Rooms now remember your seat in every room, stop waiting on people who have left, let the host hand a seat to someone else mid-auction, and let you finish your own auction early."
+  }
+ ]
+}

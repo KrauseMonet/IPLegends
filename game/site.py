@@ -17,3 +17,18 @@ A share line uses `SITE_ORIGIN`, never `SITE_HOST`: several chat apps do not tur
 SITE_NAME = "Fine Leg XI"
 SITE_HOST = "fineleg.app"
 SITE_ORIGIN = f"https://{SITE_HOST}"
+
+# [A380] Who makes the site, and where to find it. The footer partial, the about page and
+# the announcements' byline all carry these; `tests/test_announcements.py` fails if any of
+# them disagrees with what is written here. Discord has no public profile page: the link
+# opens the profile only for someone who shares a server with it.
+FOUNDER_NAME = "Krause"
+FOUNDER_LINKS = {
+    "X": "https://x.com/Kanchan_Monet",
+    "Instagram": "https://www.instagram.com/kanchanmonet/",
+    "Discord": "https://discord.com/users/494490652902686732",
+}
+SITE_SOCIALS = {
+    "X": "https://x.com/finelegXI",
+    "Instagram": "https://www.instagram.com/finelegxi/",
+}

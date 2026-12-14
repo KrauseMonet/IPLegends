@@ -6379,3 +6379,54 @@ body.has-chat{padding-bottom:84px}
   .pr-prize{grid-template-columns:1fr}
   .pr-save{flex-direction:column;align-items:stretch;text-align:center}
 }
+
+/* --- announcements [A380] --- */
+.news-strip{position:relative;z-index:5;display:flex;align-items:center;gap:6px;max-width:1180px;
+  margin:10px auto 0;padding:0 8px 0 14px;border:1px solid rgba(245,184,61,.35);border-radius:10px;
+  background:linear-gradient(90deg,rgba(245,184,61,.14),rgba(13,28,58,.92) 60%);backdrop-filter:blur(6px)}
+.news-link{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:9px 0;color:var(--ink);text-decoration:none}
+.news-link b{font-weight:650;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.news-link:hover b{text-decoration:underline}
+.news-more{margin-left:auto;flex:none;font-size:12.5px;color:var(--gold);font-weight:600}
+.news-kind,.ann-kind{flex:none;display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;
+  text-transform:uppercase;padding:3px 7px;border-radius:5px;background:var(--gold);color:#1a1200;font-weight:700}
+.news-improved,.ann-improved{background:#5fd3a3;color:#052117}
+.news-fixed,.ann-fixed{background:#9fb6ff;color:#0a1640}
+.news-notice,.ann-notice{background:var(--panel-3);color:var(--ink);border:1px solid var(--line-strong)}
+.news-close{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--ink-2);
+  font-size:20px;line-height:1;cursor:pointer}
+.news-close:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+@media (max-width:560px){.news-strip{margin:8px 10px 0}.news-more{display:none}.news-link b{font-size:13px}}
+
+.ann .hx-byline .ann-kind{margin-right:8px;vertical-align:1px}
+.ann .hx-byline a{color:var(--ink-2)}
+.ann-list{list-style:none;padding:0!important;margin:0}
+.ann-list li{margin:0}
+.ann-list a{display:grid;grid-template-columns:62px auto 1fr;grid-template-areas:"d k t" "d k s";gap:2px 12px;
+  align-items:baseline;padding:13px 4px;border-bottom:1px solid var(--line);color:var(--ink-2);text-decoration:none}
+.ann-list a:hover b{text-decoration:underline}
+.ann-list time{grid-area:d;font-family:var(--mono);font-size:11.5px;color:var(--ink-3);letter-spacing:.04em}
+.ann-list .ann-kind{grid-area:k;align-self:start;margin-top:3px}
+.ann-list b{grid-area:t;color:var(--ink);font-size:15.5px}
+.ann-list span:not(.ann-kind){grid-area:s;font-size:14px;line-height:1.55}
+@media (max-width:560px){.ann-list a{grid-template-columns:1fr;grid-template-areas:"d" "k" "t" "s"}
+  .ann-list .ann-kind{justify-self:start}}
+.ann-try a{display:inline-block;padding:10px 16px;border-radius:9px;background:var(--gold);color:#1a1200!important;
+  font-weight:700;text-decoration:none!important}
+.ann-author{margin:26px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+  font-size:14px;line-height:1.6;color:var(--ink-2)}
+.ann-pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.ann-pager a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+  color:var(--ink)!important;text-decoration:none!important;font-size:14px}
+.ann-pager a:hover{border-color:var(--gold)}
+.ann-pager em{display:block;font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin-bottom:4px}
+.ann-next{grid-column:2;text-align:right}
+@media (max-width:560px){.ann-pager{grid-template-columns:1fr}.ann-next{grid-column:1;text-align:left}}
+
+/* founder and socials in the footer [A380] */
+.imprint-social{display:flex;flex-wrap:wrap;gap:10px 28px;margin:18px 0 0;font-size:13px;color:var(--ink-3)}
+.imprint-social span{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.imprint-social b{color:var(--ink-2);font-weight:600}
+.imprint-social a{display:inline-flex;align-items:center;gap:5px}
+.imprint-social svg{width:15px;height:15px;fill:currentColor;flex:none}

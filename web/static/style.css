@@ -6321,3 +6321,61 @@ body.has-chat{padding-bottom:84px}
   .auc-finishbar .auc-finish-acts{width:100%;justify-content:flex-start;flex-wrap:nowrap}
   .auc-finishbar .auc-finish-acts .act{flex:1}
 }
+
+/* ---- Predict the Auction [A379] ---------------------------------------------------- */
+.pr-prize{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:stretch;margin:6px 0 10px}
+.pr-prize-main{padding:16px 20px;border-radius:14px;border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 20%,var(--panel)),var(--panel));display:flex;flex-direction:column;gap:4px}
+.pr-prize-kicker{font:700 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.pr-prize-main b{font:400 clamp(24px,3vw,34px)/1.05 var(--display);color:#fff}
+.pr-prize-main span:last-child{color:var(--ink-2);font-size:14px}
+.pr-prize-stats{display:grid;grid-template-columns:repeat(2,minmax(120px,1fr));gap:10px}
+.pr-meter{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.pr-meter i{display:block;height:100%;width:0;background:var(--gold);transition:width .6s}
+.pr-meter.on i{background:#3ecf8e}
+.pr-meter-note{font:700 11px var(--mono);letter-spacing:.06em;color:var(--ink-3);margin:6px 0 14px}
+.pr-status{padding:10px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--ink-2);margin-bottom:8px}
+.pr-hint{color:var(--ink-2);margin:-4px 0 12px}
+.pr-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.pr-team{padding:12px;border-radius:12px;border:1px solid var(--line);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--team,var(--gold)) 16%,var(--panel)),var(--panel))}
+.pr-team-top{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.pr-team-top b{display:block;color:#fff;font-size:15px}
+.pr-team-top span{font:700 10px var(--mono);color:var(--ink-3);letter-spacing:.04em}
+.pr-pick{width:100%}
+.pr-picked{font-size:12px;color:var(--ink-3);min-height:16px;margin-top:5px}
+.pr-picked em{color:#ff8a7a;font-style:normal}
+.pr-actual{font-size:12.5px;color:var(--ink-2);margin-top:6px}
+.pr-right{outline:2px solid #3ecf8e}
+.pr-wrong{outline:1px solid color-mix(in srgb,#ff6b5b 60%,transparent)}
+.pr-actual.pr-right,.pr-actual.pr-wrong{outline:none}
+.pr-actual.pr-right{color:#3ecf8e}.pr-actual.pr-wrong{color:#ff8a7a}
+.pr-row{max-width:420px}
+.pr-bands{margin-top:12px;flex-wrap:wrap}
+.pr-band-hit{box-shadow:0 0 0 2px #3ecf8e inset}
+.pr-sold{display:flex;gap:8px;align-items:center;max-width:240px}
+.pr-sold .room-input{text-align:center;font:400 22px var(--display)}
+.pr-save{position:sticky;bottom:10px;z-index:5;display:flex;gap:12px;align-items:center;justify-content:space-between;
+  margin:22px 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--bg) 88%,transparent);
+  border:1px solid var(--line);backdrop-filter:blur(8px)}
+.pr-save span{color:var(--ink-2);font-size:13px}
+.pr-total{display:flex;align-items:baseline;gap:8px}
+.pr-total b{font:400 54px/1 var(--display);color:var(--gold)}
+.pr-total span{color:var(--ink-3)}
+.pr-break{margin:10px 0 0;padding-left:18px;color:var(--ink-2);line-height:1.7}
+.pr-table{width:100%;border-collapse:collapse}
+.pr-table th,.pr-table td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line)}
+.pr-table tr.you td{background:color-mix(in srgb,var(--gold) 14%,transparent)}
+.pr-win{font:700 9.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#050b1a;background:var(--gold);
+  padding:2px 6px;border-radius:5px;margin-left:6px}
+.pr-rules ol{padding-left:20px;color:var(--ink-2);line-height:1.6}
+.pr-rules li{margin-bottom:8px}
+.ah-predict{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:14px 0;
+  padding:14px 18px;border-radius:14px;border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 18%,var(--panel)),var(--panel))}
+.ah-predict b{font:400 22px/1.1 var(--display);color:#fff;display:block}
+.ah-predict span{color:var(--ink-2);font-size:14px}
+@media (max-width:560px){
+  .pr-prize{grid-template-columns:1fr}
+  .pr-save{flex-direction:column;align-items:stretch;text-align:center}
+}

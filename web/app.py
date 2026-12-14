@@ -45,6 +45,7 @@ from web import house_rules  # [A331]
 from web import accounts
 from web import email_auth, mail  # [A343]
 from web import social, social_routes  # [A344]
+from web import predict_routes  # [A379]
 from web import admin as admin_lib
 from web.crests import all_crests, crest_url, unambiguous_crest
 from web import auction_session
@@ -195,6 +196,7 @@ app.include_router(premium_routes.router)
 app.include_router(replay_routes.router)
 app.include_router(sponsor_routes.router)
 app.include_router(social_routes.router)  # [A344]
+app.include_router(predict_routes.router)  # [A379]
 
 STATIC = pathlib.Path(__file__).parent / "static"
 class _CachedStatic(StaticFiles):
@@ -550,6 +552,12 @@ def guide_page(slug: str) -> FileResponse:
 
 
 # [A324] The IPL 2027 auction hub, written by `tools.build_auction_hub` from the mini preset.
+@app.get("/ipl-auction-2027/predict", include_in_schema=False)
+def predict_page() -> FileResponse:
+    """[A379] Predict the Auction."""
+    return FileResponse(STATIC / "predict.html")
+
+
 @app.get("/ipl-auction-2027", include_in_schema=False)
 def auction_hub_page() -> FileResponse:
     return FileResponse(STATIC / "ipl-auction-2027.html")

@@ -175,7 +175,16 @@ def hero(teams: list[hub.TeamView], released: list) -> str:
         + '\n    <p class="actions ah-cta"><a class="go" href="/auction">Run the mock auction</a>'
           '<a class="go ghost" href="/rooms">Bid against friends</a>'
           '<a class="go ghost" href="/almanack/auctions/2026">The 2026 auction</a></p>\n'
-        + pass_note() + '</section>\n')
+        + predict_note() + pass_note() + '</section>\n')
+
+
+def predict_note() -> str:
+    """[A379] Predict the Auction, with its prize rule stated where people first see it."""
+    from game import predict as pr
+    return ('    <div class="ah-predict"><div><b>Predict the auction</b>'
+            f'<span>Free. Top {pr.PRIZES} win a Founder Pass if more than {pr.MIN_ENTRIES} '
+            'people enter. Entries close 10:30 IST on 16 December.</span></div>'
+            '<a class="act lead" href="/ipl-auction-2027/predict">Make your predictions</a></div>\n')
 
 
 def pass_note() -> str:

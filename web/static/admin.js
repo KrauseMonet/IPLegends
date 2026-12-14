@@ -39,6 +39,7 @@ function adminTab(tab){
   if (tab === 'payments') loadPayments();
   if (tab === 'sponsors') loadSponsors();
   if (tab === 'reports') loadReports();
+  if (tab === 'predict') loadPredict();
 }
 
 // --- overview ------------------------------------------------------------------------
@@ -684,4 +685,29 @@ async function adminHandleReport(ctrl, id){
     slip('Report closed.');
     loadReports();
   }
+}
+
+// --- Predict the Auction [A379] -------------------------------------------------------
+
+async function loadPredict(){
+  const el = $('#adminPredict');
+  let d;
+  try { d = await api('/api/admin/predict'); }
+  catch(e){ el.innerHTML = `<p class="adm-empty">${esc(e.message)}</p>`; return; }
+  $('#admPredictLock').value = d.lock_at;
+  const flags = r => [r.admin ? 'admin' : '', r.founder ? 'has Founder' : ''].filter(Boolean).join(', ');
+  const head = `<p>${d.entries} entries, ${d.counted} counted toward the minimum (more than ${d.min_entries} needed).
+    Prizes <b>${d.prize_on ? 'on' : 'off'}</b>. ${d.locked ? 'Closed' : 'Open'} until ${esc(new Date(d.lock_at).toLocaleString())}.
+    ${d.results_at ? 'Results loaded ' + esc(new Date(d.results_at).toLocaleString()) + '.' : 'No results yet.'}</p>`;
+  if (!d.rows.length){ el.innerHTML = head + '<p class="adm-empty">No entries yet.</p>'; return; }
+  const scored = d.rows.length && d.rows[0].rank !== undefined;
+  el.innerHTML = head + `<div class="adm-scroll"><table class="adm-table"><thead><tr>${scored ? '<th>#</th><th>Points</th><th>Sold, out by</th>' : ''}<th>Player</th><th></th><th>Prize</th></tr></thead><tbody>${
+    d.rows.map(r => `<tr>${scored ? `<td>${r.rank}</td><td>${r.points}</td><td>${r.sold_off}</td>` : ''}
+      <td><a href="#" onclick="openAccount(${r.account_id});return false">@${esc(r.name)}</a></td>
+      <td>${esc(flags(r))}</td><td>${r.prize ? '<b>Founder Pass</b>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+async function adminPredictLock(ctrl){
+  const at = $('#admPredictLock').value.trim();
+  if (await adminPost(ctrl, '/api/admin/predict/lock', {at})){ slip('Moved.'); loadPredict(); }
 }

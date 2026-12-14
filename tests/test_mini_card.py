@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import collections
 import csv
+from game import mini2027 as M
 import json
 import pathlib
 import re
@@ -36,7 +37,7 @@ def _pid(row):
 
 @pytest.fixture(scope="module")
 def official():
-    return {r["sr"]: r for r in _rows("auction_2027_official.csv")}
+    return {r["sr"]: r for r in _rows("auction_2027_official.csv") if M.on_list(r)}
 
 
 @pytest.fixture(scope="module")

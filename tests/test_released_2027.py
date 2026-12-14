@@ -193,9 +193,9 @@ def test_every_retained_player_has_a_salary_and_the_purses_add_up(preset):
     # rather than read from the file the preset is built from. Punjab's adds Marco Jansen's
     # Rs 7 cr, returned when he retired (A347). [A352] The Shedge-Brar trade of 9 December
     # moves GT by Brar's Rs 1.3 cr less Shedge's Rs 1 cr, and PBKS by Shedge's Rs 30 lakh less
-    # Brar's Rs 1.3 cr. [A368]
+    # Brar's Rs 1.3 cr. [A368] Lucknow's adds Mitchell Marsh's Rs 3.40 cr after he withdrew. [A381]
     assert preset.purse == {"CSK": 2805, "DC": 3950, "GT": 875 + 130 - 100, "KKR": 4165,
-                            "LSG": 4745, "MI": 3025, "PBKS": 1860 + 700 + 30 - 130,
+                            "LSG": 4745 + 340, "MI": 3025, "PBKS": 1860 + 700 + 30 - 130,
                             "RCB": 1415, "RR": 2705,
                             "SRH": 4015}
     # An external check on Wikipedia's salaries: with those purses they come to the IPL's
@@ -326,3 +326,22 @@ def test_the_real_capped_flags(preset):
     on_list = {c.name: capped for c, _, capped in preset.lots if c.person_id in afghan}
     assert "Allah Ghazanfar" in on_list and len(on_list) >= 3
     assert all(on_list.values()), on_list
+
+
+def test_mitchell_marsh_has_left_lucknow_and_cannot_be_re_signed(preset):
+    """[A381] Marsh withdrew from IPL 2027 on 13 December: out of Lucknow's squad, his place
+    and overseas place back, and not on the released list a Pro room may re-sign from."""
+    marsh = "3d8feaf8"
+    assert all(c.person_id != marsh for cs in preset.squads.values() for c in cs)
+    assert all(c.person_id != marsh for cs in preset.released.values() for c, _s in cs)
+    lsg = preset.squads["LSG"]
+    assert preset.squad_size["LSG"] - len(lsg) == 8                       # the BCCI's 7, plus his
+    assert preset.overseas_cap["LSG"] - sum(c.overseas is True for c in lsg) == 4
+
+
+def test_a_withdrawal_is_kept_out_by_the_import_like_a_retirement():
+    """A re-run of `--retained` must not bring Marsh back while Wikipedia still lists him."""
+    rows = [dict(wikipedia="Mitchell Marsh", name="Mitchell Marsh", short="LSG"),
+            dict(wikipedia="Aiden Markram", name="Aiden Markram", short="LSG")]
+    kept = m.not_retired(rows, list(m.WITHDRAWN_2027))
+    assert [r["name"] for r in kept] == ["Aiden Markram"]

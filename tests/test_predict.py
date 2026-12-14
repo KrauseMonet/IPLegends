@@ -239,9 +239,9 @@ def test_results_survive_a_round_trip_through_json():
 def test_the_real_list_is_the_field():
     from web import predict as store
     choices, rows, teams, places = store.field()
-    assert len(choices) == 282 and places == 67
+    assert len(choices) == 280 and places == 68
     assert [t["short"] for t in teams] == TEAMS
-    assert sum(c.reserve >= 150 for c in choices.values()) == 32
+    assert sum(c.reserve >= 150 for c in choices.values()) == 31   # Fraser-McGurk (₹2 cr) withdrew [A381]
     assert all(t["crest"] for t in teams)
 
 
@@ -406,12 +406,12 @@ def test_the_api_enters_a_card_and_closes_it(api, pg):
     _as(api, me)
     bad = _real_card(); bad["sold"] = 99
     r = api.post("/api/predict", json={"answers": bad})
-    assert r.status_code == 400 and "between 0 and 67" in r.json()["detail"]
+    assert r.status_code == 400 and "between 0 and 68" in r.json()["detail"]
     r = api.post("/api/predict", json={"answers": _real_card()})
     assert r.status_code == 200
     got = api.get("/api/predict").json()
     assert got["card"]["sold"] == 55 and not got["locked"] and got["crowd"] is None
-    assert got["places"] == 67 and len(got["players"]) == 282
+    assert got["places"] == 68 and len(got["players"]) == 280
     assert api.get("/api/predict/board").json()["ready"] is False
     _shut(pg)
     assert api.post("/api/predict", json={"answers": _real_card()}).status_code == 409

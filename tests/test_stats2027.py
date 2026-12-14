@@ -221,15 +221,17 @@ def preset():
 
 
 def test_the_lots_are_the_official_list_in_order_at_its_reserve_prices(preset):
-    rows = sorted(read_override(OVERRIDES / "auction_2027_official.csv"), key=lambda r: int(r["sr"]))
-    assert len(preset.lots) == len(rows) == 282
+    rows = sorted((r for r in read_override(OVERRIDES / "auction_2027_official.csv") if M.on_list(r)),
+                  key=lambda r: int(r["sr"]))
+    assert len(preset.lots) == len(rows) == 280          # 282 less the two who withdrew [A381]
     assert [b for _c, b, _cap in preset.lots] == [int(r["reserve_lakh"]) for r in rows]
     assert [preset.sets[c.person_id] for c, _b, _cap in preset.lots] == [r["set"] for r in rows]
     assert [cap for *_x, cap in preset.lots] == [r["status"] == "Capped" for r in rows]
 
 
 def test_a_player_with_no_ipl_record_takes_his_role_and_style_from_the_list(preset):
-    rows = sorted(read_override(OVERRIDES / "auction_2027_official.csv"), key=lambda r: int(r["sr"]))
+    rows = sorted((r for r in read_override(OVERRIDES / "auction_2027_official.csv") if M.on_list(r)),
+                  key=lambda r: int(r["sr"]))
     checked = 0
     for (c, _b, _cap), r in zip(preset.lots, rows):
         if c.person_id in preset.debutants:
@@ -248,7 +250,7 @@ def test_every_player_without_a_2026_season_is_described_and_nothing_rates_him(p
         if preset.status[c.person_id] != "played":
             assert len(note.split("\n")) >= 2, c.name                 # a lead and figures
     assert collections.Counter(preset.status[c.person_id] for c, _b, _cap in preset.lots) == {
-        "new": 134, "unsold": 85, "idle": 34, "played": 29}
+        "new": 134, "unsold": 83, "idle": 34, "played": 29}   # both who withdrew were unsold in 2026 [A381]
 
 
 def test_the_catalogue_keeps_the_official_sets_and_their_order(preset):
@@ -256,7 +258,7 @@ def test_the_catalogue_keeps_the_official_sets_and_their_order(preset):
     codes = [l.set_code for l in lots]
     first = list(dict.fromkeys(codes))
     assert first == list(dict.fromkeys(preset.sets[c.person_id] for c, _b, _cap in preset.lots))
-    assert len(first) == 39 and len(lots) == 282
+    assert len(first) == 39 and len(lots) == 280
     assert all(codes.index(c) + codes.count(c) - 1 == len(codes) - 1 - codes[::-1].index(c) for c in first)
 
 
@@ -275,3 +277,22 @@ def test_a_player_released_into_the_auction_joins_the_first_official_set_of_his_
 def test_without_official_sets_the_catalogue_cuts_its_own(preset):
     lots = au.mini_catalogue(preset.lots, 7)
     assert {l.set_code for l in lots} != set(preset.sets.values())
+
+
+# ---------------------------------------------------------------- withdrawals [A381]
+
+def test_a_withdrawn_player_is_not_a_lot_and_his_row_stays_in_the_file(preset):
+    """Fraser-McGurk (14 December) and Kusal Mendis (13 December) withdrew after the list came
+    out. Their rows stay, so the list still matches the release's 282; neither is auctioned."""
+    rows = read_override(OVERRIDES / "auction_2027_official.csv")
+    assert len(rows) == 282
+    gone = {r["name"]: r["person_id"] for r in rows if (r.get("withdrawn") or "").strip()}
+    assert gone == {"Jake Fraser-McGurk": "9b6e1b3f", "Kusal Mendis": "5d1e7582"}
+    lots = {c.person_id for c, _b, _cap in preset.lots}
+    assert not lots & set(gone.values())
+    assert len(lots) == 282 - len(gone)
+
+
+def test_on_list_reads_only_the_withdrawn_column():
+    assert M.on_list({"name": "A"}) and M.on_list({"withdrawn": ""}) and M.on_list({"withdrawn": "  "})
+    assert not M.on_list({"withdrawn": "2026-12-14: PSL"})

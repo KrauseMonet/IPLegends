@@ -192,6 +192,15 @@ def parse_withdrawn(wikitext: str) -> list[dict]:
     return rows
 
 
+# [A381] Retained players who withdrew from IPL 2027 after the retentions, kept here by hand
+# because Wikipedia need not list a withdrawal as a retirement: each is treated exactly as a
+# retired player -- out of his squad, and not re-signable from the released list.
+WITHDRAWN_2027 = (
+    # 2026-12-13, family reasons and a PSL deal (sportskeeda, mykhel, india.com)
+    dict(wikipedia="Mitchell Marsh", name="Mitchell Marsh"),
+)
+
+
 def parse_retired(wikitext: str) -> list[dict]:
     """Every player in a 'Retired players' table: {wikipedia, name}."""
     out = []
@@ -523,7 +532,7 @@ def do_retained() -> None:
     # [A347] a player in the page's 'Retired players' table is not retained, even while a
     # retention table still lists him (Marco Jansen retired on 30 November 2026, after the
     # retention lists were published)
-    retired = parse_retired(wikitext)
+    retired = parse_retired(wikitext) + list(WITHDRAWN_2027)
     wiki = not_retired(parse_retained(wikitext), retired)
     listed = not_retired(parse_list(RETAINED_LIST.read_text(encoding="utf-8"))
                          if RETAINED_LIST.exists() else [], retired)
@@ -701,7 +710,7 @@ def do_released() -> None:
     sold = [r for r in read_override(AUCTION_HISTORY) if r["year"] == "2026"]
     roster = roster_2026(parse_retained(p26), sold, parse_withdrawn(p26))
     kept = read_override(RETAINED_CSV)
-    retired = parse_retired(p27) + parse_retired(p26)
+    retired = parse_retired(p27) + parse_retired(p26) + list(WITHDRAWN_2027)
     # Compare Wikipedia's canonical titles on both sides, so a redirect ('Abhishek Porel'
     # on one page, 'Abishek Porel' the article) is one player, not one kept and one released.
     titles = sorted({r["wikipedia"] for r in roster + kept + retired if r.get("wikipedia")})

@@ -336,6 +336,13 @@ class Preset:
     figures: dict[str, list[dict]] = field(default_factory=dict)
 
 
+def on_list(row: dict) -> bool:
+    """[A381] Whether a row of the OFFICIAL list still goes under the hammer: not if the
+    player has withdrawn since the list came out (its hand `withdrawn` column, which says
+    when and why). The row stays in the file, so the list still agrees with the release."""
+    return not (row.get("withdrawn") or "").strip()
+
+
 def listed(row: dict) -> bool:
     """[A299] Whether a list row goes under the hammer: a hand `include` decides (y or n),
     and otherwise the demand balance's generated cut does (`etl.list2027.balance`)."""
@@ -607,6 +614,8 @@ def build_preset(deck: Deck, retained_rows: list[dict], list_rows: list[dict],
     official = bool(list_rows) and "sr" in list_rows[0]
     for r in (sorted(list_rows, key=lambda x: int(x["sr"])) if official else list_rows):
         if official:
+            if not on_list(r):
+                continue
             card = official_card(r)
             if card.person_id in taken:
                 raise ValueError(f"{r['name']} is both retained and on the official list")

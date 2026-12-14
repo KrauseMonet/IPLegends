@@ -135,8 +135,9 @@ def test_every_real_team_is_counted(preset):
     views = hub.teams(preset)
     assert len(views) == 10
     # the broadcast's 66 places and 25 overseas places, plus the place and overseas place
-    # Marco Jansen's retirement gave back to Punjab [A347]
-    assert sum(v.places for v in views) == 67 and sum(v.overseas_places for v in views) == 26
+    # Marco Jansen's retirement gave back to Punjab [A347], and Mitchell Marsh's withdrawal to
+    # Lucknow [A381]
+    assert sum(v.places for v in views) == 68 and sum(v.overseas_places for v in views) == 27
     assert [v.purse for v in views] == sorted((v.purse for v in views), reverse=True)
 
 
@@ -157,7 +158,7 @@ def test_former_teams_name_the_franchise_that_released_him(preset):
 
 def test_the_hub_pairs_each_lot_with_its_own_official_row(preset):
     rows = build.official_rows(preset)
-    assert len(rows) == 282
+    assert len(rows) == 280                     # 282 less the two who withdrew [A381]
     assert all(preset.sets[p] == r["set"] for p, r in rows.items())
     shuffled = replace(preset, lots=list(reversed(preset.lots)))
     with pytest.raises(SystemExit):
@@ -174,8 +175,9 @@ def test_the_page_shows_the_whole_official_list_with_reserve_prices_and_no_ratin
         assert build.esc(c.name) in text, c.name
     for c, base, _capped in preset.lots:
         assert build.esc(c.name) in text, c.name
-    assert text.count('class="ah-reg-row"') == 282 and text.count('class="ah-set"') == 39
-    assert text.count('class="ah-base">₹2 cr<') == 25           # the release's own count at ₹2 cr
+    assert text.count('class="ah-reg-row"') == 280 and text.count('class="ah-set"') == 39
+    # the release's own 25 at ₹2 cr, less Jake Fraser-McGurk, who withdrew [A381]
+    assert text.count('class="ah-base">₹2 cr<') == 24
     assert text.count('class="ah-team ') == 10 and text.count('<ul class="ah-meters"') == 10
     article = text[text.index("<article"):text.rindex("</article>")].lower()
     note = "nothing on this page rates a player"

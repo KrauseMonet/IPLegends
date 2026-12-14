@@ -31,11 +31,13 @@ DEPARTED = ("Ajinkya Rahane", "Travis Head", "Mohammed Shami", "Arshdeep Singh",
             "Pathum Nissanka", "Rishabh Pant", "Mitchell Starc", "Kuldeep Yadav", "T Natarajan",
             "Deepak Chahar", "Trent Boult", "Khaleel Ahmed", "Hardik Pandya", "Shimron Hetmyer",
             "Harshal Patel", "Liam Livingstone", "Matt Henry", "Spencer Johnson",
-            "Matheesha Pathirana", "Mayank Markande")
-CANDIDATES = ("Pathum Nissanka", "Jake Fraser-McGurk", "Abishek Porel",
+            "Matheesha Pathirana", "Mayank Markande", "Mitchell Marsh")
+CANDIDATES = ("Pathum Nissanka", "Abishek Porel",
               "Daryl Mitchell", "Nitish Rana", "Nehal Wadhera", "Mahipal Lomror", "Shahrukh Khan",
               "Trent Boult", "Avesh Khan", "Deepak Chahar", "Maheesh Theekshana", "Matheesha Pathirana",
               "Shimron Hetmyer", "Tushar Deshpande", "Shai Hope")
+# [A381] Listed players the article quotes who have since withdrawn from the auction.
+WITHDRAWN = ("Jake Fraser-McGurk",)
 # Retained players the article quotes from their own IPL 2024-26 record. [A328]
 KEPT_QUOTED = ("Prithvi Shaw",)
 # Who opened in 2026: the first ball of each innings names both openers. [A328]
@@ -222,7 +224,7 @@ def compute(conn, figs: dict, f1, f2, pct, n, check_claims) -> None:
             figs[f"need_p_{k}_econ"] = f2(6 * s["conc"] / s["bb"])
 
     # the candidates' IPL 2024-26
-    for nm in CANDIDATES:
+    for nm in CANDIDATES + WITHDRAWN:
         c, k = cand[pid[nm]], slug(nm)
         for ph in PHASES.values():
             if c[f"{ph}_bf"] >= CAND_BAT_BALLS // (3 if ph == "death" else 1):
@@ -329,6 +331,12 @@ def compute(conn, figs: dict, f1, f2, pct, n, check_claims) -> None:
         "every candidate the article names is on the list": all(pid[nm] in listed for nm in CANDIDATES),
         "no departure the article names is still in his old squad":
             all(pid[nm] not in kept[figs[f"need_p_{slug(nm)}_team"]] for nm in DEPARTED),
+        "Fraser-McGurk and Kusal Mendis are off the list (withdrew)":
+            all(pid[nm] not in listed for nm in WITHDRAWN + ("Kusal Mendis",)),
+        "Marsh made the most runs for Lucknow in 2026":
+            max((q for (q, tm) in pl if tm == "LSG"), key=lambda q: pl[(q, "LSG")]["r"]) == pid["Mitchell Marsh"],
+        "Marsh opened more Lucknow innings than anyone":
+            max(((k, p) for (t, p), k in opened.items() if t == "LSG"))[1] == pid["Mitchell Marsh"],
         "Head and Starc are off the list (opted out)":
             pid["Travis Head"] not in listed and pid["Mitchell Starc"] not in listed,
         "Rahane is on no list and in no squad (retired)":

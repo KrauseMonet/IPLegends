@@ -142,7 +142,6 @@ LSG|Digvesh Rathi||
 LSG|Josh Inglis|O|
 LSG|Kuldeep Yadav||T
 LSG|Mayank Yadav||
-LSG|Mitchell Marsh|O|
 LSG|Mohsin Khan||
 LSG|Mukul Choudhary||
 LSG|Nicholas Pooran|O|

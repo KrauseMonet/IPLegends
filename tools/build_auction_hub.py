@@ -30,6 +30,7 @@ from etl.derive_people import OVERRIDES, read_override
 from etl.franchise_map import canonical
 from game import auction as au
 from game import auction_hub as hub
+from game import mini2027 as mini
 from game.mini2027 import AUCTION_DAY
 from tools.build_history import STATIC, esc, page, para, plural, section
 from tools.snapshot_mini import load_preset
@@ -62,8 +63,9 @@ def people() -> dict[str, tuple[str, str]]:
 
 
 def list_rows() -> list[dict]:
-    """[A356] The BCCI's official list, in its own order."""
-    return sorted(read_override(OVERRIDES / "auction_2027_official.csv"), key=lambda r: int(r["sr"]))
+    """[A356] The BCCI's official list, in its own order, less anyone who has withdrawn [A381]."""
+    return sorted((r for r in read_override(OVERRIDES / "auction_2027_official.csv") if mini.on_list(r)),
+                  key=lambda r: int(r["sr"]))
 
 
 def official_rows(preset) -> dict[str, dict]:
@@ -437,7 +439,10 @@ def notes_section(teams: list[hub.TeamView]) -> str:
             'Retained squads from Wikipedia\'s 2027 personnel-changes page and the '
             'retention lists published on 17 November; money and places left from the BCCI\'s media '
             'advisory of 25 November, with Marco Jansen\'s ₹7 cr and his places back with Punjab after he '
-            'retired. The list, its sets and its reserve prices are the BCCI\'s own of 3 December; the '
+            'retired and Mitchell Marsh\'s ₹3.40 cr and his places back with Lucknow after he withdrew '
+            '(neither refund had been confirmed by the BCCI on 14 December). The list, its sets and its '
+            'reserve prices are the BCCI\'s own of 3 December, less Jake Fraser-McGurk and Kusal Mendis, '
+            'who withdrew on 13 and 14 December; the '
             'figures beside each player come from Cricsheet\'s records of the Syed Mushtaq Ali Trophy, '
             'the T20 leagues and T20 internationals. Nothing on this page rates a player: the mock '
             'auction plays every one of them, but, like the auction floor itself, it shows no ratings.</p>\n')

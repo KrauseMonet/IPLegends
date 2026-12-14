@@ -124,8 +124,8 @@ def test_the_hub_leads_with_the_tools_then_browse_then_read():
 def test_the_tools_row_is_the_four_tools_in_order_each_with_a_preview():
     tools = hub().split('class="al-tools"', 1)[1].split("</section>", 1)[0]
     hrefs = re.findall(r'<a class="al-tool" href="([^"]+)"', tools)
-    assert [h.split("?")[0] for h in hrefs] == ["/almanack/explorer", "/almanack/compare",
-                                                "/almanack/replay", "/almanack/head-to-head"]
+    assert [h.split("?")[0] for h in hrefs] == ["/almanack/charts", "/almanack/explorer", "/almanack/compare",
+                                                "/almanack/replay"]                       # [A384] Charts first
     assert tools.count('class="al-pv"') == 4
 
 
@@ -170,14 +170,9 @@ def test_the_replay_preview_is_the_last_final_on_the_replay_page():
     assert m and (m.group(1), m.group(2), htmllib.unescape(m.group(3))) == (href, year, htmllib.unescape(line))
 
 
-def test_the_head_to_head_preview_is_the_longest_rivalry_on_its_page():
-    h2h = (STATIC / "almanack" / "head-to-head.html").read_text()
-    table = h2h.split("<h3>The longest rivalries</h3>", 1)[1].split("</table>", 1)[0]
-    first = [text_of(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", table.split("<tbody>", 1)[1].split("</tr>", 1)[0])]
-    bat, bowl, balls, runs, _sr, out = first
-    pv = hub().split('<a class="al-tool" href="/almanack/head-to-head"', 1)[1].split("</a>", 1)[0]
-    assert text_of(re.search(r'<p class="al-pv-line">(.*?)</p>', pv).group(1)) == f"{bat} against {bowl}"
-    assert re.findall(r"<span><b>(\d+)</b>", pv) == [balls, runs, out]
+def test_head_to_head_is_in_the_browse_row_now_that_charts_leads_the_tools():
+    browse = hub().split("<h2>Browse the record</h2>", 1)[1].split("</section>", 1)[0]
+    assert '<a class="al-link" href="/almanack/head-to-head">' in browse
 
 
 # --------------------------------------------------------------------------- the jump bar

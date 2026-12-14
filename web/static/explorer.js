@@ -36,7 +36,11 @@ async function exLoad(box){
 // ------------------------------------------------------------------ the aggregate (mirrors the Python)
 
 function exAggregate(idx, c, q){
-  const bat = (q.mode || 'bat') === 'bat', by = q.by || 'player';
+  // [A384] For the chart builder: `by2` keys each total by the pair "by~by2", `players` keeps any
+  // of a list, and the "howout" group (a dismissal's kind) answers outs and wickets only.
+  const bat = (q.mode || 'bat') === 'bat', by = q.by || 'player', by2 = q.by2 || null;
+  const howout = by === 'howout' || by2 === 'howout';
+  const players = q.players && q.players.length ? new Set(q.players) : null;
   const credited = idx.kinds.map(k => !EX_NOT_BOWLERS.includes(k));
   const dismissal = idx.kinds.map(k => !EX_NOT_OUT.includes(k));
   const people = idx.people;
@@ -68,8 +72,8 @@ function exAggregate(idx, c, q){
       if (q.phase && ph[i] !== q.phase) continue;
       const style = people[bw[i]][2];
       if (q.style && style !== q.style) continue;
-      const key = person => {
-        switch (by){
+      const one = (g, person) => {
+        switch (g){
           case 'player': return person;
           case 'season': return year;
           case 'team': return team;
@@ -79,13 +83,17 @@ function exAggregate(idx, c, q){
           case 'position': return pos.get(bat ? person : st[i]);
           case 'style': return style;
           case 'innings': return innNo;
+          case 'howout': return wk[i] - 1;
           default: return stage;
         }
       };
+      const key = person => by2 ? `${one(by, person)}~${one(by2, person)}` : one(by, person);
       if (bat){
         for (const [person, striker] of [[st[i], true], [ns[i], false]]){
           if (has(q.player) && person !== q.player) continue;
+          if (players && !players.has(person)) continue;
           if (q.pos && pos.get(person) !== q.pos) continue;
+          if (howout && !(wk[i] && dismissal[wk[i] - 1] && who[i] === (striker ? 1 : 2))) continue;
           const a = acc(key(person)), ik = ii * 65536 + person;
           a.inns.add(ik);
           if (striker){
@@ -99,7 +107,9 @@ function exAggregate(idx, c, q){
         }
       } else {
         if (has(q.player) && bw[i] !== q.player) continue;
+        if (players && !players.has(bw[i])) continue;
         if (q.pos && pos.get(st[i]) !== q.pos) continue;
+        if (howout && !(wk[i] && credited[wk[i] - 1])) continue;
         const a = acc(key(bw[i])), ik = ii * 65536 + bw[i];
         a.inns.add(ik);
         const legal = wd[i] === 0 && nb[i] === 0, r = rb[i] + wd[i] + nb[i];
@@ -309,6 +319,12 @@ function exRun(fromForm = true){
     ? `<b>${total.toLocaleString('en-US')}</b> ${total === 1 ? 'row' : 'rows'} from <b>${balls.toLocaleString('en-US')}</b> balls`
       + `${total > EX_SHOWN ? `, the top ${EX_SHOWN} shown` : ''}${q.by === 'player' && min ? ` · ${min}+ balls` : ''} · ${ms.toFixed(0)} ms`
     : 'Nothing in the archive matches that. Loosen a filter.';
+  // [A384] The same question as a chart, where the chart builder is loaded beside the explorer.
+  const chart = document.getElementById('exChart');
+  if (chart && typeof chFromExplorer === 'function'){
+    chart.href = chToUrl(chFromExplorer(q, q.sort, EX.idx));
+    document.getElementById('exChartRow').classList.toggle('hide', !total);
+  }
   document.getElementById('exOut').innerHTML = total
     ? `<div class="hx-scroll"><table class="hx-table ex-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>` : '';
   document.querySelectorAll('.ex-th').forEach(th => th.addEventListener('click', () => {

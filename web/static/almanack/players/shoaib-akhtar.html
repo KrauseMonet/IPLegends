@@ -25,7 +25,7 @@
 <link rel="preload" href="/static/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts.css?v=3bb466c442">
-<link rel="stylesheet" href="/static/style.css?v=3ed4e7f9ab">
+<link rel="stylesheet" href="/static/style.css?v=b1fe5d208a">
 <link rel="stylesheet" href="/static/crests.css?v=1c804d2be8">
 </head>
 <body>
@@ -62,6 +62,7 @@
     <a href="/almanack/grounds" data-match="/almanack/grounds">Grounds</a>
     <a href="/almanack/auctions" data-match="/almanack/auctions">Auctions</a>
     <span class="alnav-label" aria-hidden="true">Tools</span>
+    <a href="/almanack/charts" data-match="/almanack/charts">Charts</a>
     <a href="/almanack/explorer" data-match="/almanack/explorer">Explorer</a>
     <a href="/almanack/compare" data-match="/almanack/compare">Compare</a>
     <a href="/almanack/head-to-head" data-match="/almanack/head-to-head">Head to head</a>
@@ -86,7 +87,7 @@
       <p>Shoaib Akhtar is a bowler from Pakistan who played 3 IPL matches in 1 season (2008), for <a href="/teams/kolkata-knight-riders">Kolkata Knight Riders</a>. Named Player of the Match once.</p>
     </section>
     <section class="hx-sec" id="seasons">
-      <h2>Season by season</h2>
+      <h2>Season by season</h2><p class="al-chartit"><a class="act" href="/almanack/charts?type=line&amp;mode=bowl&amp;by=season&amp;m=wkts&amp;players=shoaib-akhtar">Chart wickets by season</a></p>
       <div class="hx-scroll"><table class="hx-table al-seasons"><thead><tr><th>Season</th><th>Team</th><th class=n>M</th><th class=n>Runs</th><th class=n>SR</th><th class=n>Wkts</th><th class=n>Econ</th><th class=n>Card</th><th class=n>Skills</th></tr></thead><tbody><tr><td><a href="/seasons/2008">2008</a></td><td><a class="hx-team" href="/teams/kolkata-knight-riders"><img class="hx-crest" src="/static/crests/KKR-74bbc56fa9.webp?v=74bbc56fa9" alt="" width="22" height="22" loading="lazy"><span>Kolkata Knight Riders</span></a></td><td class=n>3</td><td class=n>2</td><td class=n>28.6</td><td class=n>5</td><td class=n>7.71</td><td class=n><b>85</b></td><td class=n><span class="skills"></span></td></tr></tbody></table></div><p class="hx-note">The card is the rating this game deals that season at, on a 72-99 scale: see <a href="/guides/ratings">how the ratings work</a>. Skills show only where the card is high enough to open them. A match abandoned without a ball bowled is not in the archive, so a match count can sit one or two below the official one.</p>
     </section>
     <section class="hx-sec" id="auction">
@@ -102,7 +103,7 @@
       <div class="hx-scroll"><table class="hx-table "><thead><tr><th>Season</th><th class=n>Inns</th><th class=n>Overs</th><th class=n>Runs</th><th class=n>Wkts</th><th class=n>Avg</th><th class=n>Econ</th><th class=n>SR</th><th class=n>Best</th><th class=n>4w+</th></tr></thead><tbody><tr><td>2008</td><td class=n>3</td><td class=n>7</td><td class=n>54</td><td class=n><b>5</b></td><td class=n>10.80</td><td class=n>7.71</td><td class=n>8.4</td><td class=n>4/11</td><td class=n>1</td></tr><tr><td><b>Career</b></td><td class=n>3</td><td class=n>7</td><td class=n>54</td><td class=n><b>5</b></td><td class=n>10.80</td><td class=n>7.71</td><td class=n>8.4</td><td class=n>4/11</td><td class=n>1</td></tr></tbody></table></div>
     </section>
     <section class="hx-sec" id="field">
-      <h2>Against the field</h2>
+      <h2>Against the field</h2><p class="al-chartit"><a class="act" href="/almanack/charts?type=pie&amp;mode=bowl&amp;by=phase&amp;m=wkts&amp;players=shoaib-akhtar">Chart wickets by phase</a></p>
       <h3>Bowling</h3><div class="al-par" role="img" aria-label="Runs saved per 100 balls"><div class="al-par-head"><span>Worse than the league</span><span>Par</span><span>Better</span></div><div class="al-par-row"><span class="al-par-k">Powerplay</span><span class="al-par-t"><i class="down" style="width:19.5%"></i></span><span class="al-par-v down">−3.9</span></div></div><div class="hx-scroll"><table class="hx-table "><thead><tr><th></th><th class=n>Overs</th><th class=n>Econ</th><th class=n>League econ</th><th class=n>Runs saved /100</th><th class=n>Wkts</th><th class=n>Balls per wicket</th><th class=n>League</th></tr></thead><tbody><tr><td>Powerplay (overs 1-6)</td><td class=n>7</td><td class=n>7.71</td><td class=n>7.48</td><td class=n><b>−3.9</b></td><td class=n>5</td><td class=n>8.4</td><td class=n>26.1</td></tr></tbody></table></div><p class="hx-note">"League" is what every batter or bowler in the IPL did in the same phase, or against the same kind of bowling, in the seasons this player played, weighted by this player's own balls in each season. So a figure above par is measured against the same eras, not against the whole archive. Splits count the striker's own dismissals.</p>
     </section>
     <section class="hx-sec" id="best">
@@ -110,7 +111,7 @@
       <h3>Best bowling</h3><div class="hx-scroll"><table class="hx-table "><thead><tr><th>Figures</th><th>Against</th><th>Date</th><th></th></tr></thead><tbody><tr><td><b>4/11</b> (3 ov)</td><td><a class="hx-team" href="/teams/delhi-capitals"><img class="hx-crest" src="/static/crests/DD-84764da815.webp?v=84764da815" alt="" width="22" height="22" loading="lazy"><span>Delhi Daredevils</span></a></td><td><a href="/seasons/2008">13 May 2008</a></td><td><a class="al-watch" href="/almanack/replay?m=336017" title="Watch this match again">▶ Watch</a></td></tr><tr><td><b>1/29</b> (2 ov)</td><td><a class="hx-team" href="/teams/mumbai-indians"><img class="hx-crest" src="/static/crests/MI-58e9ac0c09.webp?v=58e9ac0c09" alt="" width="22" height="22" loading="lazy"><span>Mumbai Indians</span></a></td><td><a href="/seasons/2008">16 May 2008</a></td><td><a class="al-watch" href="/almanack/replay?m=336021" title="Watch this match again">▶ Watch</a></td></tr></tbody></table></div>
     </section>
     <section class="hx-sec" id="order">
-      <h2>Dismissals</h2>
+      <h2>Dismissals</h2><p class="al-chartit"><a class="act" href="/almanack/charts?type=pie&amp;mode=bat&amp;by=howout&amp;m=outs&amp;players=shoaib-akhtar">Chart how out</a> <a class="act" href="/almanack/charts?type=pie&amp;mode=bowl&amp;by=howout&amp;m=wkts&amp;players=shoaib-akhtar">Chart how the wickets fell</a></p>
       <div class="al-donuts"><h3>How the wickets fell</h3><div class="al-donut"><svg viewBox="0 0 42 42" role="img" aria-label="wickets"><circle r="15.9155" cx="21" cy="21" fill="none" stroke="var(--line)" stroke-width="5.2"/><circle r="15.9155" cx="21" cy="21" fill="none" stroke="#d8b95a" stroke-width="5.2" stroke-dasharray="80.000 20.000" stroke-dashoffset="25.000"><title>Caught: 4 (80%)</title></circle><circle r="15.9155" cx="21" cy="21" fill="none" stroke="#3e8ef0" stroke-width="5.2" stroke-dasharray="20.000 80.000" stroke-dashoffset="-55.000"><title>LBW: 1 (20%)</title></circle><text x="21" y="21.5" class="al-donut-n">5</text><text x="21" y="27" class="al-donut-l">wickets</text></svg><ul><li><i style="background:#d8b95a"></i><span>Caught</span><b>4</b><em>80%</em></li><li><i style="background:#3e8ef0"></i><span>LBW</span><b>1</b><em>20%</em></li></ul></div></div>
     </section>
     <script src="/static/statcard.js?v=09a5ec2ff8"></script>

@@ -6540,3 +6540,40 @@ body.has-chat{padding-bottom:84px}
   .al-jump{margin:2px 0 12px}
   .al-jump a{padding:8px 10px;font-size:12.5px}
 }
+
+/* [A384] The chart builder, the hub's Charts preview, and "Chart this". */
+.ch-types,.ch-mode{flex-wrap:wrap}
+.ch-players{align-items:flex-end;flex-wrap:wrap}
+.ch-players .act{margin:0}
+.ch-picked{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ch-chip{border:1px solid var(--line);background:var(--panel-2);color:var(--ink);border-radius:999px;padding:5px 11px;
+  font:600 12.5px var(--sans);cursor:pointer}
+.ch-chip:hover{border-color:var(--gold)}
+.ch-pnote{color:var(--ink-3);font-size:12.5px}
+.ch-more{margin-top:10px}
+.ch-more summary{cursor:pointer;color:var(--ink-2);font:600 13px var(--sans);padding:4px 0}
+.ch-note{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0;padding:12px 14px;border-radius:12px;
+  border:1px solid rgba(245,184,61,.45);background:rgba(245,184,61,.08);color:var(--ink);font-size:14px}
+.ch-note .act{margin:0}
+.ch-card{margin-top:14px;border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px 18px 14px}
+.ch-title{margin:0;font:400 28px/1.1 var(--display);letter-spacing:.01em;color:#fff}
+.ch-sub{margin:6px 0 12px;color:var(--ink-3);font-size:13px}
+.ch-fig-wrap{position:relative}
+.ch-fig svg{display:block;width:100%;height:auto}
+.ch-fig.ch-dim{opacity:.35}
+.ch-fig [data-tip]{cursor:default}
+.ch-tip{position:absolute;pointer-events:none;z-index:5;background:#050b1a;border:1px solid var(--line-strong);border-radius:8px;
+  padding:6px 9px;font:600 12.5px var(--sans);color:var(--ink);white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.ch-actions{margin:14px 0 6px}
+.ch-numbers summary{cursor:pointer;color:var(--ink-2);font:600 13px var(--sans);padding:6px 0}
+.ch-open{margin:8px 0 22px}
+.al-chartit{margin:-4px 0 12px}
+.al-chartit .act{padding:6px 12px;font-size:12.5px}
+.ex-chart{margin:4px 0 10px}
+.al-pv-chart{display:block;width:100%;height:auto;margin-top:2px}
+.al-pv-keys{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px;color:var(--ink-2)}
+.al-pv-keys i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+@media (max-width:560px){
+  .ch-card{padding:14px 12px 10px}
+  .ch-title{font-size:23px}
+}

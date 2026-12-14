@@ -137,14 +137,23 @@ def read() -> tuple[dict, dict]:
 # --------------------------------------------------------------------------- the reference aggregate
 
 GROUPS = ("player", "season", "team", "opponent", "ground", "phase", "position", "style", "innings", "stage")
+# [A384] For the chart builder: how a batter was out, or how a bowler took the wicket (an index
+# into `kinds`). Only dismissals reach it, so it answers outs and wickets and nothing else.
+CHART_GROUPS = GROUPS + ("howout",)
 
 
 def aggregate(index: dict, cols: dict, q: dict) -> dict:
     """Totals per group for one query. `q`: mode ("bat" | "bowl"), by (one of GROUPS) and any of
     from/to (seasons), team/opp/ground (index), phase (1-3), pos (1-11), style (1 pace, 2 spin),
-    inn (1 | 2), stage (0 league, 1 playoff, 2 final), player (index)."""
+    inn (1 | 2), stage (0 league, 1 playoff, 2 final), player (index).
+
+    [A384] Also: players (a list of indexes, any of them), and by2, a second grouping, which
+    keys each total by the pair (by, by2) instead. "howout" groups dismissals by their kind."""
     bat = q.get("mode", "bat") == "bat"
     by = q.get("by", "player")
+    by2 = q.get("by2")
+    howout = "howout" in (by, by2)
+    players = set(q["players"]) if q.get("players") else None
     kinds = index["kinds"]
     people = index["people"]
     credited = [k not in NOT_BOWLERS for k in kinds]
@@ -186,16 +195,23 @@ def aggregate(index: dict, cols: dict, q: dict) -> dict:
             if q.get("style") and style != q["style"]:
                 continue
 
-            def key(person):
+            def one(g, person):
                 return {"player": person, "season": year, "team": team, "opponent": opp, "ground": ground,
                         "phase": ph[i], "position": pos[person if bat else st[i]], "style": style,
-                        "innings": inn_no, "stage": stage}[by]
+                        "innings": inn_no, "stage": stage, "howout": wk[i] - 1}[g]
+
+            def key(person):
+                return (one(by, person), one(by2, person)) if by2 else one(by, person)
 
             if bat:
                 for person, striker in ((st[i], True), (ns[i], False)):
                     if q.get("player") is not None and person != q["player"]:
                         continue
+                    if players is not None and person not in players:
+                        continue
                     if q.get("pos") and pos[person] != q["pos"]:
+                        continue
+                    if howout and not (wk[i] and dismissal[wk[i] - 1] and who[i] == (1 if striker else 2)):
                         continue
                     a = acc(key(person))
                     a["inns"].add((ii, person))
@@ -214,7 +230,11 @@ def aggregate(index: dict, cols: dict, q: dict) -> dict:
             else:
                 if q.get("player") is not None and bw[i] != q["player"]:
                     continue
+                if players is not None and bw[i] not in players:
+                    continue
                 if q.get("pos") and pos[st[i]] != q["pos"]:
+                    continue
+                if howout and not (wk[i] and credited[wk[i] - 1]):
                     continue
                 a = acc(key(bw[i]))
                 a["inns"].add((ii, bw[i]))

@@ -103,6 +103,33 @@ def test_a_highest_score_not_out_is_marked_and_fifties_and_hundreds_are_per_inni
     assert (r["hs"], r["hs_not"], r["fifties"], r["hundreds"]) == (54, True, 1, 0)
 
 
+# --------------------------------------------------------------------------- [A384] what the charts add
+
+def test_a_second_grouping_keys_each_total_by_the_pair():
+    i, c = tiny([ball(rb=4, phase=1), ball(rb=6, phase=3), ball(st=1, ns=0, rb=1, phase=3)])
+    r = E.aggregate(i, c, {"mode": "bat", "by": "player", "by2": "phase"})
+    # the non-striker of the first ball is at the crease in the powerplay: an innings, no runs
+    assert {k: v["runs"] for k, v in r.items()} == {(0, 1): 4, (0, 3): 6, (1, 3): 1, (1, 1): 0}
+    assert sum(v["runs"] for v in r.values()) == sum(v["runs"] for v in E.aggregate(i, c, {"mode": "bat"}).values())
+
+
+def test_a_list_of_players_keeps_any_of_them_and_no_one_else():
+    i, c = tiny([ball(rb=4), ball(st=1, ns=2, rb=2), ball(st=2, ns=1, rb=1)])
+    assert set(E.aggregate(i, c, {"mode": "bat", "by": "player", "players": [0, 2]})) == {0, 2}
+    assert set(E.aggregate(i, c, {"mode": "bowl", "by": "player", "players": [4]})) == set()
+
+
+def test_how_out_counts_each_dismissal_by_its_kind_and_nothing_else():
+    """Kinds: 1 caught, 2 run out, 3 retired hurt. A run out is the batter's dismissal and not
+    the bowler's wicket; retired hurt is neither; a ball with no dismissal reaches no group."""
+    i, c = tiny([ball(rb=6), ball(kind=1, who=1), ball(st=1, ns=2, kind=2, who=2), ball(st=1, ns=0, kind=3, who=1)])
+    bat = E.aggregate(i, c, {"mode": "bat", "by": "howout"})
+    assert {k: v["outs"] for k, v in bat.items()} == {0: 1, 1: 1}
+    assert E.aggregate(i, c, {"mode": "bat", "by": "player", "by2": "howout"}).keys() == {(0, 0), (2, 1)}
+    bowl = E.aggregate(i, c, {"mode": "bowl", "by": "howout"})
+    assert {k: v["wkts"] for k, v in bowl.items()} == {0: 1}
+
+
 # --------------------------------------------------------------------------- the real file
 
 def test_unfiltered_every_player_is_the_player_pages_player(real):
@@ -151,7 +178,17 @@ QUERIES = [
     {"mode": "bowl", "by": "innings", "opp": 5},
     {"mode": "bat", "by": "stage", "pos": 3},
     {"mode": "bowl", "by": "phase", "stage": 1},
+    # [A384] the chart builder's additions
+    {"mode": "bat", "by": "season", "by2": "player", "players": [2, 40, 500]},
+    {"mode": "bowl", "by": "team", "by2": "phase"},
+    {"mode": "bat", "by": "howout", "players": [7]},
+    {"mode": "bowl", "by": "season", "by2": "howout", "from": 2020},
+    {"mode": "bat", "by": "position", "by2": "style", "team": 1},
 ]
+
+
+def keyed(res: dict) -> dict:
+    return {(f"{k[0]}~{k[1]}" if isinstance(k, tuple) else str(k)): v for k, v in res.items()}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
@@ -176,7 +213,7 @@ console.log(JSON.stringify(qs.map(q => exAggregate(idx, c, q))));
 """
     got = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
     for q, js_res in zip(QUERIES, got):
-        want = {str(k): v for k, v in E.aggregate(index, cols, q).items()}
+        want = keyed(E.aggregate(index, cols, q))
         assert js_res == want, q
         assert want, q                                  # every question has an answer to compare
 

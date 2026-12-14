@@ -149,6 +149,7 @@ def page_body(a) -> str:
                     f"{esc(t)}</button>" for t, _s, q, _n in EXAMPLES)
     box = (f'<div id="exBox" class="ex-box" data-index="{idx_url}" data-data="{data_url}">{form()}'
            f'<div class="ex-chips">{quick}</div><p id="exCount" class="ex-count" aria-live="polite"></p>'
+           '<p class="ex-chart hide" id="exChartRow"><a id="exChart" class="act" href="/almanack/charts">Chart this</a></p>'
            '<div id="exOut"></div></div>')
     examples = "".join(example(index, cols, t, s, q, n) for t, s, q, n in EXAMPLES)
     rules = para("The counting follows the rest of the Almanack: a ball faced is any ball that was not a wide; a "
@@ -159,4 +160,4 @@ def page_body(a) -> str:
     return (section("Ask the archive", intro + box) + section("Worked examples", examples)
             + section("How it counts", rules)
             + '    <p class="hx-pager actions"><a class="go ghost" href="/almanack">The Almanack</a></p>\n'
-            + '    <script src="/static/explorer.js"></script>\n')
+            + '    <script src="/static/explorer.js"></script>\n    <script src="/static/charts.js"></script>\n')

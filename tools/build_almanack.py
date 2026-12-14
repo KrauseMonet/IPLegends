@@ -39,6 +39,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from tools import almanack_auctions as AU
+from tools import almanack_charts as CH
 from tools import almanack_compare as CMP
 from tools import almanack_explorer as EXP
 from tools import almanack_records as R2
@@ -56,6 +57,7 @@ REPLAY = STATIC / "almanack" / "replay.html"
 COMPARE = STATIC / "almanack" / "compare.html"
 COMPARE_JSON = STATIC / "almanack" / "compare.json"
 EXPLORER = STATIC / "almanack" / "explorer.html"
+CHARTS = STATIC / "almanack" / "charts.html"
 
 INDEX_MATCHES = 20      # a player page is indexed from this many matches (Phase 0: 343 players)
 H2H_MIN_BALLS = 12      # a head-to-head row on a PLAYER page needs this many balls between the two
@@ -747,12 +749,45 @@ def jump_bar(body: str) -> tuple[str, str]:
                   + "".join(links) + "</div></nav>\n")
 
 
+# [A384] "Chart this": a link under a section to the chart builder, opened on the chart that
+# section's figures make. Which discipline is the player's is the Almanack's own rule, a wicket
+# counted as twenty runs.
+def chart_links(c: Career) -> dict[str, str]:
+    slug = player_slug(c.name)
+    bat = c.bat["runs"] >= 20 * c.bowl["wickets"]
+    mode, m = ("bat", "runs") if bat else ("bowl", "wkts")
+    words = "runs" if bat else "wickets"
+    link = lambda spec, text: (f'<p class="al-chartit"><a class="act" href="{esc(CH.url({**spec, "players": [slug]}))}">'  # noqa: E731
+                               f"{esc(text)}</a></p>")
+    out = {}
+    # A player named in a side who never batted or bowled has nothing to chart.
+    if (c.bat["runs"] if bat else c.bowl["wickets"]):
+        out["Season by season"] = link({"type": "line", "mode": mode, "by": "season", "m": m}, f"Chart {words} by season")
+        out["Against the field"] = link({"type": "pie", "mode": mode, "by": "phase", "m": m}, f"Chart {words} by phase")
+    how = []
+    if c.bat["outs"]:
+        how.append(link({"type": "pie", "mode": "bat", "by": "howout", "m": "outs"}, "Chart how out"))
+    if c.bowl["wickets"]:
+        how.append(link({"type": "pie", "mode": "bowl", "by": "howout", "m": "wkts"}, "Chart how the wickets fell"))
+    if how:
+        out["Dismissals"] = "".join(how).replace('</p><p class="al-chartit">', " ")
+    return out
+
+
+def with_chart_links(body: str, links: dict[str, str]) -> str:
+    for heading, html in links.items():
+        h = f"<h2>{heading}</h2>"
+        if h in body:
+            body = body.replace(h, h + html, 1)
+    return body
+
+
 def player_page(a: Almanack, c: Career, faced: list, bowled: list) -> str:
     auction = a.auctions.player_section(c.person) if a.auctions is not None else ""
     sections, jump = jump_bar(section("The career", lede(a, c)) + seasons_table(a, c) + auction + batting_table(c)
                               + bowling_table(c) + against_the_field(a, c) + best_of(a, c) + batting_positions(a, c)
                               + dismissals(a, c) + rival_cards(a, c) + head_to_head(a, c, faced, bowled))
-    body = (hero(a, c) + jump + sections
+    body = (hero(a, c) + jump + with_chart_links(sections, chart_links(c))
             + '    <script src="/static/statcard.js"></script>\n'
             + '    <p class="hx-pager actions"><a class="go ghost" href="/almanack/players">All players</a>'
               '<a class="go ghost" href="/almanack">The Almanack</a></p>\n')
@@ -936,29 +971,20 @@ def replay_preview(a: Almanack) -> tuple[str, str]:
     return "", "/almanack/replay"
 
 
-def h2h_preview(a: Almanack) -> str:
-    if a.records is None:
-        return ""
-    big = [r for r in a.records.h2h_all if r[2] >= R2.RIVALRY_MIN_BALLS]
-    if not big:
-        return ""
-    bt, bw, b, r, o = sorted(big, key=lambda r: (-r[2], a.name(r[0])))[0]
-    return (f'<div class="al-pv"><em>The longest rivalry</em><p class="al-pv-line">{esc(a.name(bt))} '
-            f'against {esc(a.name(bw))}</p><div class="al-pv-tiles"><span><b>{b}</b>balls</span>'
-            f'<span><b>{r}</b>runs</span><span><b>{o}</b>out</span></div></div>')
-
-
 def hub_tools(a: Almanack) -> str:
     n_matches = len(a.rec.arch.matches)
     replay, replay_href = replay_preview(a)
-    tools = [(explorer_link(), "Stats explorer", f"{_balls() // 1000}k balls",
+    charts = ""
+    if EXP.E.INDEX.exists() and EXP.E.DATA.exists():
+        charts = CH.preview(*EXP.E.read())
+    tools = [(CH.url(CH.EXAMPLES[0][2]), "Charts", "Draw your own",
+              "Bars, lines, pies and scatters from every ball since 2008, shared as a link or an image.", charts),
+             (explorer_link(), "Stats explorer", f"{_balls() // 1000}k balls",
               "Ask every ball since 2008 anything, by season, team, ground, phase or position.", explorer_preview()),
              (f"/almanack/compare?a={CMP.DEFAULT[0]}&b={CMP.DEFAULT[1]}", "Compare", "Any two players",
               "Two careers side by side, figure by figure, phase by phase and season by season.", compare_preview(a)),
              (replay_href, "Match replays", f"{n_matches:,} matches",
-              "Watch any real match again on the game's scoreboard, then swap a player in.", replay),
-             ("/almanack/head-to-head", "Head to head", "Every batter v bowler",
-              "The balls between any batter and any bowler, and the longest rivalries.", h2h_preview(a))]
+              "Watch any real match again on the game's scoreboard, then swap a player in.", replay)]
     return '<div class="al-tools">' + "".join(
         f'<a class="al-tool" href="{esc(u)}"><i>{esc(n)}</i><b>{esc(t)}</b><span>{esc(d)}</span>{pv}</a>'
         for u, t, n, d, pv in tools) + "</div>"
@@ -978,6 +1004,7 @@ def almanack_page(a: Almanack) -> str:
               ("/almanack/records", "Records", "175*", "Highest scores, best figures, partnerships, chases."),
               ("/almanack/grounds", "Grounds", f"{len(a.records.grounds) if a.records else 36}", "Average scores, chasing, pace and spin."),
               ("/almanack/auctions", "Auctions", f"{len(a.auctions.by_year) if a.auctions else 19}", "What each buy cost, and what he then did."),
+              ("/almanack/head-to-head", "Head to head", "1 v 1", "Any batter against any bowler, and the rivalries."),
               ("/records", "Rated seasons", "99", "The highest-rated seasons on the game's card.")]
     read = [("/articles", "Articles", "6", "Long reads from the ball-by-ball record: the best seasons, the death overs, chasing."),
             ("/guides/ratings", "How we rate", "72-99", "What the 72-99 card means and how each season is measured.")]
@@ -1149,6 +1176,10 @@ def build(a: Almanack) -> dict[pathlib.Path, str]:
                              "Ask the IPL archive anything: runs, strike rate, wickets or economy by season, team, "
                              "opponent, ground, phase, batting position or type of bowling.",
                              "ALMANACK · EXPLORER", "Stats explorer", EXP.page_body(a))
+        out[CHARTS] = page("/almanack/charts", "IPL charts: draw your own from every ball since 2008",
+                           "Draw your own IPL chart: runs, wickets, strike rate or economy by season, phase, team or "
+                           "player, as bars, lines, pies, stacks or a scatter, from every ball since 2008. Share it "
+                           "as a link or an image.", "ALMANACK · CHARTS", "Charts", CH.page_body(a))
     if a.auctions is not None:
         out[STATIC / "almanack" / "auctions.html"] = a.auctions.index_page()
         for y in a.auctions.by_year:

@@ -24,6 +24,7 @@ SITE_ORIGIN = f"https://{SITE_HOST}"
 # opens the profile only for someone who shares a server with it.
 FOUNDER_NAME = "Krause"
 FOUNDER_LINKS = {
+    "LinkedIn": "https://www.linkedin.com/in/koustavmishra/",
     "X": "https://x.com/Kanchan_Monet",
     "Instagram": "https://www.instagram.com/kanchanmonet/",
     "Discord": "https://discord.com/users/494490652902686732",

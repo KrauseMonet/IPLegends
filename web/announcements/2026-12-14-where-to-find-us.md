@@ -11,4 +11,4 @@ The newest post now shows in a slim strip at the top of the home page, the Alman
 
 Fine Leg XI is now on [X](https://x.com/finelegXI) and [Instagram](https://www.instagram.com/finelegxi/). New features are announced there as well as here.
 
-Fine Leg XI is built by me, Krause, on my own. You can find me on [X](https://x.com/Kanchan_Monet), [Instagram](https://www.instagram.com/kanchanmonet/) and [Discord](https://discord.com/users/494490652902686732). Both are now linked in the footer of every page.
+Fine Leg XI is built by me, Krause, on my own. You can find me on [LinkedIn](https://www.linkedin.com/in/koustavmishra/), [X](https://x.com/Kanchan_Monet), [Instagram](https://www.instagram.com/kanchanmonet/) and [Discord](https://discord.com/users/494490652902686732). Both are now linked in the footer of every page.

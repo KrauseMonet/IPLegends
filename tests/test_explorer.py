@@ -130,6 +130,29 @@ def test_how_out_counts_each_dismissal_by_its_kind_and_nothing_else():
     assert {k: v["wkts"] for k, v in bowl.items()} == {0: 1}
 
 
+def test_an_over_range_keeps_both_ends_and_a_band_keeps_its_positions():
+    """[A385] Overs are counted from 1; positions in a band from the first to the last, both kept."""
+    i, c = tiny([ball(rb=1, over=15), ball(rb=2, over=16), ball(rb=4, over=19), ball(st=2, ns=1, rb=6, over=19)])
+    assert E.aggregate(i, c, {"mode": "bat", "by": "player", "of": 17, "ot": 20})[0]["runs"] == 6
+    band = E.aggregate(i, c, {"mode": "bat", "by": "player", "pf": 2, "pt": 3})
+    assert set(band) == {1, 2} and band[2]["runs"] == 6
+    assert set(E.aggregate(i, c, {"mode": "bat", "by": "player", "pf": 1, "pt": 2})) == {0, 1}   # No. 3 left out
+
+
+def test_against_one_player_keeps_only_the_balls_between_them():
+    i, c = tiny([ball(rb=4, bw=3), ball(rb=6, bw=4), ball(st=1, ns=0, rb=1, bw=4)])
+    assert E.aggregate(i, c, {"mode": "bat", "by": "player", "vs": 4})[0]["runs"] == 6
+    assert set(E.aggregate(i, c, {"mode": "bowl", "by": "player", "vs": 1})) == {4}
+
+
+def test_a_batters_team_runs_are_his_sides_runs_in_the_innings_he_batted():
+    """Extras count to the side; a batter's share is his runs over them, on the balls the filters keep."""
+    i, c = tiny([ball(rb=4), ball(other=2), ball(st=1, ns=0, rb=2), ball(wd=1)])
+    r = E.aggregate(i, c, {"mode": "bat", "by": "player"})
+    assert r[0]["team_runs"] == r[1]["team_runs"] == 4 + 2 + 2 + 1
+    assert E.aggregate(i, c, {"mode": "bat", "by": "player", "vs": 3})[0]["team_runs"] == 9   # all bowled by P3
+
+
 # --------------------------------------------------------------------------- the real file
 
 def test_unfiltered_every_player_is_the_player_pages_player(real):
@@ -184,6 +207,11 @@ QUERIES = [
     {"mode": "bat", "by": "howout", "players": [7]},
     {"mode": "bowl", "by": "season", "by2": "howout", "from": 2020},
     {"mode": "bat", "by": "position", "by2": "style", "team": 1},
+    # [A385] over range, position band, one opponent
+    {"mode": "bat", "by": "player", "of": 17, "ot": 20, "from": 2020},
+    {"mode": "bowl", "by": "season", "pf": 4, "pt": 7},
+    {"mode": "bat", "by": "player", "vs": 37},
+    {"mode": "bowl", "by": "player", "vs": 2, "by2": "phase"},
 ]
 
 

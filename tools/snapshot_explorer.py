@@ -148,12 +148,19 @@ def aggregate(index: dict, cols: dict, q: dict) -> dict:
     inn (1 | 2), stage (0 league, 1 playoff, 2 final), player (index).
 
     [A384] Also: players (a list of indexes, any of them), and by2, a second grouping, which
-    keys each total by the pair (by, by2) instead. "howout" groups dismissals by their kind."""
+    keys each total by the pair (by, by2) instead. "howout" groups dismissals by their kind.
+
+    [A385] Also: of/ot, an over range (1-20, both ends kept); pf/pt, a band of batting positions;
+    vs (index), only the balls against one player (bowled by him for a batter, faced by him for a
+    bowler). A batter's total carries team_runs: everything his side scored, on the balls these
+    filters keep, in the innings he reached the crease, for his share of the team's runs."""
     bat = q.get("mode", "bat") == "bat"
     by = q.get("by", "player")
     by2 = q.get("by2")
     howout = "howout" in (by, by2)
     players = set(q["players"]) if q.get("players") else None
+    vs = q.get("vs")
+    inn_team: dict[int, int] = defaultdict(int)
     kinds = index["kinds"]
     people = index["people"]
     credited = [k not in NOT_BOWLERS for k in kinds]
@@ -194,6 +201,11 @@ def aggregate(index: dict, cols: dict, q: dict) -> dict:
             style = people[bw[i]][2]
             if q.get("style") and style != q["style"]:
                 continue
+            if q.get("of") and over[i] + 1 < q["of"] or q.get("ot") and over[i] + 1 > q["ot"]:
+                continue
+            if vs is not None and (bw[i] if bat else st[i]) != vs:
+                continue
+            inn_team[ii] += rb[i] + wd[i] + nb[i] + cols["other"][i]
 
             def one(g, person):
                 return {"player": person, "season": year, "team": team, "opponent": opp, "ground": ground,
@@ -210,6 +222,8 @@ def aggregate(index: dict, cols: dict, q: dict) -> dict:
                     if players is not None and person not in players:
                         continue
                     if q.get("pos") and pos[person] != q["pos"]:
+                        continue
+                    if q.get("pf") and not q["pf"] <= pos[person] <= (q.get("pt") or 11):
                         continue
                     if howout and not (wk[i] and dismissal[wk[i] - 1] and who[i] == (1 if striker else 2)):
                         continue
@@ -234,6 +248,8 @@ def aggregate(index: dict, cols: dict, q: dict) -> dict:
                     continue
                 if q.get("pos") and pos[st[i]] != q["pos"]:
                     continue
+                if q.get("pf") and not q["pf"] <= pos[st[i]] <= (q.get("pt") or 11):
+                    continue
                 if howout and not (wk[i] and credited[wk[i] - 1]):
                     continue
                 a = acc(key(bw[i]))
@@ -248,6 +264,8 @@ def aggregate(index: dict, cols: dict, q: dict) -> dict:
                 if wk[i] and credited[wk[i] - 1]:
                     a["wkts"] += 1
                     a["wk_inn"][(ii, bw[i])] += 1
+    for v in out.values():
+        v["team_runs"] = sum(inn_team[ii] for ii, _p in v["inns"])
     return {k: finish(v, bat) for k, v in out.items()}
 
 
@@ -258,7 +276,8 @@ def finish(a: dict, bat: bool) -> dict:
         best = max(scores, default=(0, False))
         return dict(inns=len(a["inns"]), runs=a["runs"], balls=a["balls"], outs=a["outs"], fours=a["fours"],
                     sixes=a["sixes"], dots=a["dots"], fifties=sum(50 <= r < 100 for r, _ in scores),
-                    hundreds=sum(r >= 100 for r, _ in scores), hs=best[0], hs_not=best[1] and best[0] > 0)
+                    hundreds=sum(r >= 100 for r, _ in scores), hs=best[0], hs_not=best[1] and best[0] > 0,
+                    team_runs=a["team_runs"])
     figs = [(a["wk_inn"].get(k, 0), r) for k, r in a["run_inn"].items()]
     best = max(figs, key=lambda f: (f[0], -f[1]), default=(0, 0))
     return dict(inns=len(a["inns"]), balls=a["balls"], runs=a["conceded"], wkts=a["wkts"], dots=a["dots"],

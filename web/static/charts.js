@@ -7,17 +7,23 @@
 // a pie only for a total that adds up, split into parts of the whole, at most eight; a line only
 // along an order; a split only into series a colour can name.
 
-const CH_TYPES = [['bar', 'Bars'], ['line', 'Line'], ['pie', 'Pie'], ['stacked', 'Stacked'], ['scatter', 'Scatter']];
+const CH_TYPES = [['bar', 'Bars'], ['line', 'Line'], ['pie', 'Pie'], ['stacked', 'Stacked'], ['scatter', 'Scatter'],
+  ['strip', 'Dot strip'], ['heatmap', 'Heatmap']];
 const CH_ORDERED = ['season', 'position', 'phase', 'innings', 'stage'];
 const CH_ADDITIVE = {bat: ['runs', 'balls', 'outs', 'fours', 'sixes'], bowl: ['runs', 'balls', 'wkts', 'sixes']};
 const CH_MAX_PARTS = 8;                 // a pie's slices, a stack's parts, a chart's series
 const CH_MAX_PLAYERS = 8;
-const CH_TOP = 12, CH_TOP_MAX = 25, CH_POINTS = 200;
+const CH_TOP = 12, CH_TOP_MAX = 25, CH_POINTS = 200, CH_STRIP = 400, CH_HEAT_COLS = 20;
+// A heatmap cell from a handful of balls would set the whole colour range on its own, so a cell
+// is only shaded with at least this many (the rest show a dash, and still sit in the table).
+const CH_HEAT_MIN = 30;
 const CH_PLAYER_MIN = 60;               // the explorer's own floor for a player row
 // The dataviz reference palette's dark steps, validated against the site's panel (#0d1c3a):
 // worst adjacent colour-blind separation 10.1, every slot over 3:1.
 const CH_PALETTE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 const CH_OTHER = '#7c89a3';             // 4.8:1 on the panel
+// [A385] A heatmap's one-hue ramp, the dataviz reference's blue, dark (low) to light (high).
+const CH_RAMP = ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'];
 const CH_T = {panel: '#0d1c3a', ink: '#f3f6fb', ink2: '#aebedb', ink3: '#8392b0', grid: '#22314f'};
 const CH_FONT = 'Archivo, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
@@ -26,11 +32,22 @@ const CH_FONT = 'Archivo, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, s
 const CH_MEASURES = {
   bat: [['runs', 'Runs'], ['balls', 'Balls faced'], ['sr', 'Strike rate'], ['avg', 'Average'], ['outs', 'Dismissals'],
         ['fours', 'Fours'], ['sixes', 'Sixes'], ['dotp', 'Dot ball %'], ['bdry', 'Runs in boundaries %'],
-        ['fifties', 'Fifties'], ['hundreds', 'Hundreds'], ['inns', 'Innings']],
+        ['fifties', 'Fifties'], ['hundreds', 'Hundreds'], ['inns', 'Innings'], ['bdryb', 'Boundary %'],
+        ['bpb', 'Balls per boundary'], ['bp6', 'Balls per six'], ['share', 'Share of team runs %']],
   bowl: [['wkts', 'Wickets'], ['runs', 'Runs conceded'], ['balls', 'Balls bowled'], ['econ', 'Economy'],
          ['avg', 'Average'], ['sr', 'Strike rate'], ['dotp', 'Dot ball %'], ['sixes', 'Sixes conceded'],
-         ['w4', 'Four-wicket hauls'], ['inns', 'Innings']],
+         ['w4', 'Four-wicket hauls'], ['inns', 'Innings'], ['bdryb', 'Boundary %'], ['bpb', 'Balls per boundary']],
 };
+// [A385] Measures the charts add to the explorer's columns, and which are better low.
+const CH_EXTRA = {
+  bat: [['bpb', 'Balls per boundary', r => (r.fours + r.sixes) ? r.balls / (r.fours + r.sixes) : null, 1],
+        ['bdryb', 'Boundary %', r => r.balls ? 100 * (r.fours + r.sixes) / r.balls : null, 1],
+        ['bp6', 'Balls per six', r => r.sixes ? r.balls / r.sixes : null, 1],
+        ['share', 'Share of team runs %', r => r.team_runs ? 100 * r.runs / r.team_runs : null, 1]],
+  bowl: [['bdryb', 'Boundary %', r => r.balls ? 100 * (r.fours + r.sixes) / r.balls : null, 1],
+         ['bpb', 'Balls per boundary', r => (r.fours + r.sixes) ? r.balls / (r.fours + r.sixes) : null, 1]],
+};
+const CH_LOW = {bat: ['bpb', 'bp6'], bowl: ['econ', 'avg', 'sr', 'bdryb']};
 const CH_GROUPS = [['season', 'Season'], ['player', 'Player'], ['team', 'Team'], ['opponent', 'Opponent'],
   ['ground', 'Ground'], ['phase', 'Phase'], ['position', 'Batting position'], ['style', 'Pace or spin'],
   ['innings', 'Innings'], ['stage', 'Stage'], ['howout', 'How out']];
@@ -38,13 +55,13 @@ const CH_GROUPS = [['season', 'Season'], ['player', 'Player'], ['team', 'Team'],
 const CH_SPLITS = ['player', 'team', 'opponent', 'phase', 'position', 'style', 'innings', 'stage', 'howout'];
 // A pie or a stack's parts, likewise: nineteen seasons or forty grounds cannot be read as slices.
 const CH_PARTS = CH_SPLITS;
-const CH_FIELDS = ['type', 'mode', 'by', 'by2', 'm', 'x', 'players', 'from', 'to', 'team', 'opp', 'ground',
-  'phase', 'pos', 'style', 'inn', 'stage', 'min', 'top', 'title'];
-const CH_NUM = ['from', 'to', 'phase', 'pos', 'style', 'inn', 'stage', 'min', 'top'];
+const CH_FIELDS = ['type', 'mode', 'by', 'by2', 'm', 'x', 'cum', 'players', 'vs', 'from', 'to', 'team', 'opp', 'ground',
+  'phase', 'of', 'ot', 'pf', 'pt', 'style', 'inn', 'stage', 'min', 'top', 'title'];
+const CH_NUM = ['from', 'to', 'phase', 'of', 'ot', 'pf', 'pt', 'pos', 'style', 'inn', 'stage', 'min', 'top', 'cum'];
 
 function chCol(mode, key){
   const cols = mode === 'bowl' ? EX_BOWL_COLS : EX_BAT_COLS;
-  return cols.find(c => c[0] === key);
+  return cols.find(c => c[0] === key) || CH_EXTRA[mode].find(c => c[0] === key);
 }
 function chMeasureLabel(mode, key){
   const m = (CH_MEASURES[mode] || []).find(x => x[0] === key);
@@ -55,7 +72,7 @@ function chGroupLabel(g, mode){
   const x = CH_GROUPS.find(y => y[0] === g);
   return x ? x[1] : g;
 }
-function chLowBetter(mode, key){ return exLowFirst(mode !== 'bowl', key); }
+function chLowBetter(mode, key){ return CH_LOW[mode].includes(key); }
 function chAdditive(mode, key){ return (CH_ADDITIVE[mode] || []).includes(key); }
 
 // ------------------------------------------------------------------ the rules
@@ -69,13 +86,17 @@ function chRefusal(s){
   if (!measures.includes(s.m)) return {msg: 'Pick something to measure.', fix: {m: measures[0]}};
   if (!CH_GROUPS.some(g => g[0] === s.by)) return {msg: 'Pick what to show the figures by.', fix: {by: 'season'}};
   if (s.by2 && s.by2 === s.by) return {msg: 'Split by something other than what the chart is already by.', fix: {by2: ''}};
-  if (s.by2 && !CH_SPLITS.includes(s.by2))
+  if (s.by2 && !CH_SPLITS.includes(s.by2) && !(s.type === 'heatmap' && s.by2 === 'season'))
     return {msg: `There are too many ${chGroupLabel(s.by2, mode).toLowerCase()}s to tell apart by colour. Put them along the bottom instead.`,
             fix: {by: s.by2, by2: ''}};
   if ((s.players || []).length > CH_MAX_PLAYERS)
     return {msg: `A chart can follow at most ${CH_MAX_PLAYERS} players.`, fix: {players: s.players.slice(0, CH_MAX_PLAYERS)}};
   if (s.by2 === 'player' && !(s.players || []).length)
     return {msg: 'Pick the players to split by, up to eight.', fix: {by2: ''}};
+  if (s.of && s.ot && s.of > s.ot) return {msg: 'The first over comes after the last.', fix: {of: s.ot, ot: s.of}};
+  if (s.pf && s.pt && s.pf > s.pt) return {msg: 'The first batting position comes after the last.', fix: {pf: s.pt, pt: s.pf}};
+  if (s.m === 'share' && s.by !== 'player' && s.by2 !== 'player')
+    return {msg: 'Share of team runs is a player\'s own figure: show it by player, or split by player.', fix: {by: 'player', by2: ''}};
   const how = s.by === 'howout' || s.by2 === 'howout';
   if (how && s.m !== (mode === 'bowl' ? 'wkts' : 'outs'))
     return {msg: `How out counts ${what}, so it can only show ${what}.`, fix: {m: mode === 'bowl' ? 'wkts' : 'outs'}};
@@ -91,6 +112,13 @@ function chRefusal(s){
               fix: {type: CH_ORDERED.includes(s.by) ? 'line' : 'bar'}};
   }
   if (s.type === 'stacked' && !s.by2) return {msg: 'A stack needs something to split each bar by.', fix: {type: 'bar'}};
+  if (s.type === 'heatmap' && !s.by2) return {msg: 'A heatmap needs a second grouping across the top.', fix: {by2: s.by === 'phase' ? 'style' : 'phase'}};
+  if (s.type === 'strip'){
+    if (s.by2) return {msg: 'A dot strip shows one set of dots. Remove the split.', fix: {by2: ''}};
+    if (how) return {msg: 'How out has too few parts for a strip. Try a pie.', fix: {type: 'pie'}};
+  }
+  if (s.cum && (s.type !== 'line' || !chAdditive(mode, s.m)))
+    return {msg: 'A running total needs a line of a total that adds up, like runs or wickets.', fix: {cum: 0}};
   if (s.type === 'line' && !CH_ORDERED.includes(s.by))
     return {msg: 'A line needs an order along the bottom: season, batting position, phase, innings or stage.', fix: {type: 'bar'}};
   if (s.type === 'scatter'){
@@ -113,6 +141,9 @@ function chFromUrl(search){
     const v = p.get(f);
     s[f] = f === 'players' ? v.split(',').filter(Boolean) : CH_NUM.includes(f) ? Number(v) : v;
   }
+  // [A385] An older link names one batting position; it is a band of one.
+  if (p.get('pos') && !s.pf){ s.pf = s.pt = Number(p.get('pos')); }
+  if (!s.cum) delete s.cum;
   s.type = s.type || 'bar'; s.mode = s.mode === 'bowl' ? 'bowl' : 'bat';
   s.by = s.by || 'season'; s.m = s.m || (s.mode === 'bowl' ? 'wkts' : 'runs');
   if (s.title) s.title = s.title.slice(0, 80);
@@ -132,7 +163,7 @@ function chToUrl(s){
 // The explorer question the chart asks: names to indexes. {q} or {msg} when a name is unknown.
 function chQuery(s, idx){
   const q = {mode: s.mode, by: s.by, by2: s.by2 || null};
-  for (const f of ['from', 'to', 'phase', 'pos', 'style', 'inn', 'stage']) q[f] = s[f] ?? null;
+  for (const f of ['from', 'to', 'phase', 'of', 'ot', 'pf', 'pt', 'style', 'inn', 'stage']) q[f] = s[f] ?? null;
   const bySlug = (list, slugOf, v, what) => {
     const i = list.findIndex(x => slugOf(x) === v);
     return i < 0 ? {err: `No ${what} called “${v}” in the archive.`} : {i};
@@ -150,8 +181,14 @@ function chQuery(s, idx){
     if (r.err) return {msg: r.err};
     ids.push(r.i);
   }
-  // A scatter marks its players instead of keeping only them.
-  q.players = s.type === 'scatter' ? null : ids;
+  q.vs = null;
+  if (s.vs){
+    const r = bySlug(idx.people, p => p[1], s.vs, 'player');
+    if (r.err) return {msg: r.err};
+    q.vs = r.i;
+  }
+  // A scatter or a strip marks its players instead of keeping only them.
+  q.players = s.type === 'scatter' || s.type === 'strip' ? null : ids;
   return {q, ids};
 }
 
@@ -206,9 +243,28 @@ function chValue(mode, m, r){
 function chSum(a, b){
   if (!a) return {...b};
   const o = {...a};
-  for (const k of ['inns', 'runs', 'balls', 'outs', 'fours', 'sixes', 'dots', 'wkts', 'fifties', 'hundreds', 'w4'])
+  for (const k of ['inns', 'runs', 'balls', 'outs', 'fours', 'sixes', 'dots', 'wkts', 'fifties', 'hundreds', 'w4', 'team_runs'])
     if (k in b) o[k] = (o[k] || 0) + b[k];
   return o;
+}
+
+// [A385] The figure a reference line marks, over every group that qualifies (not only those
+// shown): for a rate the league's own figure, worked out from the summed counts ("Overall"); for a
+// count the mean group ("Average"). Null when nothing qualifies.
+function chRef(mode, m, raws){
+  if (!raws.length) return null;
+  if (chCol(mode, m)[3]){
+    const v = chValue(mode, m, raws.reduce((t, r) => chSum(t, r), null));
+    return v === null ? null : {label: 'Overall', value: v, places: chCol(mode, m)[3]};
+  }
+  const vals = raws.map(r => chValue(mode, m, r)).filter(v => v !== null);
+  return vals.length ? {label: 'Average', value: vals.reduce((t, v) => t + v, 0) / vals.length, places: 1} : null;
+}
+
+// A running total along a line: nothing until the first value, then carried through a gap.
+function chCumulative(values){
+  let run = null;
+  return values.map(v => { if (v !== null) run = (run || 0) + v; return run; });
 }
 
 // The model a chart is drawn from: categories along one axis, series of values, or points.
@@ -226,17 +282,21 @@ function chModel(s, idx, c, opts = {}){
                 places: chCol(mode, s.m)[3], min, note: ''};
   const order = (a, b) => chDomainRank(s.by, a) - chDomainRank(s.by, b);
 
-  if (s.type === 'scatter'){
+  if (s.type === 'scatter' || s.type === 'strip'){
     const res = exAggregate(idx, c, {...q, by2: null});
-    let pts = Object.entries(res).filter(([, r]) => r.balls >= min)
-      .map(([k, r]) => ({key: Number(k), label: chText(s.by, Number(k), idx), x: chValue(mode, s.x, r),
+    const xm = s.type === 'strip' ? s.m : s.x;
+    const quali = Object.entries(res).filter(([, r]) => r.balls >= min);
+    let pts = quali
+      .map(([k, r]) => ({key: Number(k), label: chText(s.by, Number(k), idx), x: chValue(mode, xm, r),
                          y: chValue(mode, s.m, r), balls: r.balls, mark: s.by === 'player' && ids.includes(Number(k))}))
       .filter(p => p.x !== null && p.y !== null);
-    const all = pts.length;
+    const all = pts.length, cap = s.type === 'strip' ? CH_STRIP : CH_POINTS;
     pts.sort((a, b) => b.balls - a.balls || a.key - b.key);
-    pts = pts.slice(0, CH_POINTS);
+    pts = pts.slice(0, cap);
     if (all > pts.length) base.note = `The ${pts.length} with the most balls of ${all}.`;
-    return {...base, xMeasure: chMeasureLabel(mode, s.x), xPlaces: chCol(mode, s.x)[3], points: pts};
+    const raws = quali.map(([, r]) => r);
+    return {...base, xMeasure: chMeasureLabel(mode, xm), xPlaces: chCol(mode, xm)[3], points: pts,
+            refX: chRef(mode, xm, raws), refY: s.type === 'scatter' ? chRef(mode, s.m, raws) : null};
   }
 
   const whole = exAggregate(idx, c, {...q, by2: null});
@@ -245,6 +305,7 @@ function chModel(s, idx, c, opts = {}){
   if (!s.by2){
     let rows = cats.map(k => ({key: k, label: chText(s.by, k, idx), value: chValue(mode, s.m, whole[k]), raw: whole[k]}))
       .filter(r => r.value !== null);
+    const ref = s.type === 'bar' ? chRef(mode, s.m, rows.map(r => r.raw)) : null;
     if (s.type === 'pie'){
       rows = rows.filter(r => r.value > 0).sort((a, b) => b.value - a.value || order(a.key, b.key));
       if (rows.length > CH_MAX_PARTS){
@@ -262,8 +323,10 @@ function chModel(s, idx, c, opts = {}){
     }
     const parts = rows.filter(r => !r.other).map(r => r.key);
     const named = s.type === 'pie' ? chColours(s.by, parts, ctx) : parts.map(() => CH_PALETTE[0]);
-    return {...base, cats: rows.map(r => ({key: r.key, label: r.label})),
-            series: [{key: 'all', label: base.measure, colour: CH_PALETTE[0], values: rows.map(r => r.value),
+    let values = rows.map(r => r.value);
+    if (s.cum) values = chCumulative(values);
+    return {...base, ref, cats: rows.map(r => ({key: r.key, label: r.label})),
+            series: [{key: 'all', label: base.measure, colour: CH_PALETTE[0], values,
                       colours: rows.map(r => r.other ? CH_OTHER : named[parts.indexOf(r.key)])}]};
   }
 
@@ -288,6 +351,25 @@ function chModel(s, idx, c, opts = {}){
   if (s.by2 === 'player') keys = ids.filter(i => seriesTotal.has(i));
   else keys.sort((a, b) => chDomainRank(s.by2, a) - chDomainRank(s.by2, b));
   let other = null;
+  if (s.type === 'heatmap'){
+    // An unknown phase or bowling type is a gap in the record, not a part of it: six innings of
+    // unknown length, a bowler with no recorded style. A heatmap leaves it out.
+    const known = (g, k) => !((g === 'phase' || g === 'style') && Number(k) === 0);
+    keys = keys.filter(k => known(s.by2, k));
+    cats = cats.filter(k => known(s.by, k));
+    // A heatmap names its columns in words, not colours, so it keeps them all, to a width that fits.
+    if (keys.length > CH_HEAT_COLS){
+      const keep = new Set([...keys].sort((a, b) => (seriesTotal.get(b).balls - seriesTotal.get(a).balls) || a - b).slice(0, CH_HEAT_COLS));
+      keys = keys.filter(k => keep.has(k));
+      base.note = (base.note ? base.note + ' ' : '') + `The ${CH_HEAT_COLS} with the most balls.`;
+    }
+    const cell = (a, b) => { const r = cells.get(`${a}~${b}`); return r && r.balls >= CH_HEAT_MIN ? chValue(mode, s.m, r) : null; };
+    const cols = cats.map(a => keys.map(b => cell(a, b)));
+    const all = cols.flat().filter(v => v !== null);
+    return {...base, cats: cats.map(k => ({key: k, label: chText(s.by, k, idx)})),
+            series: keys.map((b, n) => ({key: b, label: chText(s.by2, b, idx), colour: null, values: cols.map(r => r[n])})),
+            lo: all.length ? Math.min(...all) : 0, hi: all.length ? Math.max(...all) : 0, low};
+  }
   if (keys.length > CH_MAX_PARTS){
     const big = [...keys].sort((a, b) => (seriesTotal.get(b).balls - seriesTotal.get(a).balls) || a - b);
     if (chAdditive(mode, s.m)){
@@ -310,6 +392,7 @@ function chModel(s, idx, c, opts = {}){
     })}));
   if (other) series.push({key: 'other', label: `Other (${other.length})`, colour: CH_OTHER,
     values: cats.map(a => other.reduce((t, b) => t + (chValue(mode, s.m, cells.get(`${a}~${b}`)) || 0), 0))});
+  if (s.cum) for (const x of series) x.values = chCumulative(x.values);
   return {...base, cats: cats.map(k => ({key: k, label: chText(s.by, k, idx)})), series};
 }
 
@@ -337,6 +420,13 @@ function chTick(v){
 }
 function chEsc(t){ return String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function chClip(t, n){ t = String(t); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+
+// [A385] A reference line: 1.5px, dashed 6/4, in the secondary text colour, ending in its name
+// and number (the dataviz skill's spec). Its words are the line's, never a series colour.
+function chRefLine(x1, y1, x2, y2){
+  return `<line x1="${x1.toFixed(1)}" x2="${x2.toFixed(1)}" y1="${y1.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${CH_T.ink2}" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+}
+function chRefText(ref){ return `${ref.label} ${chFmt(ref.value, ref.places)}`; }
 
 // ------------------------------------------------------------------ drawing
 
@@ -372,6 +462,8 @@ function chSvg(model, W = 900, H = 520){
   let body;
   if (model.type === 'pie') body = chPie(model, W, H);
   else if (model.type === 'scatter') body = chScatter(model, W, H);
+  else if (model.type === 'strip') body = chStrip(model, W, H);
+  else if (model.type === 'heatmap') body = chHeatmap(model, W, H);
   else if (model.type === 'line') body = chLine(model, W, H);
   else body = chBars(model, W, H);
   return head + bg + body + '</svg>';
@@ -394,7 +486,8 @@ function chBars(model, W, H){
   if (!n) return chEmpty(W, H);
   const leg = chLegend(ser, 20, 26, W);
   const longNames = !CH_ORDERED.includes(model.by);
-  const vals = ser.flatMap(s => s.values).filter(v => v !== null);
+  const ref = ser.length === 1 && model.ref ? model.ref : null;
+  const vals = ser.flatMap(s => s.values).filter(v => v !== null).concat(ref ? [ref.value] : []);
   const totals = model.cats.map((_, i) => ser.reduce((t, s) => t + (s.values[i] || 0), 0));
   const max = stacked ? Math.max(0, ...totals) : Math.max(0, ...vals);
   const min = stacked ? 0 : Math.min(0, ...vals);
@@ -433,6 +526,8 @@ function chBars(model, W, H){
       });
       if (stacked) out += `<text x="${X(run) + 6}" y="${cy + thick / 2 + 4}" fill="${CH_T.ink}" font-size="12">${chFmt(run, model.places)}</text>`;
     });
+    if (ref) out += chRefLine(X(ref.value), y1 - 4, X(ref.value), y0)
+      + `<text x="${X(ref.value)}" y="${y0 + 34}" text-anchor="middle" fill="${CH_T.ink2}" font-size="12" font-weight="600">${chEsc(chRefText(ref))}</text>`;
     return out;
   }
   // Columns: the order along the bottom.
@@ -459,6 +554,8 @@ function chBars(model, W, H){
       }
     });
   });
+  if (ref) out += chRefLine(x0, ax.Y(ref.value), x1, ax.Y(ref.value))
+    + `<text x="${x1}" y="${ax.Y(ref.value) - 6}" text-anchor="end" fill="${CH_T.ink2}" font-size="12" font-weight="600">${chEsc(chRefText(ref))}</text>`;
   return out;
 }
 
@@ -490,11 +587,17 @@ function chLine(model, W, H){
       out += `<circle cx="${X(i).toFixed(1)}" cy="${ax.Y(v).toFixed(1)}" r="4" fill="${s.colour}" stroke="${CH_T.panel}" stroke-width="2" `
         + `data-tip="${chEsc(`${model.cats[i].label}${ser.length > 1 ? ' · ' + s.label : ''}: ${chFmt(v, model.places)} ${model.measure.toLowerCase()}`)}"/>`;
     });
-    if (ends){
-      const last = s.values.map((v, i) => [v, i]).filter(([v]) => v !== null).pop();
-      if (last) out += `<text x="${X(last[1]) + 10}" y="${ax.Y(last[0]) + 4}" fill="${CH_T.ink}" font-size="12">${chEsc(chClip(ser.length > 1 ? s.label : chFmt(last[0], model.places), 16))}</text>`;
-    }
   });
+  // End labels, where they sit well apart; two that would collide are left to the legend.
+  if (ends){
+    const lab = ser.map(s => { const last = s.values.map((v, i) => [v, i]).filter(([v]) => v !== null).pop();
+      return last ? {y: ax.Y(last[0]), x: X(last[1]), t: chClip(ser.length > 1 ? s.label : chFmt(last[0], model.places), 16)} : null; })
+      .filter(Boolean).sort((a, b) => a.y - b.y);
+    lab.forEach((l, i) => {
+      if ((i > 0 && l.y - lab[i - 1].y < 14) || (i < lab.length - 1 && lab[i + 1].y - l.y < 14)) return;
+      out += `<text x="${l.x + 10}" y="${l.y + 4}" fill="${CH_T.ink}" font-size="12">${chEsc(l.t)}</text>`;
+    });
+  }
   return out;
 }
 
@@ -538,7 +641,8 @@ function chPie(model, W, H){
 function chScatter(model, W, H){
   const pts = model.points;
   if (!pts.length) return chEmpty(W, H);
-  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const xs = pts.map(p => p.x).concat(model.refX ? [model.refX.value] : []);
+  const ys = pts.map(p => p.y).concat(model.refY ? [model.refY.value] : []);
   const pad = (lo, hi) => { const d = (hi - lo) || 1; return [lo - d * 0.05, hi + d * 0.05]; };
   const tx = chTicks(...pad(Math.min(...xs), Math.max(...xs))), ty = chTicks(...pad(Math.min(...ys), Math.max(...ys)));
   const x0 = 64, x1 = W - 30, y1 = 52, y0 = H - 56;
@@ -555,9 +659,106 @@ function chScatter(model, W, H){
     return `<circle cx="${X(p.x).toFixed(1)}" cy="${ax.Y(p.y).toFixed(1)}" r="${p.mark ? 6 : 4}" fill="${c}" stroke="${CH_T.panel}" stroke-width="2" `
       + `data-tip="${chEsc(`${p.label}: ${chFmt(p.x, model.xPlaces)} ${model.xMeasure.toLowerCase()}, ${chFmt(p.y, model.places)} ${model.measure.toLowerCase()}`)}"/>`;
   };
+  // League figures as dashed lines, and the four corners they make named in words.
+  if (model.refX) out += chRefLine(X(model.refX.value), y1, X(model.refX.value), y0)
+    + `<text x="${X(model.refX.value) + 6}" y="${y1 + 12}" fill="${CH_T.ink2}" font-size="12" font-weight="600">${chEsc(chRefText(model.refX))}</text>`;
+  if (model.refY) out += chRefLine(x0, ax.Y(model.refY.value), x1, ax.Y(model.refY.value))
+    + `<text x="${x1}" y="${ax.Y(model.refY.value) - 6}" text-anchor="end" fill="${CH_T.ink2}" font-size="12" font-weight="600">${chEsc(chRefText(model.refY))}</text>`;
+  if (model.refX && model.refY){
+    const yw = model.measure.toLowerCase(), xw = model.xMeasure.toLowerCase();
+    for (const [tx, ty, anchor, hy, hx] of [[x1 - 8, y1 + 30, 'end', 'Higher', 'higher'], [x0 + 8, y1 + 30, 'start', 'Higher', 'lower'],
+                                            [x1 - 8, y0 - 10, 'end', 'Lower', 'higher'], [x0 + 8, y0 - 10, 'start', 'Lower', 'lower']])
+      out += `<text x="${tx}" y="${ty}" text-anchor="${anchor}" fill="${CH_T.ink3}" font-size="11">${chEsc(`${hy} ${yw}, ${hx} ${xw}`)}</text>`;
+  }
   out += pts.filter(p => !p.mark).map(draw).join('') + pts.filter(p => p.mark).map(draw).join('');
-  for (const p of pts) if (named.has(p.key))
-    out += `<text x="${X(p.x) + 8}" y="${ax.Y(p.y) - 8}" fill="${CH_T.ink}" font-size="12">${chEsc(chClip(p.label, 20))}</text>`;
+  for (const p of pts) if (named.has(p.key)){
+    // A name that would run off the right edge sits on the dot's left instead.
+    const t = chClip(p.label, 20), left = X(p.x) + 8 + t.length * 6.6 > W - 4;
+    out += `<text x="${X(p.x) + (left ? -8 : 8)}" y="${ax.Y(p.y) - 8}" text-anchor="${left ? 'end' : 'start'}" fill="${CH_T.ink}" font-size="12">${chEsc(t)}</text>`;
+  }
+  return out;
+}
+
+// [A385] A dot strip: every group as a dot along one measure, packed so none hides another.
+function chSwarm(xs, r, band){
+  const order = xs.map((x, i) => i).sort((a, b) => xs[a] - xs[b]);
+  const placed = [], ys = new Array(xs.length).fill(0), d = 2 * r + 1;
+  for (const i of order){
+    let y = 0;
+    for (let k = 0; k < 200; k++){
+      y = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * d;
+      if (!placed.some(j => Math.abs(xs[j] - xs[i]) < d && Math.abs(ys[j] - y) < d)) break;
+    }
+    ys[i] = Math.max(-band, Math.min(band, y));
+    placed.push(i);
+  }
+  return ys;
+}
+
+function chStrip(model, W, H){
+  const pts = model.points;
+  if (!pts.length) return chEmpty(W, H);
+  const vals = pts.map(p => p.x).concat(model.refX ? [model.refX.value] : []);
+  const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || 1) * 0.04;
+  const t = chTicks(lo - pad, hi + pad), x0 = 28, x1 = W - 28, y1 = 46, y0 = H - 50, mid = (y1 + y0) / 2;
+  const X = v => x0 + (v - t[0]) / (t[t.length - 1] - t[0]) * (x1 - x0);
+  let out = `<line x1="${x0}" x2="${x1}" y1="${y0}" y2="${y0}" stroke="${CH_T.grid}"/>`;
+  for (const v of t) out += `<text x="${X(v)}" y="${y0 + 18}" text-anchor="middle" fill="${CH_T.ink3}" font-size="12">${chTick(v)}</text>`;
+  out += `<text x="${x1}" y="${y0 + 40}" text-anchor="end" fill="${CH_T.ink2}" font-size="13" font-weight="600">${chEsc(model.measure)}</text>`;
+  const ys = chSwarm(pts.map(p => X(p.x)), 4, (y0 - y1) / 2 - 10);
+  if (model.refX) out += chRefLine(X(model.refX.value), y1 - 6, X(model.refX.value), y0)
+    + `<text x="${X(model.refX.value)}" y="${y1 - 12}" text-anchor="middle" fill="${CH_T.ink2}" font-size="12" font-weight="600">${chEsc(chRefText(model.refX))}</text>`;
+  const dot = (p, i) => `<circle cx="${X(p.x).toFixed(1)}" cy="${(mid + ys[i]).toFixed(1)}" r="${p.mark ? 6 : 4}" fill="${p.mark ? CH_PALETTE[1] : CH_PALETTE[0]}" stroke="${CH_T.panel}" stroke-width="2" `
+    + `data-tip="${chEsc(`${p.label}: ${chFmt(p.x, model.places)} ${model.measure.toLowerCase()}`)}"/>`;
+  out += pts.map((p, i) => p.mark ? '' : dot(p, i)).join('') + pts.map((p, i) => p.mark ? dot(p, i) : '').join('');
+  // Name the picked players and the one at each end, in rows above the dots so no two names
+  // overlap, each joined to its dot by a hairline.
+  const named = new Set(pts.filter(p => p.mark).map(p => p.key));
+  const sorted = [...pts].sort((a, b) => a.x - b.x);
+  for (const p of [sorted[0], sorted[sorted.length - 1]]) named.add(p.key);
+  const top = mid + Math.min(...ys) - 18, rows = [];
+  pts.map((p, i) => [p, i]).filter(([p]) => named.has(p.key)).sort((a, b) => a[0].x - b[0].x).forEach(([p, i]) => {
+    const t = chClip(p.label, 18), w = t.length * 6.6 + 8, cx = Math.max(x0 + w / 2, Math.min(x1 - w / 2, X(p.x)));
+    let level = rows.findIndex(r => r < cx - w / 2);
+    if (level < 0){ level = rows.length; rows.push(0); }
+    rows[level] = cx + w / 2;
+    const ly = Math.max(y1 + 4, top - level * 15);
+    out += `<line x1="${X(p.x).toFixed(1)}" x2="${cx.toFixed(1)}" y1="${(mid + ys[i] - 6).toFixed(1)}" y2="${(ly + 3).toFixed(1)}" stroke="${CH_T.ink3}" stroke-width="1"/>`
+      + `<text x="${cx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" fill="${CH_T.ink}" font-size="12">${chEsc(t)}</text>`;
+  });
+  return out;
+}
+
+// [A385] A heatmap: one grouping down the side, another across, each cell shaded on one hue by
+// its value, light for high. Columns are named in words, so it is the one part-by-part view that
+// suits a rate. A cell with nothing in it is left empty, never shaded as a nought.
+function chHeatStep(model, v){
+  if (v === null) return -1;
+  const n = CH_RAMP.length;
+  return model.hi > model.lo ? Math.round((v - model.lo) / (model.hi - model.lo) * (n - 1)) : n - 1;
+}
+
+function chHeatmap(model, W, H){
+  const rows = model.cats, cols = model.series;
+  if (!rows.length || !cols.length) return chEmpty(W, H);
+  const x0 = Math.round(Math.min(190, W * 0.34)), top = 70, cw = (W - x0 - 12) / cols.length, chh = 28;
+  let out = `<text x="20" y="20" fill="${CH_T.ink2}" font-size="12">${chEsc(chFmt(model.lo, model.places))}</text>`;
+  CH_RAMP.forEach((c, i) => { out += `<rect x="${70 + i * 18}" y="10" width="16" height="12" rx="2" fill="${c}"/>`; });
+  out += `<text x="${70 + CH_RAMP.length * 18 + 6}" y="20" fill="${CH_T.ink2}" font-size="12">${chEsc(chFmt(model.hi, model.places))}`
+    + ` <tspan fill="${CH_T.ink3}">${chEsc(model.measure.toLowerCase())}: lighter is higher</tspan></text>`;
+  const chars = Math.max(3, Math.floor(cw / 7));
+  cols.forEach((c, j) => { out += `<text x="${x0 + cw * j + cw / 2}" y="${top - 10}" text-anchor="middle" fill="${CH_T.ink2}" font-size="12">${chEsc(chClip(c.label, chars))}</text>`; });
+  rows.forEach((r, i) => {
+    const y = top + i * chh;
+    out += `<text x="${x0 - 10}" y="${y + chh / 2 + 4}" text-anchor="end" fill="${CH_T.ink2}" font-size="13">${chEsc(chClip(r.label, Math.floor(x0 / 7.4)))}</text>`;
+    cols.forEach((c, j) => {
+      const v = c.values[i], st = chHeatStep(model, v), x = x0 + cw * j;
+      if (st < 0){ out += `<text x="${x + cw / 2}" y="${y + chh / 2 + 4}" text-anchor="middle" fill="${CH_T.ink3}" font-size="12">–</text>`; return; }
+      out += `<rect x="${(x + 1).toFixed(1)}" y="${y + 1}" width="${(cw - 2).toFixed(1)}" height="${chh - 2}" rx="3" fill="${CH_RAMP[st]}" `
+        + `data-step="${st}" data-tip="${chEsc(`${r.label} · ${c.label}: ${chFmt(v, model.places)} ${model.measure.toLowerCase()}`)}"/>`;
+      if (cw >= 34) out += `<text x="${x + cw / 2}" y="${y + chh / 2 + 4}" text-anchor="middle" fill="${st >= 4 ? CH_T.panel : '#ffffff'}" font-size="11" pointer-events="none">${chFmt(v, model.places)}</text>`;
+    });
+  });
   return out;
 }
 
@@ -567,15 +768,25 @@ function chEmpty(W, H){
 
 // The same numbers as a table, so nothing the chart shows is only in its colours.
 function chTableHtml(model){
+  const foot = cells => `<tfoot><tr>${cells}</tr></tfoot>`;
+  if (model.type === 'strip'){
+    const rows = [...model.points].sort((a, b) => b.x - a.x);
+    return `<table class="hx-table ch-table"><thead><tr><th>${chEsc(chGroupLabel(model.by, model.mode))}</th><th class="n">${chEsc(model.measure)}</th></tr></thead><tbody>`
+      + rows.map(p => `<tr><td>${chEsc(p.label)}</td><td class="n">${chFmt(p.x, model.places)}</td></tr>`).join('') + '</tbody>'
+      + (model.refX ? foot(`<td>${chEsc(model.refX.label)}</td><td class="n">${chFmt(model.refX.value, model.refX.places)}</td>`) : '') + '</table>';
+  }
   if (model.type === 'scatter'){
     const rows = [...model.points].sort((a, b) => b.y - a.y);
     return `<table class="hx-table ch-table"><thead><tr><th>${chEsc(chGroupLabel(model.by, model.mode))}</th><th class="n">${chEsc(model.xMeasure)}</th><th class="n">${chEsc(model.measure)}</th></tr></thead><tbody>`
-      + rows.map(p => `<tr><td>${chEsc(p.label)}</td><td class="n">${chFmt(p.x, model.xPlaces)}</td><td class="n">${chFmt(p.y, model.places)}</td></tr>`).join('') + '</tbody></table>';
+      + rows.map(p => `<tr><td>${chEsc(p.label)}</td><td class="n">${chFmt(p.x, model.xPlaces)}</td><td class="n">${chFmt(p.y, model.places)}</td></tr>`).join('') + '</tbody>'
+      + (model.refX && model.refY ? foot(`<td>${chEsc(model.refX.label)}</td><td class="n">${chFmt(model.refX.value, model.refX.places)}</td><td class="n">${chFmt(model.refY.value, model.refY.places)}</td>`) : '')
+      + '</table>';
   }
   const ser = model.series, multi = ser.length > 1;
   const head = `<tr><th>${chEsc(chGroupLabel(model.by, model.mode))}</th>` + (multi ? ser.map(s => `<th class="n">${chEsc(s.label)}</th>`).join('') : `<th class="n">${chEsc(model.measure)}</th>`) + '</tr>';
   const body = model.cats.map((c, i) => `<tr><td>${chEsc(c.label)}</td>` + ser.map(s => `<td class="n">${chFmt(s.values[i], model.places)}</td>`).join('') + '</tr>').join('');
-  return `<table class="hx-table ch-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  const ref = !multi && model.ref ? foot(`<td>${chEsc(model.ref.label)}</td><td class="n">${chFmt(model.ref.value, model.ref.places)}</td>`) : '';
+  return `<table class="hx-table ch-table"><thead>${head}</thead><tbody>${body}</tbody>${ref}</table>`;
 }
 
 // ------------------------------------------------------------------ words
@@ -586,8 +797,10 @@ function chTitle(s, idx){
   const names = (s.players || []).map(slug => { const p = idx.people.find(x => x[1] === slug); return p ? p[0] : slug; });
   const who = names.length ? (names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`) + ': ' : '';
   // A scatter marks its players rather than keeping only them, so they do not lead its title.
+  if (s.type === 'strip') return `${m} by ${chGroupLabel(s.by, mode).toLowerCase()}`;
   if (s.type === 'scatter') return `${m} against ${chMeasureLabel(mode, s.x).toLowerCase()}, by ${chGroupLabel(s.by, mode).toLowerCase()}`;
   if (s.by === 'howout' && !s.by2) return `${who}${chGroupLabel(s.by, mode)}`;
+  if (s.cum) return `${who}${m}, running total by ${chGroupLabel(s.by, mode).toLowerCase()}`;
   return `${who}${m} by ${chGroupLabel(s.by, mode).toLowerCase()}${s.by2 && s.by2 !== 'player' ? ` and ${chGroupLabel(s.by2, mode).toLowerCase()}` : ''}`;
 }
 
@@ -601,7 +814,9 @@ function chSubtitle(s, idx, model){
   if (s.ground) bits.push(`at ${name(idx.grounds, g => g[1], s.ground)}`);
   if (s.phase) bits.push(EX_PHASE[s.phase].toLowerCase());
   if (s.style) bits.push(`against ${EX_STYLE[s.style].toLowerCase()}`);
-  if (s.pos) bits.push(`batting at No. ${s.pos}`);
+  if (s.of || s.ot) bits.push(`overs ${s.of || 1}–${s.ot || 20}`);
+  if (s.pf || s.pt) bits.push((s.pf || 1) === (s.pt || 11) ? `batting at No. ${s.pf}` : `batting at No. ${s.pf || 1}–${s.pt || 11}`);
+  if (s.vs){ const p = idx.people.find(x => x[1] === s.vs); bits.push(`${s.mode === 'bowl' ? 'to' : 'against'} ${p ? p[0] : s.vs}`); }
   if (s.inn) bits.push(s.inn === 1 ? 'batting first' : 'batting second');
   if (s.stage !== undefined && s.stage !== null && s.stage !== '') bits.push(EX_STAGE[s.stage].toLowerCase());
   if (model && model.min) bits.push(`${model.min}+ balls`);
@@ -615,8 +830,9 @@ function chFromExplorer(q, sort, idx){
   const measures = CH_MEASURES[mode].map(m => m[0]);
   const s = {type: CH_ORDERED.includes(q.by) ? 'line' : 'bar', mode, by: q.by || 'player',
              m: measures.includes(sort) ? sort : measures[0]};
-  for (const f of ['from', 'to', 'phase', 'pos', 'style', 'inn', 'stage', 'min'])
+  for (const f of ['from', 'to', 'phase', 'style', 'inn', 'stage', 'min'])
     if (q[f] !== null && q[f] !== undefined && q[f] !== '') s[f] = q[f];
+  if (q.pos) s.pf = s.pt = q.pos;
   if (q.team !== null && q.team !== undefined) s.team = exSlug(idx.teams[q.team]);
   if (q.opp !== null && q.opp !== undefined) s.opp = exSlug(idx.teams[q.opp]);
   if (q.ground !== null && q.ground !== undefined) s.ground = idx.grounds[q.ground][1];
@@ -646,11 +862,22 @@ function chReadForm(){
              by: v('chBy'), by2: v('chBy2') || undefined, m: v('chM'), x: v('chX'),
              players: [...document.querySelectorAll('#chPicked [data-slug]')].map(b => b.dataset.slug),
              from: n('chFrom'), to: n('chTo'), team: v('chTeam') || undefined, opp: v('chOpp') || undefined,
-             ground: v('chGround') || undefined, phase: n('chPhase'), pos: n('chPos'), style: n('chStyle'),
+             ground: v('chGround') || undefined, phase: n('chPhase'), of: n('chOf'), ot: n('chOt'),
+             pf: n('chPf'), pt: n('chPt'), style: n('chStyle'), cum: chById('chCum').checked ? 1 : undefined,
+             vs: chSlugOf(v('chVs')),
              inn: n('chInn'), stage: n('chStage'), min: n('chMin'), top: n('chTop'),
              title: v('chTitleIn').trim().slice(0, 80) || undefined};
   if (s.type !== 'scatter') delete s.x;
+  if (s.type !== 'line') delete s.cum;
   return s;
+}
+
+// A player typed by name, as his slug (or the text, so an unknown name is refused by name).
+function chSlugOf(name){
+  name = (name || '').trim();
+  if (!name) return undefined;
+  const p = CH.idx.people.find(x => x[1] && x[0].toLowerCase() === name.toLowerCase());
+  return p ? p[1] : name;
 }
 
 function chWriteForm(s){
@@ -661,9 +888,15 @@ function chWriteForm(s){
   set('chM', s.m); set('chX', s.x || CH_MEASURES[s.mode].find(m => m[0] !== s.m)[0]);
   set('chBy', s.by); set('chBy2', s.by2);
   for (const [id, f] of [['chFrom', 'from'], ['chTo', 'to'], ['chTeam', 'team'], ['chOpp', 'opp'], ['chGround', 'ground'],
-                         ['chPhase', 'phase'], ['chPos', 'pos'], ['chStyle', 'style'], ['chInn', 'inn'], ['chStage', 'stage'],
+                         ['chPhase', 'phase'], ['chOf', 'of'], ['chOt', 'ot'], ['chPf', 'pf'], ['chPt', 'pt'],
+                         ['chStyle', 'style'], ['chInn', 'inn'], ['chStage', 'stage'],
                          ['chMin', 'min'], ['chTop', 'top'], ['chTitleIn', 'title']]) set(id, s[f]);
   chById('chXWrap').classList.toggle('hide', s.type !== 'scatter');
+  chById('chCumWrap').classList.toggle('hide', s.type !== 'line');
+  chById('chCum').checked = !!s.cum;
+  const vsP = s.vs ? CH.idx.people.find(x => x[1] === s.vs) : null;
+  chById('chVs').value = s.vs ? (vsP ? vsP[0] : s.vs) : '';
+  chById('chVsLabel').textContent = s.mode === 'bowl' ? 'Bowling to' : 'Against bowler';
   chById('chPicked').innerHTML = (s.players || []).map(slug => {
     const p = CH.idx.people.find(x => x[1] === slug);
     return `<button type="button" class="ch-chip" data-slug="${chEsc(slug)}" title="Remove">${chEsc(p ? p[0] : slug)} ×</button>`;
@@ -699,6 +932,7 @@ function chRun(s = chReadForm()){
   chById('chSub').textContent = chSubtitle(s, CH.idx, model) + (model.note ? ` · ${model.note}` : '');
   const [W, H] = chSize(model, fig.clientWidth);
   fig.innerHTML = chSvg(model, W, H);
+  if (W > fig.clientWidth) fig.querySelector('svg').style.cssText = `width:${W}px;max-width:none`;
   chById('chTable').innerHTML = chTableHtml(model);
   chById('chActions').classList.remove('hide');
   const ex = chById('chExplore');
@@ -707,7 +941,13 @@ function chRun(s = chReadForm()){
 
 // A chart is drawn at the width it is shown at, so its text stays its real size on a phone.
 function chSize(model, width){
-  const W = Math.max(320, Math.round(width || 900));
+  let W = Math.max(320, Math.round(width || 900));
+  if (model.type === 'heatmap'){
+    // Wider than the screen if it must be: the box scrolls sideways rather than squeeze the cells.
+    W = Math.max(W, Math.round(Math.min(190, W * 0.34)) + model.series.length * 36 + 20);
+    return [W, 84 + model.cats.length * 28];
+  }
+  if (model.type === 'strip') return [W, W < 560 ? 340 : 380];
   if (model.type === 'pie' && W < 560) return [W, Math.min(W - 60, 260) + 70 + 30 * model.cats.length];
   if (model.type !== 'pie' && model.type !== 'line' && model.type !== 'scatter' && !CH_ORDERED.includes(model.by))
     return [W, Math.max(260, 110 + model.cats.length * (model.series.length > 1 && model.type === 'bar' ? 14 * model.series.length + 10 : 30))];
@@ -717,7 +957,8 @@ function chSize(model, width){
 // The same question in the explorer's own address, for the table with every column.
 function chExplorerUrl(s){
   const p = new URLSearchParams({mode: s.mode, by: s.by === 'howout' ? 'player' : s.by});
-  for (const f of ['from', 'to', 'team', 'opp', 'ground', 'phase', 'pos', 'style', 'inn', 'stage', 'min'])
+  if (s.pf && s.pf === s.pt) p.set('pos', s.pf);
+  for (const f of ['from', 'to', 'team', 'opp', 'ground', 'phase', 'style', 'inn', 'stage', 'min'])
     if (s[f] !== undefined && s[f] !== null && s[f] !== '') p.set(f, s[f]);
   if ((s.players || []).length === 1) p.set('player', s.players[0]);
   const sortable = {bat: ['runs', 'sr', 'sixes', 'avg'], bowl: ['wkts', 'econ', 'avg']}[s.mode];
@@ -814,7 +1055,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (b.dataset.mode && b.dataset.mode !== s.mode){ s.mode = b.dataset.mode; s.m = CH_MEASURES[s.mode][0][0]; }
     chRun(s);
   }));
-  box.querySelectorAll('select, #chMin, #chTop, #chTitleIn').forEach(el => el.addEventListener('change', () => chRun()));
+  box.querySelectorAll('select, #chMin, #chTop, #chTitleIn, #chVs, #chCum').forEach(el => el.addEventListener('change', () => chRun()));
   chById('chPlayerAdd').addEventListener('click', chAddPlayer);
   chById('chPlayer').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); chAddPlayer(); } });
   chById('chFigWrap').addEventListener('pointermove', chTipOn);

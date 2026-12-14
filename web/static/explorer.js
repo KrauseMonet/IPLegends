@@ -40,7 +40,11 @@ function exAggregate(idx, c, q){
   // of a list, and the "howout" group (a dismissal's kind) answers outs and wickets only.
   const bat = (q.mode || 'bat') === 'bat', by = q.by || 'player', by2 = q.by2 || null;
   const howout = by === 'howout' || by2 === 'howout';
+  const has = v => v !== undefined && v !== null && v !== '';
   const players = q.players && q.players.length ? new Set(q.players) : null;
+  // [A385] of/ot an over range, pf/pt a band of batting positions, vs one player's balls only; a
+  // batter's total carries team_runs, his side's runs on the kept balls in the innings he batted.
+  const vs = has(q.vs) ? q.vs : null, innTeam = new Map(), other = c.other;
   const credited = idx.kinds.map(k => !EX_NOT_BOWLERS.includes(k));
   const dismissal = idx.kinds.map(k => !EX_NOT_OUT.includes(k));
   const people = idx.people;
@@ -54,7 +58,6 @@ function exAggregate(idx, c, q){
     }
     return a;
   };
-  const has = v => v !== undefined && v !== null && v !== '';
   const {striker: st, nonstriker: ns, bowler: bw, rb, wd, nb, wk, out: who, phase: ph} = c;
   idx.innings.forEach(([mi, innNo, bt, bl, start, count], ii) => {
     const [year, , ground, stage] = idx.matches[mi];
@@ -72,6 +75,9 @@ function exAggregate(idx, c, q){
       if (q.phase && ph[i] !== q.phase) continue;
       const style = people[bw[i]][2];
       if (q.style && style !== q.style) continue;
+      if ((q.of && c.over[i] + 1 < q.of) || (q.ot && c.over[i] + 1 > q.ot)) continue;
+      if (vs !== null && (bat ? bw[i] : st[i]) !== vs) continue;
+      innTeam.set(ii, (innTeam.get(ii) || 0) + rb[i] + wd[i] + nb[i] + other[i]);
       const one = (g, person) => {
         switch (g){
           case 'player': return person;
@@ -93,6 +99,7 @@ function exAggregate(idx, c, q){
           if (has(q.player) && person !== q.player) continue;
           if (players && !players.has(person)) continue;
           if (q.pos && pos.get(person) !== q.pos) continue;
+          if (q.pf && (pos.get(person) < q.pf || pos.get(person) > (q.pt || 11))) continue;
           if (howout && !(wk[i] && dismissal[wk[i] - 1] && who[i] === (striker ? 1 : 2))) continue;
           const a = acc(key(person)), ik = ii * 65536 + person;
           a.inns.add(ik);
@@ -109,6 +116,7 @@ function exAggregate(idx, c, q){
         if (has(q.player) && bw[i] !== q.player) continue;
         if (players && !players.has(bw[i])) continue;
         if (q.pos && pos.get(st[i]) !== q.pos) continue;
+        if (q.pf && (pos.get(st[i]) < q.pf || pos.get(st[i]) > (q.pt || 11))) continue;
         if (howout && !(wk[i] && credited[wk[i] - 1])) continue;
         const a = acc(key(bw[i])), ik = ii * 65536 + bw[i];
         a.inns.add(ik);
@@ -123,7 +131,11 @@ function exAggregate(idx, c, q){
     }
   });
   const res = {};
-  for (const [k, a] of out) res[k] = exFinish(a, bat);
+  for (const [k, a] of out){
+    a.teamRuns = 0;
+    for (const ik of a.inns) a.teamRuns += innTeam.get(Math.floor(ik / 65536)) || 0;
+    res[k] = exFinish(a, bat);
+  }
   return res;
 }
 
@@ -136,7 +148,7 @@ function exFinish(a, bat){
       if (r > hs || (r === hs && notOut && !hsNot)){ hs = r; hsNot = notOut; }
     }
     return {inns: a.inns.size, runs: a.runs, balls: a.balls, outs: a.outs, fours: a.fours, sixes: a.sixes,
-            dots: a.dots, fifties, hundreds, hs, hs_not: hsNot && hs > 0};
+            dots: a.dots, fifties, hundreds, hs, hs_not: hsNot && hs > 0, team_runs: a.teamRuns};
   }
   let w4 = 0, bw = 0, br = 0, any = false;
   for (const [k, r] of a.runInn){

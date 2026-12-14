@@ -22,10 +22,10 @@ from tools.build_history import esc, para, section, table
 ORDERED = ("season", "position", "phase", "innings", "stage")
 ADDITIVE = {"bat": ("runs", "balls", "outs", "fours", "sixes"), "bowl": ("runs", "balls", "wkts", "sixes")}
 MAX_PARTS = 8
-TOP, TOP_MAX, POINTS = 12, 25, 200
+TOP, TOP_MAX, POINTS, STRIP, HEAT_COLS, HEAT_MIN = 12, 25, 200, 400, 20, 30
 PLAYER_MIN = 60
-FIELDS = ("type", "mode", "by", "by2", "m", "x", "players", "from", "to", "team", "opp", "ground",
-          "phase", "pos", "style", "inn", "stage", "min", "top", "title")
+FIELDS = ("type", "mode", "by", "by2", "m", "x", "cum", "players", "vs", "from", "to", "team", "opp", "ground",
+          "phase", "of", "ot", "pf", "pt", "style", "inn", "stage", "min", "top", "title")
 PHASE = ["Unknown", "Powerplay", "Middle overs", "Death overs"]
 STYLE = ["Unknown", "Pace", "Spin"]
 STAGE = ["League", "Playoffs", "Final"]
@@ -40,7 +40,12 @@ MEASURES = {
             "bdry": ("Runs in boundaries %",
                      lambda r: 100 * (4 * r["fours"] + 6 * r["sixes"]) / r["runs"] if r["runs"] else None, 1),
             "fifties": ("Fifties", lambda r: r["fifties"], 0), "hundreds": ("Hundreds", lambda r: r["hundreds"], 0),
-            "inns": ("Innings", lambda r: r["inns"], 0)},
+            "inns": ("Innings", lambda r: r["inns"], 0),
+            # [A385]
+            "bdryb": ("Boundary %", lambda r: 100 * (r["fours"] + r["sixes"]) / r["balls"] if r["balls"] else None, 1),
+            "bpb": ("Balls per boundary", lambda r: r["balls"] / (r["fours"] + r["sixes"]) if r["fours"] + r["sixes"] else None, 1),
+            "bp6": ("Balls per six", lambda r: r["balls"] / r["sixes"] if r["sixes"] else None, 1),
+            "share": ("Share of team runs %", lambda r: 100 * r["runs"] / r["team_runs"] if r["team_runs"] else None, 1)},
     "bowl": {"wkts": ("Wickets", lambda r: r["wkts"], 0), "runs": ("Runs conceded", lambda r: r["runs"], 0),
              "balls": ("Balls bowled", lambda r: r["balls"], 0),
              "econ": ("Economy", lambda r: 6 * r["runs"] / r["balls"] if r["balls"] else None, 2),
@@ -48,9 +53,12 @@ MEASURES = {
              "sr": ("Strike rate", lambda r: r["balls"] / r["wkts"] if r["wkts"] else None, 1),
              "dotp": ("Dot ball %", lambda r: 100 * r["dots"] / r["balls"] if r["balls"] else None, 1),
              "sixes": ("Sixes conceded", lambda r: r["sixes"], 0), "w4": ("Four-wicket hauls", lambda r: r["w4"], 0),
-             "inns": ("Innings", lambda r: r["inns"], 0)},
+             "inns": ("Innings", lambda r: r["inns"], 0),
+             "bdryb": ("Boundary %", lambda r: 100 * (r["fours"] + r["sixes"]) / r["balls"] if r["balls"] else None, 1),
+             "bpb": ("Balls per boundary", lambda r: r["balls"] / (r["fours"] + r["sixes"]) if r["fours"] + r["sixes"] else None, 1)},
 }
-LOW_BETTER = {("bowl", "econ"), ("bowl", "avg"), ("bowl", "sr")}
+LOW_BETTER = {("bowl", "econ"), ("bowl", "avg"), ("bowl", "sr"), ("bowl", "bdryb"), ("bat", "bpb"), ("bat", "bp6")}
+SUMMED = ("inns", "runs", "balls", "outs", "fours", "sixes", "dots", "wkts", "fifties", "hundreds", "w4", "team_runs")
 # charts.js's CH_PALETTE: the dataviz reference palette's dark steps (a test holds the two equal).
 PALETTE = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
 
@@ -74,8 +82,26 @@ EXAMPLES = [
      "How many sixes were hit each season, and off which kind of bowling.",
      {"type": "stacked", "mode": "bat", "by": "season", "by2": "style", "m": "sixes"}),
     ("Strike rate against average",
-     "Every batter with at least 1,500 balls faced: how fast against how long.",
+     "Every batter with at least 1,500 balls faced: how fast against how long, with the league's own figures as lines.",
      {"type": "scatter", "mode": "bat", "by": "player", "m": "sr", "x": "avg", "min": 1500}),
+    # [A385]
+    ("The race to the most IPL runs",
+     "A running total of runs, season by season, for four of the IPL's heaviest scorers.",
+     {"type": "line", "mode": "bat", "by": "season", "by2": "player", "m": "runs", "cum": 1,
+      "players": ["virat-kohli", "rohit-sharma", "david-warner", "shikhar-dhawan"]}),
+    ("Economy, franchise by phase",
+     "Every franchise's bowling economy in each phase: one row a franchise, lighter for more runs an over.",
+     {"type": "heatmap", "mode": "bowl", "by": "team", "by2": "phase", "m": "econ", "top": 15}),
+    ("Hitting in overs 17 to 20 since 2020",
+     "Strike rate in the last four overs since the 2020 season, every batter with at least 100 balls there as a dot.",
+     {"type": "strip", "mode": "bat", "by": "player", "m": "sr", "from": 2020, "of": 17, "ot": 20, "min": 100,
+      "players": ["andre-russell", "heinrich-klaasen"]}),
+    ("Who scores off Bumrah",
+     "Strike rate against Jasprit Bumrah, for every batter who faced at least 30 balls from him.",
+     {"type": "bar", "mode": "bat", "by": "player", "m": "sr", "vs": "jasprit-bumrah", "min": 30}),
+    ("Share of their team's runs in 2025",
+     "The batters who made the biggest share of their side's runs in the innings they batted, 2025, 150+ balls.",
+     {"type": "bar", "mode": "bat", "by": "player", "m": "share", "from": 2025, "to": 2025, "min": 150}),
 ]
 
 
@@ -128,14 +154,45 @@ def rank(by: str, k: int) -> int:
 
 def query(spec: dict, index: dict) -> tuple[dict, list[int]]:
     q = {"mode": spec["mode"], "by": spec["by"], "by2": spec.get("by2")}
-    for f in ("from", "to", "phase", "pos", "style", "inn", "stage"):
+    for f in ("from", "to", "phase", "of", "ot", "pf", "pt", "style", "inn", "stage"):
         q[f] = spec.get(f)
     slug = ex_slug
     for f, lst, of in (("team", index["teams"], slug), ("opp", index["teams"], slug), ("ground", index["grounds"], lambda g: g[1])):
         q[f] = next(i for i, x in enumerate(lst) if of(x) == spec[f]) if spec.get(f) else None
     ids = [next(i for i, p in enumerate(index["people"]) if p[1] == s) for s in spec.get("players", [])]
-    q["players"] = None if spec["type"] == "scatter" else ids
+    q["vs"] = next(i for i, p in enumerate(index["people"]) if p[1] == spec["vs"]) if spec.get("vs") else None
+    q["players"] = None if spec["type"] in ("scatter", "strip") else ids
     return q, ids
+
+
+def summed(rows: list) -> dict:
+    out: dict = {}
+    for r in rows:
+        for f in SUMMED:
+            if f in r:
+                out[f] = out.get(f, 0) + r[f]
+    return out
+
+
+def ref(mode: str, m: str, raws: list):
+    """charts.js's chRef: a rate over every qualifying group's summed counts ("Overall"), or the
+    mean group for a count ("Average")."""
+    if not raws:
+        return None
+    if MEASURES[mode][m][2]:
+        v = value(mode, m, summed(raws))
+        return None if v is None else ("Overall", v)
+    vals = [v for v in (value(mode, m, r) for r in raws) if v is not None]
+    return ("Average", sum(vals) / len(vals)) if vals else None
+
+
+def cumulative(values: list) -> list:
+    run, out = None, []
+    for v in values:
+        if v is not None:
+            run = (run or 0) + v
+        out.append(run)
+    return out
 
 
 def value(mode: str, m: str, r: dict | None):
@@ -153,18 +210,23 @@ def model(spec: dict, index: dict, cols: dict) -> dict:
     top = min(max(1, spec.get("top") or TOP), TOP_MAX)
     low = (mode, m) in LOW_BETTER
     additive = m in ADDITIVE[mode]
-    if spec["type"] == "scatter":
+    if spec["type"] in ("scatter", "strip"):
         res = E.aggregate(index, cols, {**q, "by2": None})
-        pts = [(k, text(index, by, k), value(mode, spec["x"], r), value(mode, m, r), r["balls"])
-               for k, r in res.items() if r["balls"] >= mn]
+        xm = m if spec["type"] == "strip" else spec["x"]
+        quali = [(k, r) for k, r in res.items() if r["balls"] >= mn]
+        pts = [(k, text(index, by, k), value(mode, xm, r), value(mode, m, r), r["balls"]) for k, r in quali]
         pts = [p for p in pts if p[2] is not None and p[3] is not None]
         pts.sort(key=lambda p: (-p[4], p[0]))
-        return {"points": [(p[1], p[2], p[3]) for p in pts[:POINTS]]}
+        raws = [r for _k, r in quali]
+        cap = STRIP if spec["type"] == "strip" else POINTS
+        return {"points": [(p[1], p[2], p[3]) for p in pts[:cap]], "refX": ref(mode, xm, raws),
+                "refY": ref(mode, m, raws) if spec["type"] == "scatter" else None}
     whole = E.aggregate(index, cols, {**q, "by2": None})
     cats = [k for k in whole if whole[k]["balls"] >= mn or how]
     if not by2:
         rows = [(k, text(index, by, k), value(mode, m, whole[k])) for k in cats]
         rows = [r for r in rows if r[2] is not None]
+        bar_ref = ref(mode, m, [whole[r[0]] for r in rows]) if spec["type"] == "bar" else None
         if spec["type"] == "pie":
             rows = sorted((r for r in rows if r[2] > 0), key=lambda r: (-r[2], rank(by, r[0])))
             if len(rows) > MAX_PARTS:
@@ -174,7 +236,10 @@ def model(spec: dict, index: dict, cols: dict) -> dict:
             rows = sorted(rows, key=lambda r: rank(by, r[0]))[:TOP_MAX]
         else:
             rows = sorted(rows, key=lambda r: (r[2] if low else -r[2], r[0]))[:top]
-        return {"cats": [r[1] for r in rows], "series": [(MEASURES[mode][m][0], [r[2] for r in rows])]}
+        vals = [r[2] for r in rows]
+        if spec.get("cum"):
+            vals = cumulative(vals)
+        return {"cats": [r[1] for r in rows], "series": [(MEASURES[mode][m][0], vals)], "ref": bar_ref}
     res = E.aggregate(index, cols, q)
     cells, totals = {}, {}
     for (a, b), r in res.items():
@@ -182,7 +247,7 @@ def model(spec: dict, index: dict, cols: dict) -> dict:
             continue
         cells[(a, b)] = r
         t = totals.setdefault(b, {})
-        for f in ("inns", "runs", "balls", "outs", "fours", "sixes", "dots", "wkts", "fifties", "hundreds", "w4"):
+        for f in SUMMED:
             if f in r:
                 t[f] = t.get(f, 0) + r[f]
     if by in ORDERED:
@@ -192,6 +257,16 @@ def model(spec: dict, index: dict, cols: dict) -> dict:
                       key=lambda k: (value(mode, m, whole[k]) if low else -value(mode, m, whole[k]), k))[:top]
     keys = [i for i in ids if i in totals] if by2 == "player" else sorted(totals, key=lambda k: rank(by2, k))
     other = None
+    if spec["type"] == "heatmap":
+        known = lambda g, k: not (g in ("phase", "style") and k == 0)  # noqa: E731
+        keys = [k for k in keys if known(by2, k)]
+        cats = [k for k in cats if known(by, k)]
+        if len(keys) > HEAT_COLS:
+            keep = set(sorted(keys, key=lambda k: (-totals[k]["balls"], k))[:HEAT_COLS])
+            keys = [k for k in keys if k in keep]
+        return {"cats": [text(index, by, k) for k in cats],
+                "series": [(text(index, by2, b), [value(mode, m, cells[(a, b)]) if (a, b) in cells and cells[(a, b)]["balls"] >= HEAT_MIN
+                                                  else None for a in cats]) for b in keys]}
     if len(keys) > MAX_PARTS:
         big = sorted(keys, key=lambda k: (-totals[k]["balls"], k))
         if additive:
@@ -209,6 +284,8 @@ def model(spec: dict, index: dict, cols: dict) -> dict:
     series = [(text(index, by2, b), [cell(a, b) for a in cats]) for b in keys]
     if other:
         series.append((f"Other ({len(other)})", [sum(value(mode, m, cells.get((a, b))) or 0 for b in other) for a in cats]))
+    if spec.get("cum"):
+        series = [(n, cumulative(v)) for n, v in series]
     return {"cats": [text(index, by, k) for k in cats], "series": series}
 
 
@@ -222,7 +299,11 @@ def example(index: dict, cols: dict, title: str, sentence: str, spec: dict) -> s
     mode, m = spec["mode"], spec["m"]
     places = MEASURES[mode][m][2]
     got = model(spec, index, cols)
-    if "points" in got:
+    if "points" in got and spec["type"] == "strip":
+        rows = sorted(got["points"], key=lambda p: -p[1])[:15]
+        tbl = table(["Player", MEASURES[mode][m][0]], [[esc(n), shown(x, places)] for n, x, _y in rows])
+        tbl += para(f"The fifteen highest of the {len(got['points'])} shown.")
+    elif "points" in got:
         xl, xp = MEASURES[mode][spec["x"]][0], MEASURES[mode][spec["x"]][2]
         rows = sorted(got["points"], key=lambda p: -p[2])[:15]
         tbl = table(["Player", xl, MEASURES[mode][m][0]], [[esc(n), shown(x, xp), shown(y, places)] for n, x, y in rows])
@@ -236,7 +317,8 @@ def example(index: dict, cols: dict, title: str, sentence: str, spec: dict) -> s
             + f'<p class="ch-open"><a class="act ch-example" href="{esc(url(spec))}">Draw this chart</a></p>')
 
 
-TYPES = (("bar", "Bars"), ("line", "Line"), ("pie", "Pie"), ("stacked", "Stacked"), ("scatter", "Scatter"))
+TYPES = (("bar", "Bars"), ("line", "Line"), ("pie", "Pie"), ("stacked", "Stacked"), ("scatter", "Scatter"),
+         ("strip", "Dot strip"), ("heatmap", "Heatmap"))
 GROUPS = (("season", "Season"), ("player", "Player"), ("team", "Team"), ("opponent", "Opponent"), ("ground", "Ground"),
           ("phase", "Phase"), ("position", "Batting position"), ("style", "Pace or spin"), ("innings", "Innings"),
           ("stage", "Stage"), ("howout", "How out"))
@@ -257,6 +339,7 @@ def form() -> str:
             '<div class="ex-row">'
             + field("Measure", '<select id="chM" class="room-input"></select>')
             + f'<label class="ex-f" id="chXWrap"><span>Along the bottom</span><select id="chX" class="room-input"></select></label>'
+            + '<label class="ex-f ch-cum hide" id="chCumWrap"><span>Running total</span><input id="chCum" type="checkbox"></label>'
             + field("By", f'<select id="chBy" class="room-input">{opt(GROUPS)}</select>')
             + field("Split by", f'<select id="chBy2" class="room-input">{splits}</select>') + "</div>"
             '<div class="ex-row ch-players">'
@@ -269,10 +352,15 @@ def form() -> str:
             + field("For", sel("chTeam", "Any team")) + field("Against", sel("chOpp", "Any opponent"))
             + field("Ground", sel("chGround", "Any ground")) + "</div><div class=\"ex-row\">"
             + field("Phase", sel("chPhase", "Every phase", '<option value="1">Powerplay</option><option value="2">Middle overs</option><option value="3">Death overs</option>'))
-            + field("Batting position", sel("chPos", "Any", "".join(f'<option value="{i}">No. {i}</option>' for i in range(1, 12))))
+            + field("Overs from", sel("chOf", "1", "".join(f'<option value="{i}">{i}</option>' for i in range(1, 21))))
+            + field("to", sel("chOt", "20", "".join(f'<option value="{i}">{i}</option>' for i in range(1, 21))))
+            + field("Batting at", sel("chPf", "No. 1", "".join(f'<option value="{i}">No. {i}</option>' for i in range(1, 12))))
+            + field("to", sel("chPt", "No. 11", "".join(f'<option value="{i}">No. {i}</option>' for i in range(1, 12))))
             + field("Bowling", sel("chStyle", "Pace or spin", '<option value="1">Pace</option><option value="2">Spin</option>'))
             + field("Innings", sel("chInn", "Either", '<option value="1">Batting first</option><option value="2">Batting second</option>'))
             + field("Stage", sel("chStage", "Every match", '<option value="0">League</option><option value="1">Playoffs</option><option value="2">Final</option>'))
+            + '<label class="ex-f"><span id="chVsLabel">Against bowler</span><input id="chVs" class="room-input" list="chPlayers" '
+              'autocomplete="off" placeholder="Anyone"></label>'
             + "</div><div class=\"ex-row\">"
             + field("Min balls", '<input id="chMin" class="room-input" type="number" min="0" step="10" placeholder="60 for players">')
             + field("How many", f'<input id="chTop" class="room-input" type="number" min="1" max="{TOP_MAX}" placeholder="{TOP}">')
@@ -317,7 +405,11 @@ def page_body(a) -> str:
         "for a strike rate or an average; it has at most eight parts, and anything past seven is folded into "
         "Other. A line needs an order along the bottom: seasons, batting positions, phases, innings or stages. "
         "A split is shown by colour, so it is only offered for things a colour can name, and a franchise "
-        "always wears its own colours.",
+        "always wears its own colours. A heatmap names its columns in words instead, so it is the one way to "
+        "split a rate like economy two ways (a cell is shaded only from 30 balls, so a handful cannot set its colours); a dot strip shows every player along one measure; a line can "
+        "be a running total. Bars, strips and scatters carry the league's own figure as a dashed line: for a "
+        "rate, worked out from every ball the chart covers (not an average of averages), and for a count, the "
+        "average group.",
         "The counting is the explorer's: a ball faced is any ball that was not a wide; a bowler is charged runs "
         "off the bat, wides and no-balls, never byes or leg-byes, and credited only the wickets that are the "
         "bowler's own; super overs are left out. A player needs 60 balls to appear when the chart is by player, "

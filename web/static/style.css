@@ -6559,6 +6559,7 @@ body.has-chat{padding-bottom:84px}
 .ch-title{margin:0;font:400 28px/1.1 var(--display);letter-spacing:.01em;color:#fff}
 .ch-sub{margin:6px 0 12px;color:var(--ink-3);font-size:13px}
 .ch-fig-wrap{position:relative}
+.ch-fig{overflow-x:auto}
 .ch-fig svg{display:block;width:100%;height:auto}
 .ch-fig.ch-dim{opacity:.35}
 .ch-fig [data-tip]{cursor:default}

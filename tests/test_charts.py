@@ -54,18 +54,30 @@ const TEAMS = {json.dumps(C.team_colours(json.loads(E.INDEX.read_text())))};
     return json.loads(subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout)
 
 
+def ref(r):
+    return None if r is None else [r["label"], r["value"]]
+
+
 def numbers(m: dict) -> dict:
     """A browser model as the Python mirror's shape."""
     if "points" in m:
-        return {"points": [[p["label"], p["x"], p["y"]] for p in m["points"]]}
-    return {"cats": [c["label"] for c in m["cats"]], "series": [[s["label"], s["values"]] for s in m["series"]]}
+        return {"points": [[p["label"], p["x"], p["y"]] for p in m["points"]], "refX": ref(m.get("refX")),
+                "refY": ref(m.get("refY"))}
+    out = {"cats": [c["label"] for c in m["cats"]], "series": [[s["label"], s["values"]] for s in m["series"]]}
+    if m["type"] in ("bar", "line", "pie") and len(m["series"]) == 1 and not m.get("by2"):
+        out["ref"] = ref(m.get("ref"))
+    return out
 
 
 def mirror(spec: dict, real) -> dict:
     got = C.model(spec, *real)
     if "points" in got:
-        return {"points": [list(p) for p in got["points"]]}
-    return {"cats": got["cats"], "series": [[n, v] for n, v in got["series"]]}
+        return {"points": [list(p) for p in got["points"]], "refX": list(got["refX"]) if got["refX"] else None,
+                "refY": list(got["refY"]) if got["refY"] else None}
+    out = {"cats": got["cats"], "series": [[n, v] for n, v in got["series"]]}
+    if "ref" in got:
+        out["ref"] = list(got["ref"]) if got["ref"] else None
+    return out
 
 
 # --------------------------------------------------------------------------- the numbers
@@ -80,6 +92,19 @@ SPECS = [spec for _t, _s, spec in C.EXAMPLES] + [
     # a scatter marks its players and keeps everyone else: filtering by them would leave two points
     {"type": "scatter", "mode": "bowl", "by": "player", "m": "econ", "x": "sr", "min": 1200,
      "players": ["jasprit-bumrah", "sunil-narine"]},
+    # [A385]
+    {"type": "heatmap", "mode": "bat", "by": "team", "by2": "season", "m": "sr", "top": 10},
+    {"type": "heatmap", "mode": "bowl", "by": "phase", "by2": "style", "m": "wkts"},
+    {"type": "strip", "mode": "bowl", "by": "player", "m": "econ", "of": 17, "ot": 20, "min": 120,
+     "players": ["jasprit-bumrah"]},
+    {"type": "line", "mode": "bowl", "by": "season", "m": "wkts", "cum": 1, "players": ["jasprit-bumrah"]},
+    # Raina missed 2020 and 2022: a running total carries through a season he did not play
+    {"type": "line", "mode": "bat", "by": "season", "by2": "player", "m": "runs", "cum": 1,
+     "players": ["suresh-raina", "virat-kohli"]},
+    {"type": "bar", "mode": "bat", "by": "player", "m": "share", "from": 2024, "to": 2024, "min": 150},
+    {"type": "bar", "mode": "bat", "by": "player", "m": "bpb", "pf": 5, "pt": 7, "min": 200},
+    {"type": "bar", "mode": "bowl", "by": "player", "m": "bdryb", "vs": "virat-kohli", "min": 24},
+    {"type": "bar", "mode": "bat", "by": "season", "m": "fifties", "players": ["virat-kohli"]},
 ]
 
 
@@ -159,6 +184,80 @@ def test_a_line_leaves_a_gap_where_a_player_did_not_play_and_a_stack_counts_none
     assert line[seasons.index("2008")] is None and bar[seasons.index("2008")] == 0
 
 
+@needs_node
+def test_a_reference_line_is_the_leagues_own_figure_from_every_ball_it_covers(real, tmp_path):
+    """An "Overall" strike rate is the runs over the balls of every qualifying batter, not an
+    average of their strike rates, and it counts those beyond the top twelve shown too."""
+    index, cols = real
+    got = run("""return chModel({type: 'bar', mode: 'bat', by: 'player', m: 'sr', vs: 'jasprit-bumrah', min: 30}, IDX, COLS).ref;""",
+              tmp_path, data=True)
+    vs = next(i for i, p in enumerate(index["people"]) if p[1] == "jasprit-bumrah")
+    rows = [r for r in E.aggregate(index, cols, {"mode": "bat", "by": "player", "vs": vs}).values() if r["balls"] >= 30]
+    assert len(rows) > 12
+    assert got["label"] == "Overall" and abs(got["value"] - 100 * sum(r["runs"] for r in rows) / sum(r["balls"] for r in rows)) < 1e-9
+
+
+@needs_node
+def test_a_running_total_ends_at_the_total_and_a_heatmap_keeps_only_cells_with_enough_balls(real, tmp_path):
+    index, cols = real
+    got = run("""return [chModel({type: 'line', mode: 'bat', by: 'season', m: 'runs', cum: 1, players: ['virat-kohli']}, IDX, COLS),
+                         chModel({type: 'heatmap', mode: 'bowl', by: 'team', by2: 'phase', m: 'econ', top: 15}, IDX, COLS)];""",
+              tmp_path, data=True)
+    line, heat = got
+    k = next(i for i, p in enumerate(index["people"]) if p[1] == "virat-kohli")
+    vals = line["series"][0]["values"]
+    assert vals[-1] == E.aggregate(index, cols, {"mode": "bat", "by": "player"})[k]["runs"] and vals == sorted(vals)
+    assert "Unknown" not in [s["label"] for s in heat["series"]]                  # a gap in the record, left out
+    cells = E.aggregate(index, cols, {"mode": "bowl", "by": "team", "by2": "phase"})
+    names = {t: i for i, t in enumerate(index["teams"])}
+    for s in heat["series"]:
+        ph = ["Unknown", "Powerplay", "Middle overs", "Death overs"].index(s["label"])
+        for c, v in zip(heat["cats"], s["values"]):
+            r = cells.get((names[c["label"]], ph))
+            assert (v is None) == (r is None or r["balls"] < 30), (c["label"], s["label"])
+    assert heat["lo"] == min(v for s in heat["series"] for v in s["values"] if v is not None)
+
+
+@needs_node
+def test_a_heatmap_shades_a_cell_only_from_thirty_balls(real, tmp_path):
+    """Kochi's lower order faced a handful of balls in some phases: those cells stay unshaded."""
+    index, cols = real
+    got = run("""return chModel({type: 'heatmap', mode: 'bat', by: 'position', by2: 'phase', m: 'sr', team: 'kochi-tuskers-kerala'}, IDX, COLS);""",
+              tmp_path, data=True)
+    team = index["teams"].index("Kochi Tuskers Kerala")
+    cells = E.aggregate(index, cols, {"mode": "bat", "by": "position", "by2": "phase", "team": team})
+    thin = 0
+    for s in got["series"]:
+        ph = ["Unknown", "Powerplay", "Middle overs", "Death overs"].index(s["label"])
+        for c, v in zip(got["cats"], s["values"]):
+            r = cells.get((int(c["label"].split()[-1]), ph))
+            thin += r is not None and r["balls"] < 30
+            assert (v is None) == (r is None or r["balls"] < 30), (c["label"], s["label"])
+    assert thin >= 3                                                      # the rule has cells to act on
+
+
+@needs_node
+def test_a_heatmaps_shade_rises_with_its_value(tmp_path):
+    got = run("""const m = chModel({type: 'heatmap', mode: 'bat', by: 'team', by2: 'season', m: 'sr', top: 15}, IDX, COLS);
+      return chSvg(m, 900, 520);""", tmp_path, data=True)
+    cells = [(int(st), float(v.replace(",", ""))) for st, v in
+             re.findall(r'data-step="(\d)" data-tip="[^"]*: ([\d.,]+) strike rate"', got)]
+    assert len(cells) > 100
+    cells.sort(key=lambda c: c[1])
+    assert all(a[0] <= b[0] for a, b in zip(cells, cells[1:]))
+    assert cells[0][0] == 0 and cells[-1][0] == 6
+
+
+@needs_node
+def test_no_two_dots_of_a_strip_sit_on_each_other(tmp_path):
+    got = run("""const xs = Array.from({length: 120}, (_, i) => 300 + (i * 37) % 90);
+      return [xs, chSwarm(xs, 4, 400)];""", tmp_path)
+    xs, ys = got
+    for i in range(len(xs)):
+        for j in range(i):
+            assert abs(xs[i] - xs[j]) >= 9 or abs(ys[i] - ys[j]) >= 9, (i, j)
+
+
 # --------------------------------------------------------------------------- the rules
 
 OK = {"type": "bar", "mode": "bat", "by": "season", "m": "runs"}
@@ -179,12 +278,25 @@ REFUSED = [
     ({"by2": "player"}, "Pick the players"),
     ({"players": [f"p{i}" for i in range(9)]}, "at most 8"),
     ({"m": "hs"}, "Pick something to measure"),
+    ({"m": "share", "by": "team"}, "player's own figure"),
+    ({"type": "line", "m": "sr", "cum": 1}, "running total"),
+    ({"type": "bar", "cum": 1}, "running total"),
+    ({"type": "heatmap"}, "second grouping"),
+    ({"type": "strip", "by": "player", "by2": "phase"}, "one set of dots"),
+    ({"type": "strip", "by": "howout", "m": "outs"}, "too few parts"),
+    ({"type": "heatmap", "by2": "ground"}, "too many"),
+    ({"of": 18, "ot": 16}, "first over"),
+    ({"pf": 7, "pt": 4}, "first batting position"),
 ]
 ALLOWED = [
     {}, {"type": "line"}, {"type": "pie", "by": "phase"}, {"type": "pie", "by": "howout", "m": "outs"},
     {"type": "stacked", "by2": "style"}, {"type": "scatter", "by": "player", "m": "sr", "x": "avg"},
     {"type": "bar", "by": "player", "m": "sr"}, {"type": "line", "by": "position", "m": "avg", "by2": "innings"},
     {"type": "pie", "mode": "bowl", "by": "team", "m": "wkts"},
+    {"type": "heatmap", "by": "team", "by2": "season", "m": "sr"}, {"type": "strip", "by": "player", "m": "sr"},
+    {"type": "line", "cum": 1}, {"type": "bar", "by": "player", "m": "share"},
+    {"type": "line", "by": "season", "by2": "player", "m": "share", "players": ["virat-kohli"]},
+    {"vs": "jasprit-bumrah", "of": 16, "ot": 20, "pf": 1, "pt": 3},
 ]
 
 
@@ -218,12 +330,19 @@ def test_the_pie_rule_matches_what_is_additive(tmp_path):
 
 @needs_node
 def test_a_chart_survives_its_own_link_and_the_pages_links(tmp_path):
-    specs = SPECS + [{"type": "bar", "mode": "bat", "by": "team", "m": "runs", "title": "Mine & yours <b>?</b>", "opp": "mumbai-indians"}]
+    specs = SPECS + [{"type": "bar", "mode": "bat", "by": "team", "m": "runs", "title": "Mine & yours <b>?</b>", "opp": "mumbai-indians"},
+                     {"type": "bar", "mode": "bat", "by": "player", "m": "sr", "vs": "jasprit-bumrah", "of": 1, "ot": 6, "pf": 1, "pt": 2}]
     urls = [C.url(s) for s in specs]
     got = run(f"""return [{json.dumps(specs)}.map(s => chFromUrl(chToUrl(s).split('?')[1])),
                           {json.dumps(urls)}.map(u => chFromUrl(u.split('?')[1]))];""", tmp_path)
     for s, a, b in zip(specs, *got):
         assert a == s == b, s
+
+
+@needs_node
+def test_an_older_link_naming_one_batting_position_opens_as_a_band_of_one(tmp_path):
+    assert run("return chFromUrl('?type=bar&mode=bat&by=player&m=sr&pos=4');", tmp_path) == \
+        {"type": "bar", "mode": "bat", "by": "player", "m": "sr", "pf": 4, "pt": 4}
 
 
 @needs_node
@@ -247,7 +366,8 @@ def test_the_drawing_shows_every_number_the_model_holds(tmp_path):
       for (const s of [{type: 'pie', mode: 'bowl', by: 'phase', m: 'wkts', players: ['jasprit-bumrah']},
                        {type: 'line', mode: 'bat', by: 'season', by2: 'player', m: 'runs', players: ['virat-kohli', 'rohit-sharma']},
                        {type: 'stacked', mode: 'bat', by: 'season', by2: 'style', m: 'sixes'},
-                       {type: 'bar', mode: 'bowl', by: 'player', m: 'econ', phase: 3, min: 300}]){
+                       {type: 'bar', mode: 'bowl', by: 'player', m: 'econ', phase: 3, min: 300},
+                       {type: 'heatmap', mode: 'bowl', by: 'team', by2: 'phase', m: 'econ', top: 15}]){
         const m = chModel(s, IDX, COLS);
         out.push({type: s.type, svg: chSvg(m, 900, 520), table: chTableHtml(m), model: m});
       }
@@ -279,7 +399,10 @@ def test_text_is_escaped_everywhere_it_is_drawn(tmp_path):
                  cats: [{{key: 1, label: b}}, {{key: 2, label: 'x'}}], series: [{{key: 'a', label: b, colour: '#338ced', values: [5, 3]}},
                  {{key: 'b', label: 'y', colour: '#e76624', values: [1, 2]}}]}};
       const pie = {{...m, type: 'pie', series: [{{...m.series[0], colours: ['#338ced', '#e76624']}}]}};
-      return [chSvg(m), chSvg(pie), chTableHtml(m), chEsc(b)];""", tmp_path)
+      const heat = {{...m, type: 'heatmap', lo: 1, hi: 5}};
+      const strip = {{...m, type: 'strip', points: [{{key: 1, label: b, x: 3, y: 3, mark: true}}, {{key: 2, label: 'z', x: 5, y: 5}}],
+                      refX: {{label: 'Overall', value: 4, places: 1}}}};
+      return [chSvg(m), chSvg(pie), chTableHtml(m), chEsc(b), chSvg(heat), chSvg(strip), chTableHtml(strip)];""", tmp_path)
     for out in got:
         assert "<img" not in out, out[:200]
     js = (STATIC / "charts.js").read_text()
@@ -354,12 +477,13 @@ def test_bumrahs_page_links_his_wickets_and_a_pure_batter_gets_no_bowling_chart(
 @needs_node
 def test_the_explorers_question_becomes_a_chart_that_draws(tmp_path):
     got = run("""
-      const qs = [[{mode: 'bat', by: 'season', phase: 3, player: 0}, 'sr'], [{mode: 'bowl', by: 'player', team: 2, min: 300}, 'econ'],
+      const qs = [[{mode: 'bat', by: 'season', phase: 3, player: 0, pos: 3}, 'sr'], [{mode: 'bowl', by: 'player', team: 2, min: 300}, 'econ'],
                   [{mode: 'bat', by: 'ground', ground: 4}, 'hs'], [{mode: 'bowl', by: 'phase'}, 'best']];
       return qs.map(([q, sort]) => { const s = chFromExplorer(q, sort, IDX); return [s, chRefusal(s)]; });""", tmp_path, data=True)
     (a, ra), (b, rb), (c, rc), (d, rd) = got
     assert all(r is None for r in (ra, rb, rc, rd))
     assert a["type"] == "line" and a["m"] == "sr" and a["phase"] == 3 and len(a["players"]) == 1
+    assert a["pf"] == a["pt"] == 3 and "pos" not in a
     assert b["type"] == "bar" and b["m"] == "econ" and b["team"] == "delhi-capitals" and b["min"] == 300
     assert c["m"] == "runs" and d["m"] == "wkts"                      # a best figure is not a measure; the first is
 

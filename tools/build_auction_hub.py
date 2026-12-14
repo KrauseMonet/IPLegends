@@ -461,7 +461,7 @@ def build() -> str:
     return page(PATH, "IPL 2027 auction: squads, purses and needs",
                 "Before the IPL 2027 auction on 16 December: each franchise's money and places left, what "
                 "its squad is short of, and the released players who fit.",
-                "IPL 2027 · AUCTION", "The IPL 2027 auction", body)
+                "IPL 2027 · AUCTION", "The IPL 2027 auction", body, subnav="")   # not an Almanack page [A383]
 
 
 def main(check: bool = False) -> int:

@@ -5339,9 +5339,6 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
 .al-spot-tiles span{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
 .al-spot-tiles b{display:block;font:400 26px var(--display);color:#fff;letter-spacing:.01em}
 .al-spot img{position:absolute;right:-8px;bottom:-14px;width:120px;height:120px;object-fit:contain;opacity:.3;transform:rotate(-8deg)}
-.al-hubs .al-hub{position:relative;overflow:hidden;transition:transform .2s,border-color .2s}
-.al-hubs .al-hub:hover{transform:translateY(-3px)}
-.al-hub i{display:block;font:400 30px/1 var(--display);color:var(--gold);font-style:normal;margin:0 0 8px;letter-spacing:.01em}
 .al-facts{list-style:none;padding:0!important;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .al-facts li{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel);margin:0!important;
   font-size:14px!important;line-height:1.55;position:relative;padding-left:44px}
@@ -5413,11 +5410,6 @@ a.al-rec:hover{transform:translateY(-3px);box-shadow:0 14px 34px -14px color-mix
   .al-rec span{font-size:13.5px}
   .al-board li{grid-template-columns:20px 22px 1fr 40px auto;padding:6px 8px}
   .al-board img{width:22px;height:22px}
-  .al-hubs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .al-hubs .al-hub{padding:12px}
-  .al-hub i{font-size:24px}
-  .al-hub b{font-size:14px}
-  .al-hub span{font-size:12px;line-height:1.45}
 }
 @media (prefers-reduced-motion:reduce){
   .al-js .al-career .al-b rect,.al-js .al-par-t i,.al-js .al-meter-t i,.al-js .al-bd-t i{transform:none!important;transition:none!important}
@@ -6494,3 +6486,57 @@ body.has-chat{padding-bottom:84px}
   border:1px solid rgba(245,184,61,.45);border-radius:999px;padding:3px 7px;line-height:1.2}
 .follow-mini:hover{background:rgba(245,184,61,.1)}
 .follow-mini.on{color:var(--ink-3);border-color:var(--line)}
+
+/* [A383] The Almanack's own bar (the puzzle bar's look, with group labels), the hub's three
+   tiers, and the player page's jump bar. */
+.alnav-label{flex:none;align-self:center;margin-left:8px;padding:0 6px 0 14px;border-left:1px solid var(--line);
+  font:600 9.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3)}
+.al-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.al-tool{display:flex;flex-direction:column;border:1px solid rgba(245,184,61,.32);border-radius:16px;padding:18px 18px 16px;
+  text-decoration:none;color:inherit;background:linear-gradient(160deg,rgba(245,184,61,.11),var(--panel) 46%);
+  transition:transform .2s,border-color .2s}
+.al-tool:hover{transform:translateY(-3px);border-color:var(--gold)}
+.al-tool > i{font:600 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;font-style:normal;color:var(--gold)}
+.al-tool > b{display:block;font:400 30px/1.05 var(--display);letter-spacing:.01em;color:#fff;margin:8px 0 6px}
+.al-tool > span{color:var(--ink-2);font-size:13.5px;line-height:1.5;margin-bottom:14px}
+.al-pv{margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.al-pv em{display:block;font-style:normal;font:600 9.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;
+  color:var(--ink-3);margin-bottom:8px}
+.al-pv small{display:block;margin-top:6px;font-size:11.5px;color:var(--ink-3)}
+.al-pv-list{list-style:none;padding:0;margin:0;counter-reset:pv}
+.al-pv-list li{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:3px 0;counter-increment:pv}
+.al-pv-list li span::before{content:counter(pv) ". ";color:var(--ink-3)}
+.al-pv-list li b{color:var(--gold-2);font-variant-numeric:tabular-nums}
+.al-pv-line{margin:0;font-size:14px;line-height:1.45;color:var(--ink)}
+.al-pv-vs{display:grid;grid-template-columns:1fr auto;column-gap:10px;font-size:13px;margin:4px 0}
+.al-pv-vs span{color:var(--ink)}
+.al-pv-vs b{font-variant-numeric:tabular-nums;color:var(--ink)}
+.al-pv-vs i{grid-column:1 / -1;grid-row:2;height:6px;border-radius:3px;margin-top:3px;background:var(--team,var(--gold))}
+.al-pv-tiles{display:flex;gap:16px;margin-top:8px}
+.al-pv-tiles span{font:600 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.al-pv-tiles b{display:block;font:400 24px var(--display);color:#fff;letter-spacing:.01em}
+.al-browse{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:4px}
+.al-link{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel);
+  text-decoration:none;color:inherit;transition:border-color .15s}
+.al-link:hover{border-color:var(--gold)}
+.al-link i{display:block;font:400 22px/1 var(--display);color:var(--gold);font-style:normal;letter-spacing:.01em}
+.al-link b{display:block;color:var(--ink);font-size:14.5px;margin:6px 0 3px}
+.al-link span{display:block;color:var(--ink-3);font-size:12.5px;line-height:1.45}
+.al-read{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.al-jump{position:sticky;top:var(--nav-h,64px);z-index:30;margin:4px 0 14px;border:1px solid var(--line);border-radius:12px;
+  background:rgba(6,13,31,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.al-jump-in{display:flex;gap:2px;padding:4px;overflow-x:auto;scrollbar-width:none}
+.al-jump-in::-webkit-scrollbar{display:none}
+.al-jump a{flex:none;padding:8px 12px;border-radius:8px;font:650 13px var(--sans);color:var(--ink-2);text-decoration:none}
+.al-jump a:hover{color:var(--ink)}
+.al-jump a.on{color:var(--gold-2);background:rgba(245,184,61,.14)}
+.al-page .hx-sec[id]{scroll-margin-top:calc(var(--nav-h,64px) + 64px)}
+@media (max-width:1000px){.al-tools{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){
+  .al-tools{grid-template-columns:1fr;gap:10px}
+  .al-tool > b{font-size:26px}
+  .al-browse{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .al-read{grid-template-columns:1fr}
+  .al-jump{margin:2px 0 12px}
+  .al-jump a{padding:8px 10px;font-size:12.5px}
+}

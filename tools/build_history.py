@@ -466,7 +466,7 @@ PAGE = """<!doctype html>
 <body>
 <!-- shell:nav -->
 <!-- /shell:nav -->
-<div class="sheet">
+{subnav}<div class="sheet">
   <article class="prose-page hx">
     <div class="report">
       <div class="over-line">{over}</div>
@@ -501,9 +501,15 @@ def finish_page(text: str) -> str:
     return stamp_text(text)
 
 
-def page(path: str, title: str, description: str, over: str, heading: str, body: str) -> str:
+# [A383] The Almanack's own bar, which `tools.shell` fills. Every page this template writes is
+# an Almanack page but the IPL 2027 auction hub, which borrows it and passes subnav="".
+ALMANACK_BAR = "<!-- shell:almanacknav -->\n<!-- /shell:almanacknav -->\n"
+
+
+def page(path: str, title: str, description: str, over: str, heading: str, body: str,
+         subnav: str = ALMANACK_BAR) -> str:
     return finish_page(PAGE.format(title=esc(title), description=esc(description), origin=ORIGIN,
-                                   path=path, over=esc(over), heading=esc(heading), body=body))
+                                   path=path, over=esc(over), heading=esc(heading), body=body, subnav=subnav))
 
 
 def table(head: list[str], rows: list[list[str]], num_from: int = 1, cls: str = "") -> str:

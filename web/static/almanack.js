@@ -286,7 +286,56 @@ function alSpotlight(){
     `<span><b>${best}</b>best card</span></div>` + (crest ? `<img src="${crest}" alt="" width="120" height="120">` : '');
 }
 
+// [A383] The player page's jump bar. Which link is lit: the last section whose top has
+// passed `line` (the bottom of the sticky bars), or the first while none has -- and the last
+// once the page is scrolled to its end, since a short last section can never reach the line.
+// Pure, so it can be tested without a page.
+function alJumpCurrent(tops, line, atEnd){
+  if (atEnd) return tops.length - 1;
+  let at = 0;
+  tops.forEach((t, i) => { if (t <= line) at = i; });
+  return at;
+}
+
+function alJump(){
+  const bar = document.querySelector('.al-jump');
+  if (!bar) return;
+  const nav = document.querySelector('.topnav');
+  const root = document.documentElement;
+  const setNav = () => { if (nav) root.style.setProperty('--nav-h', nav.offsetHeight + 'px'); };
+  setNav();
+  if (nav && 'ResizeObserver' in window) new ResizeObserver(setNav).observe(nav);
+  const links = [...bar.querySelectorAll('a[href^="#"]')];
+  const secs = links.map(a => document.getElementById(a.getAttribute('href').slice(1)));
+  const inner = bar.querySelector('.al-jump-in');
+  let lit = -1, chosen = null;
+  const pick = () => {
+    const line = (nav ? nav.offsetHeight : 0) + bar.offsetHeight + 24;
+    const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+    // A link just clicked stays lit through the scroll it causes, even when the page ends
+    // before its section reaches the line; the reader's own next scroll hands back to the rule.
+    const i = chosen !== null ? chosen
+      : alJumpCurrent(secs.map(s => s ? s.getBoundingClientRect().top : Infinity), line, atEnd);
+    if (i === lit) return;
+    lit = i;
+    links.forEach((a, j) => {
+      a.classList.toggle('on', j === i);
+      if (j === i) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+    });
+    const a = links[i];
+    inner.scrollLeft = a.offsetLeft - (inner.clientWidth - a.offsetWidth) / 2;
+  };
+  links.forEach((a, j) => a.addEventListener('click', () => { chosen = j; pick(); }));
+  const free = () => { chosen = null; };
+  ['wheel', 'touchstart', 'keydown'].forEach(e => window.addEventListener(e, free, {passive: true}));
+  // Seven position reads a scroll: cheap enough to do on every event, and it never waits on a frame.
+  window.addEventListener('scroll', pick, {passive: true});
+  window.addEventListener('resize', pick);
+  pick();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  alJump();
   alSpotlight();
   alFinder();
   alTabs();

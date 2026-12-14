@@ -1271,8 +1271,11 @@ function sideBadge(side, cls = ''){
 // season, which lives at /season but belongs to the auction [A148].
 // Whether a nav link's `data-match` ("/draft /season") covers this path: an exact match or
 // anything beneath it. One predicate for both bars, and pure so it can be tested [A186].
+// A token that starts with '=' matches that path alone, never what lies beneath it: the
+// Almanack bar's own front page must not light on every one of its eight hundred pages [A383].
 function navMatches(spec, path){
-  return spec.split(' ').some(m => path === m || path.startsWith(m + '/'));
+  return spec.split(' ').some(m => m.startsWith('=') ? path === m.slice(1)
+                                                     : path === m || path.startsWith(m + '/'));
 }
 
 function markCurrentNav(path = location.pathname){

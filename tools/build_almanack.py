@@ -702,18 +702,57 @@ def page(path: str, title: str, description: str, over: str, heading: str, body:
     if 'src="/static/almanack.js"' not in body:
         body += '    <script src="/static/almanack.js"></script>\n'
     text = H.PAGE.format(title=esc(title), description=esc(description), origin=H.ORIGIN, path=path,
-                         over=esc(over), heading=esc(heading), body=body)
+                         over=esc(over), heading=esc(heading), body=body, subnav=H.ALMANACK_BAR)
     text = text.replace('<article class="prose-page hx">', '<article class="prose-page hx al-page">', 1)
     if not index:
         text = text.replace('<meta name="description"', ROBOTS + '<meta name="description"', 1)
     return H.finish_page(text)
 
 
+# [A383] A player page is ten sections long, so a bar of jump links sits under its header card.
+# A group is one link to the first of its headings the page carries; a group with none is
+# left out, so a bowler's page never offers batting it does not have. The content all stays
+# in the page: the bar only moves you through it.
+JUMP_GROUPS = [("overview", "Overview", {"The career": "Overview"}),
+               ("seasons", "Seasons", {"Season by season": "Seasons"}),
+               ("auction", "Auctions", {"At the auction": "Auctions"}),
+               ("discipline", "Batting & bowling", {"Batting": "Batting", "Bowling": "Bowling"}),
+               ("field", "Vs the field", {"Against the field": "Vs the field"}),
+               ("best", "Best days", {"Best days": "Best days"}),
+               ("order", "Order & dismissals", {"Where in the order": "Batting order", "Dismissals": "Dismissals"}),
+               ("rivals", "Rivals", {"Rivals": "Rivals", "Head to head": "Head to head"})]
+JUMP_MIN = 3                  # fewer groups than this and the page is short enough without a bar
+
+
+def _section_open(heading: str) -> str:
+    return f'    <section class="hx-sec">\n      <h2>{heading}</h2>'
+
+
+def jump_bar(body: str) -> tuple[str, str]:
+    """`body` with an id on the first section of each group it carries, and the bar that
+    links to them ("" when there are too few)."""
+    links, original = [], body
+    for gid, both, headings in JUMP_GROUPS:
+        present = [h for h in headings if _section_open(h) in body]
+        if not present:
+            continue
+        first = present[0]                     # a group's headings are listed in page order
+        body = body.replace(_section_open(first), _section_open(first).replace(
+            '<section class="hx-sec">', f'<section class="hx-sec" id="{gid}">', 1), 1)
+        label = both if len(present) == len(headings) else headings[present[0]]
+        links.append(f'<a href="#{gid}">{esc(label)}</a>')
+    if len(links) < JUMP_MIN:
+        return original, ""
+    return body, ('    <nav class="al-jump" aria-label="On this page"><div class="al-jump-in">'
+                  + "".join(links) + "</div></nav>\n")
+
+
 def player_page(a: Almanack, c: Career, faced: list, bowled: list) -> str:
     auction = a.auctions.player_section(c.person) if a.auctions is not None else ""
-    body = (hero(a, c) + section("The career", lede(a, c)) + seasons_table(a, c) + auction + batting_table(c)
-            + bowling_table(c) + against_the_field(a, c) + best_of(a, c) + batting_positions(a, c)
-            + dismissals(a, c) + rival_cards(a, c) + head_to_head(a, c, faced, bowled)
+    sections, jump = jump_bar(section("The career", lede(a, c)) + seasons_table(a, c) + auction + batting_table(c)
+                              + bowling_table(c) + against_the_field(a, c) + best_of(a, c) + batting_positions(a, c)
+                              + dismissals(a, c) + rival_cards(a, c) + head_to_head(a, c, faced, bowled))
+    body = (hero(a, c) + jump + sections
             + '    <script src="/static/statcard.js"></script>\n'
             + '    <p class="hx-pager actions"><a class="go ghost" href="/almanack/players">All players</a>'
               '<a class="go ghost" href="/almanack">The Almanack</a></p>\n')
@@ -849,24 +888,99 @@ def _balls() -> int:
         return 0
 
 
+# [A383] The hub leads with what only the Almanack can do. Each tool's tile carries a small
+# preview worked out here, from the same figures the tool itself shows, so the front page is
+# never a picture of an answer the tool would not give.
+EXPLORER_PREVIEW = 0          # which of the explorer's worked examples the hub previews
+PREVIEW_ROWS = 3
+
+
+def explorer_preview() -> str:
+    if not (EXP.E.INDEX.exists() and EXP.E.DATA.exists()):
+        return ""
+    index, cols = EXP.E.read()
+    title, _sentence, q, _n = EXP.EXAMPLES[EXPLORER_PREVIEW]
+    spec = EXP.BAT if q["mode"] == "bat" else EXP.BOWL
+    f = {c[0]: c for c in spec}[EXP.SORT_KEY[q["sort"]]]
+    rows = "".join(f'<li><span>{esc(index["people"][k][0])}</span><b>{EXP.shown(f[1](r), f[2])}</b></li>'
+                   for k, r in EXP.answer(index, cols, q, PREVIEW_ROWS))
+    return f'<div class="al-pv"><em>{esc(title)} · {esc(f[0])}</em><ol class="al-pv-list">{rows}</ol></div>'
+
+
+def explorer_link() -> str:
+    _t, _s, q, _n = EXP.EXAMPLES[EXPLORER_PREVIEW]
+    return "/almanack/explorer?" + "&".join(f"{k}={v}" for k, v in q.items())
+
+
+def compare_preview(a: Almanack) -> str:
+    by_slug = {player_slug(c.name): c for c in a.careers.values()}
+    pair = [by_slug.get(s) for s in CMP.DEFAULT]
+    if None in pair:
+        return ""
+    top = max(c.bat["runs"] for c in pair)
+    rows = "".join(f'<div class="al-pv-vs {V.crest_cls(a.key(a.main_fs(c)))}"><span>{esc(c.name)}</span>'
+                   f'<i style="width:{round(100 * c.bat["runs"] / top)}%"></i><b>{c.bat["runs"]:,}</b></div>'
+                   for c in pair)
+    return f'<div class="al-pv"><em>Career runs</em>{rows}</div>'
+
+
+def replay_preview(a: Almanack) -> tuple[str, str]:
+    rec = a.rec
+    for y in reversed(rec.years):
+        m = rec.final(y)
+        if m.winner is not None:
+            loser = rec.runner_up(m)
+            return (f'<div class="al-pv"><em>The {y} final</em><p class="al-pv-line">'
+                    f'{esc(rec.team(m.winner))} beat {esc(rec.team(loser))} {esc(rec.margin(m))}</p>'
+                    '<small>Watch it over by over</small></div>', replay_url(m.match_id))
+    return "", "/almanack/replay"
+
+
+def h2h_preview(a: Almanack) -> str:
+    if a.records is None:
+        return ""
+    big = [r for r in a.records.h2h_all if r[2] >= R2.RIVALRY_MIN_BALLS]
+    if not big:
+        return ""
+    bt, bw, b, r, o = sorted(big, key=lambda r: (-r[2], a.name(r[0])))[0]
+    return (f'<div class="al-pv"><em>The longest rivalry</em><p class="al-pv-line">{esc(a.name(bt))} '
+            f'against {esc(a.name(bw))}</p><div class="al-pv-tiles"><span><b>{b}</b>balls</span>'
+            f'<span><b>{r}</b>runs</span><span><b>{o}</b>out</span></div></div>')
+
+
+def hub_tools(a: Almanack) -> str:
+    n_matches = len(a.rec.arch.matches)
+    replay, replay_href = replay_preview(a)
+    tools = [(explorer_link(), "Stats explorer", f"{_balls() // 1000}k balls",
+              "Ask every ball since 2008 anything, by season, team, ground, phase or position.", explorer_preview()),
+             (f"/almanack/compare?a={CMP.DEFAULT[0]}&b={CMP.DEFAULT[1]}", "Compare", "Any two players",
+              "Two careers side by side, figure by figure, phase by phase and season by season.", compare_preview(a)),
+             (replay_href, "Match replays", f"{n_matches:,} matches",
+              "Watch any real match again on the game's scoreboard, then swap a player in.", replay),
+             ("/almanack/head-to-head", "Head to head", "Every batter v bowler",
+              "The balls between any batter and any bowler, and the longest rivalries.", h2h_preview(a))]
+    return '<div class="al-tools">' + "".join(
+        f'<a class="al-tool" href="{esc(u)}"><i>{esc(n)}</i><b>{esc(t)}</b><span>{esc(d)}</span>{pv}</a>'
+        for u, t, n, d, pv in tools) + "</div>"
+
+
+def hub_links(items: list[tuple[str, str, str, str]], cls: str) -> str:
+    return f'<div class="{cls}">' + "".join(
+        f'<a class="al-link" href="{u}"><i>{esc(n)}</i><b>{esc(t)}</b><span>{esc(d)}</span></a>'
+        for u, t, n, d in items) + "</div>"
+
+
 def almanack_page(a: Almanack) -> str:
     n_players, n_matches = len(a.careers), len(a.rec.arch.matches)
-    cards = [("/almanack/players", "Players", f"{n_players:,}", "Every player who played in the IPL, each with a full career page."),
-             ("/almanack/explorer", "Stats explorer", f"{_balls() // 1000}k",
-              "Every ball since 2008: ask for any figure by season, team, ground, phase, position or bowling type."),
-             ("/almanack/compare", "Compare", "v", "Any two players side by side, figure by figure, phase by phase and season by season."),
-             ("/almanack/replay", "Match replays", f"{n_matches:,}", "Watch any real IPL match again, over by over, and replay it with a player swapped."),
-             ("/almanack/records", "Records", "175*", "Highest scores, fastest fifties, best figures, hat-tricks, partnerships and the biggest chases."),
-             ("/almanack/head-to-head", "Head to head", "1 v 1", "Every batter against every bowler, and the longest rivalries in the IPL."),
-             ("/almanack/auctions", "Auctions", f"{len(a.auctions.by_year) if a.auctions else 19}", "Every IPL auction since 2008: what each buy cost and what the player then did."),
-             ("/almanack/grounds", "Grounds", f"{len(a.records.grounds) if a.records else 36}", "Every ground: average scores, chasing records, pace and spin, and who did best there."),
-             ("/seasons", "Seasons", f"{len(a.rec.years)}", f"Every season from {a.rec.years[0]} to {a.rec.years[-1]}: the champion, the table and the leaders."),
-             ("/teams", "Franchises", f"{len(a.rec.franchises)}", "Every franchise, every name each played under, and its record."),
-             ("/records", "Rated seasons", "99", "The highest-rated seasons on this game's 72-99 card, and the leaders across every season."),
-             ("/articles", "Articles", "6", "Long reads from the ball-by-ball record: the best seasons, the death overs, chasing."),
-             ("/guides/ratings", "How we rate", "72-99", "What the 72-99 card means and how each season is measured.")]
-    grid = "".join(f'<a class="hx-card al-hub" href="{u}"><i>{esc(n)}</i><b>{esc(t)}</b><span>{esc(d)}</span></a>'
-                   for u, t, n, d in cards)
+    browse = [("/almanack/players", "Players", f"{n_players:,}", "Every player, each with a full career page."),
+              ("/seasons", "Seasons", f"{len(a.rec.years)}", f"Every season from {a.rec.years[0]} to {a.rec.years[-1]}."),
+              ("/teams", "Franchises", f"{len(a.rec.franchises)}", "Every franchise and every name it played under."),
+              ("/almanack/records", "Records", "175*", "Highest scores, best figures, partnerships, chases."),
+              ("/almanack/grounds", "Grounds", f"{len(a.records.grounds) if a.records else 36}", "Average scores, chasing, pace and spin."),
+              ("/almanack/auctions", "Auctions", f"{len(a.auctions.by_year) if a.auctions else 19}", "What each buy cost, and what he then did."),
+              ("/records", "Rated seasons", "99", "The highest-rated seasons on the game's card.")]
+    read = [("/articles", "Articles", "6", "Long reads from the ball-by-ball record: the best seasons, the death overs, chasing."),
+            ("/guides/ratings", "How we rate", "72-99", "What the 72-99 card means and how each season is measured.")]
     intro = para(f"The Almanack is the IPL's record from every ball bowled since {a.rec.years[0]}: "
                  f"{n_matches:,} matches and {n_players:,} players. Every figure on these pages "
                  "is worked out from the ball-by-ball archive the game itself is built on.",
@@ -888,8 +1002,10 @@ def almanack_page(a: Almanack) -> str:
     body = ('    <div class="al-top">' + '<div class="al-top-main">' + para(
                 f"<strong>{n_matches:,} matches. {n_players:,} players. Every ball since {a.rec.years[0]}.</strong>")
             + finder + "</div>" + spot + "</div>\n"
+            + section("Ask the data", hub_tools(a))
+            + section("Browse the record", intro + hub_links(browse, "al-browse"))
+            + section("Read", hub_links(read, "al-browse al-read"))
             + section("The records that stand", V.record_wall(record_cards(a)))
-            + section("Explore", intro + f'<div class="hx-cards al-hubs">{grid}</div>')
             + all_time(a) + section("Did you know", fact_list))
     return page("/almanack", "The Almanack: every IPL player, season and record",
                 "The IPL's record from every ball since 2008: every player's career by season, by phase and "

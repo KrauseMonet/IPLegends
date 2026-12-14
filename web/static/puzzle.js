@@ -182,7 +182,7 @@ function pzBoardRowHtml(r, game){
     : `${r.elapsed_ms != null ? pzFmtTime(r.elapsed_ms) : ''}${r.bonus ? ' · rarity ' + r.bonus : ''}`;
   return `<div class="pzb-row${r.you ? ' you' : ''}${r.rank <= 3 ? ' top' : ''}">
     <span class="pzb-rank">${r.rank}</span>${sideBadge(side, 'pzb-badge')}
-    <span class="pzb-name">${playerLink(r.username)}${r.you ? ' <em>you</em>' : ''}</span>
+    <span class="pzb-name">${playerLink(r.username)}${r.you ? ' <em>you</em>' : followMiniHtml(r.username)}</span>
     <span class="pzb-note">${esc(note)}</span><b class="pzb-pts">${game === 'trio'
       ? (r.distance == null ? '–' : r.distance === 0 ? 'exact' : '±' + Number(r.distance).toLocaleString('en-IN'))
       : r.points}</b></div>`;
@@ -213,6 +213,7 @@ async function pzLoadBoard(game, targetSel, date){
   PZ_BOARD_LAST = {game, targetSel, date};
   const signedIn = await pzSignedIn();
   const scope = signedIn ? boardScope() : 'everyone';
+  if (signedIn) FOLLOWING_SET = await followingLoad();      // [A382] the rows' Follow buttons
   const params = [date ? 'date=' + date : '', scope === 'following' ? 'scope=following' : '']
     .filter(Boolean).join('&');
   try {

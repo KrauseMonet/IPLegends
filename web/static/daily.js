@@ -217,6 +217,7 @@ async function showDone(){
   let board = [];
   try { board = await api('/api/daily/leaderboard' + (scope === 'following' ? '?scope=following' : '')); }
   catch(e){ /* the result still stands */ }
+  if (!d.anonymous) FOLLOWING_SET = await followingLoad();   // [A382] Follow on the rows
 
   let teams = '', stars = '', tint = {cls: '', style: ''}, won = null;
   if (m){
@@ -307,7 +308,7 @@ function boardRow(b){
   return `<div class="db-row${you ? ' you' : ''}${b.rank <= 3 ? ' top' : ''}">
       <span class="db-rank">${b.rank}</span>
       ${sideBadge(side, 'db-badge')}
-      <span class="db-name">${playerLink(b.username)}${you ? ' <em>you</em>' : ''}</span>
+      <span class="db-name">${playerLink(b.username)}${you ? ' <em>you</em>' : followMiniHtml(b.username)}</span>
       <span class="db-met ${b.objective_met ? 'y' : 'n'}" title="${b.objective_met ? 'Challenge met' : 'Challenge missed'}">${b.objective_met ? '✓' : '✕'}</span>
       <span class="db-margin">${esc(b.margin_words)}</span>
       <span class="db-bonus">${b.bonus_points ? '+' + b.bonus_points : ''}</span>

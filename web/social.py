@@ -217,3 +217,49 @@ def rivalry(conn, me: int, other: int) -> dict:
             estimated += 1
     return {"games": len(shared), "won": record["win"], "lost": record["loss"],
             "drawn": record["draw"], "estimated": estimated}
+
+
+ROOM_MATES_LIMIT = 9
+
+
+def room_mates(conn, me: int, code: str) -> list[dict]:
+    """[A382] The other signed-in players in the room game you most recently saved under
+    this code, each with how you stand, so a finished room can offer to follow them.
+
+    Read from saved results (A102), the one place a room seat meets an account: a seat only
+    becomes an account when its player saves. So a player who has not saved yet is not
+    listed, and -- the point of the rule -- nobody learns which accounts sat in a room they
+    did not play themselves: without your own saved result for it, the list is empty.
+    Players either of you has blocked are left out."""
+    if not code.isalnum():          # a room code is letters and digits; nothing to escape
+        return []
+    mine = conn.execute(
+        """select natural_key from game_results
+            where account_id = %s and source = 'room' and natural_key like %s
+            order by completed_at desc limit 1""",
+        (me, code + ":%")).fetchone()
+    if mine is None:
+        return []
+    game = _game_of(mine[0])
+    seed = game.split(":")[1]
+    rows = conn.execute(
+        """
+        select g.natural_key, a.username, a.kit_name, a.kit_monogram, a.kit_colour,
+               exists(select 1 from follows f where f.follower_id = %(me)s and f.followed_id = a.account_id),
+               exists(select 1 from follows f where f.follower_id = a.account_id and f.followed_id = %(me)s)
+          from game_results g join accounts a on a.account_id = g.account_id
+         where g.source = 'room' and g.natural_key like %(like)s and g.account_id <> %(me)s
+           and not exists(select 1 from blocks b
+                           where (b.blocker_id = %(me)s and b.blocked_id = a.account_id)
+                              or (b.blocker_id = a.account_id and b.blocked_id = %(me)s))
+         order by lower(a.username)
+        """, {"me": me, "like": f"{code}:{seed}:%"}).fetchall()
+    out, seen = [], set()
+    for key, username, kn, km, kc, you_follow, follows_you in rows:
+        if _game_of(key) != game or username in seen:
+            continue
+        seen.add(username)
+        out.append({"username": username,
+                    "kit": {"name": kn, "monogram": km, "colour": kc} if kn is not None else None,
+                    "you_follow": bool(you_follow), "follows_you": bool(follows_you)})
+    return out[:ROOM_MATES_LIMIT]

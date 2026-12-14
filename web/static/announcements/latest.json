@@ -17,12 +17,12 @@
    "summary": "Every feature on Fine Leg XI now has a dated write-up here, the newest shows at the top of the reading pages, and the footer shows where to follow the site and its maker."
   },
   {
-   "slug": "auction-withdrawals",
-   "path": "/announcements/auction-withdrawals",
-   "title": "Fraser-McGurk, Kusal Mendis and Mitchell Marsh are out of the 2027 auction",
+   "slug": "notifications",
+   "path": "/announcements/notifications",
+   "title": "Notifications, and following that tells you something",
    "date": "2026-12-14",
-   "kind": "notice",
-   "summary": "Jake Fraser-McGurk and Kusal Mendis have left the auction list and Mitchell Marsh has left Lucknow's squad, all for the PSL. The mini auction, the auction hub and Predict the Auction are updated."
+   "kind": "new",
+   "summary": "A bell beside your player card tells you when someone follows you, when they follow you back, when a pass is approved and what's new on the site. You can follow people straight from a leaderboard or the end of a room."
   }
  ]
 }

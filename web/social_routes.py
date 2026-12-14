@@ -193,3 +193,25 @@ def my_lists(request: Request, response: Response) -> dict:
     me = _signed_in(request, response)
     with db.connection() as conn:
         return social.lists(conn, me)
+
+
+@router.get("/api/rooms/{code}/people")
+def room_people(code: str, request: Request, response: Response) -> dict:
+    """[A382] The signed-in players from the room game you just saved, to follow. Empty for
+    anyone who did not save a result in it (web/social.py, room_mates)."""
+    me = _signed_in(request, response)
+    with db.connection() as conn:
+        return {"people": social.room_mates(conn, me, code.upper()[:12])}
+
+
+@router.get("/api/me/following")
+def my_following(request: Request, response: Response) -> dict:
+    """[A382] Just the usernames you follow, so a public board -- cached for everyone -- can
+    put a Follow button on the rows you don't follow without becoming per-viewer itself."""
+    me = _signed_in(request, response)
+    with db.connection() as conn:
+        rows = conn.execute(
+            "select a.username from follows f join accounts a on a.account_id = f.followed_id "
+            "where f.follower_id = %s order by lower(a.username) limit %s",
+            (me, social.LIST_LIMIT)).fetchall()
+    return {"following": [u for (u,) in rows]}

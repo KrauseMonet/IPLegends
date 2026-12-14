@@ -2152,16 +2152,65 @@ function roomSyncAuto(m){
 // game), never by a plain poll, so a replayed room can be saved again as the distinct
 // game it is.
 let ROOM_SAVE_ATTEMPTED = false;
+let ROOM_SAVED = null;                   // [A382] the save's promise, for the follow prompt
 
 async function maybeSaveRoomResult(){
   if (!ME || !ME.account_id) return;
   if (roomIsWatching()) return;          // [A345] a watcher played nothing to save
   if (ROOM_SAVE_ATTEMPTED) return;
   ROOM_SAVE_ATTEMPTED = true;
+  ROOM_SAVED = api(`/api/rooms/${ROOM_CODE}/save`, {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({player_id: MY_PID})})
+    .catch(() => { /* best-effort -- a failed save must never interrupt the result screen */ });
+  await ROOM_SAVED;
+}
+
+/* [A382] "Players you just played": the other signed-in players in this game, with a Follow
+   button. A seat becomes an account only when its player saves, so the list is asked for
+   after your own save, and again a few times while the others' pages save theirs. */
+const ROOM_PEOPLE_TRIES = [0, 6000, 20000];
+let ROOM_PEOPLE = null, ROOM_PEOPLE_KEY = null, ROOM_PEOPLE_TRY = 0, ROOM_PEOPLE_AT = 0;
+
+function roomPeopleHtml(){
+  const people = ROOM_PEOPLE || [];
+  if (!people.length) return '';
+  return `<div class="room-people"><div class="room-people-head">Players you just played</div>
+    <div class="room-people-list">${people.map((p, i) => `<div class="room-person">
+      <a href="/u/${encodeURIComponent(p.username)}">${p.kit ? kitBadge(p.kit) : ''}<b>${esc(p.username)}</b></a>
+      ${p.you_follow ? '<span class="room-person-on">Following</span>'
+        : `<button class="act" onclick="roomPersonFollow(this, ${i})">${p.follows_you ? 'Follow back' : 'Follow'}</button>`}
+      </div>`).join('')}</div>
+    <p class="room-note">Following someone shows them on your Following boards; follow each other and you see each other's card and your record in rooms.</p></div>`;
+}
+
+function roomPeopleShow(key){
+  const el = $('#roomMatchBody');
+  if (!el || !ME || !ME.account_id || roomIsWatching()) return;
+  if (key !== ROOM_PEOPLE_KEY){ ROOM_PEOPLE_KEY = key; ROOM_PEOPLE = null; ROOM_PEOPLE_TRY = 0; ROOM_PEOPLE_AT = Date.now(); }
+  let host = $('#roomPeople');
+  if (!host){ host = document.createElement('div'); host.id = 'roomPeople'; el.appendChild(host); }
+  host.innerHTML = roomPeopleHtml();
+  if (ROOM_PEOPLE_TRY < ROOM_PEOPLE_TRIES.length && Date.now() - ROOM_PEOPLE_AT >= ROOM_PEOPLE_TRIES[ROOM_PEOPLE_TRY]){
+    ROOM_PEOPLE_TRY++;
+    Promise.resolve(ROOM_SAVED).then(() => api(`/api/rooms/${ROOM_CODE}/people`)).then(r => {
+      if (key !== ROOM_PEOPLE_KEY) return;
+      ROOM_PEOPLE = r.people;
+      const h = $('#roomPeople');
+      if (h) h.innerHTML = roomPeopleHtml();
+    }).catch(() => {});
+  }
+}
+
+async function roomPersonFollow(btn, i){
+  const p = (ROOM_PEOPLE || [])[i];
+  if (!p) return;
+  btn.disabled = true;
   try {
-    await api(`/api/rooms/${ROOM_CODE}/save`, {method: 'POST',
-      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({player_id: MY_PID})});
-  } catch(e){ /* best-effort -- a failed save must never interrupt the result screen */ }
+    await api(`/api/players/${encodeURIComponent(p.username)}/follow`, {method: 'POST'});
+    p.you_follow = true;
+    const h = $('#roomPeople');
+    if (h) h.innerHTML = roomPeopleHtml();
+  } catch(e){ btn.disabled = false; slip(e.message); }
 }
 
 // The champion as a side to draw: the table row where there is one (a league), else the
@@ -2186,6 +2235,13 @@ function roomChampionSide(m){
 }
 
 function showRoomMatchComplete(m){
+  showRoomMatchCompleteBody(m);
+  // [A382] a room replayed in place (A84, A311) is a new game with new people to follow
+  const last = m.results.length ? m.results[m.results.length - 1].result : null;
+  roomPeopleShow(`${ROOM_CODE}:${m.champion}:${last ? last.home_score + '|' + last.away_score : ''}`);
+}
+
+function showRoomMatchCompleteBody(m){
   maybeSaveRoomResult();
   // A room has no seed on the wire, and "Play again" reuses the code, so the run is told
   // apart by its own final scores as well -- the same room replayed is a new celebration.

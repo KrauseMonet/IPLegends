@@ -46,6 +46,7 @@ from web import accounts
 from web import email_auth, mail  # [A343]
 from web import social, social_routes  # [A344]
 from web import predict_routes  # [A379]
+from web import notifications as notifications_lib, notification_routes  # [A382]
 from web import admin as admin_lib
 from web.crests import all_crests, crest_url, unambiguous_crest
 from web import auction_session
@@ -197,6 +198,7 @@ app.include_router(replay_routes.router)
 app.include_router(sponsor_routes.router)
 app.include_router(social_routes.router)  # [A344]
 app.include_router(predict_routes.router)  # [A379]
+app.include_router(notification_routes.router)  # [A382]
 
 STATIC = pathlib.Path(__file__).parent / "static"
 class _CachedStatic(StaticFiles):
@@ -1469,6 +1471,9 @@ class MeOut(BaseModel):
     premium: premium_routes.ActiveOut | None = Field(
         default=None, description="[A305] the pass this account holds today, or null. Display "
                                   "only: every premium feature checks on the server.")
+    notif_unread: int = Field(default=0, description="[A382] unread notifications, at most "
+                              "notifications.LIMIT; muted kinds are not counted")
+    notif_off: list[str] = Field(default_factory=list, description="[A382] muted kinds")
 
 
 class LeaderOut(BaseModel):
@@ -3609,6 +3614,9 @@ def me(request: Request, response: Response) -> MeOut:
     with _db() as conn:
         account = accounts.get_account(conn, account_id)
         active = premium_lib.active_pass(conn, account_id, _today()) if account else None
+        # [A382] the bell's badge, here so the bell costs no request of its own until opened
+        unread, muted = (notifications_lib.status(conn, account_id) if account
+                         else (0, []))
     # [A343] A browser signed in with a password that has since changed (a reset) is signed
     # out here -- every page calls this on load, so other devices drop off on their next one.
     carried = auth.session_fingerprint(request.cookies.get(auth.COOKIE_NAME, ""))
@@ -3623,7 +3631,8 @@ def me(request: Request, response: Response) -> MeOut:
     return MeOut(account_id=account.account_id, username=account.username,
                  kit=_kit_out(account.kit), is_admin=admin_lib.is_admin(account.account_id),
                  legend_limit=admin_lib.legend_limit(account.account_id),
-                 premium=premium_routes.active_out(active))
+                 premium=premium_routes.active_out(active),
+                 notif_unread=unread, notif_off=muted)
 
 
 @app.put("/api/account/kit", response_model=KitOut)

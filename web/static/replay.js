@@ -3,6 +3,9 @@
 // put through the match engine with any swaps. Everything is kept in the address bar
 // (?m=match, &sw=swaps, &s=seed), so a what-if can be sent to someone and plays the same.
 
+// [A387] Bumped whenever a match's answer gains something: a match is cached for an hour, so a
+// new address is what stops a browser drawing an answer from before the change.
+const RP_MATCH_SHAPE = 2;
 const RP = {year: null, match: null, swaps: [], seed: null, last: null, searchTimer: null};
 
 function rpEsc(s){ return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
@@ -84,7 +87,7 @@ async function rpOpen(id, swaps = [], seed = null){
   $('#rpList').classList.add('hide');
   box.innerHTML = '<p class="hx-note">Loading the match…</p>';
   try {
-    RP.match = await rpGet(`/api/almanack/match/${encodeURIComponent(id)}`);
+    RP.match = await rpGet(`/api/almanack/match/${encodeURIComponent(id)}?c=${RP_MATCH_SHAPE}`);
   } catch (e){ box.innerHTML = `<p class="hx-note">${rpEsc(e.message)}</p>`; return; }
   RP.year = RP.match.year;
   document.querySelectorAll('.al-yr-btn').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.year) === RP.year)));

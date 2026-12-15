@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 
 from game import match_charts as MC
 from game import real_match as RM
+from game import winprob as WP
 from tools import snapshot_matches
 
 router = APIRouter()
@@ -246,6 +247,7 @@ def match_charts(d: RM.Doc, match_id: str) -> dict:
         s = RM.side(d, inn["fs"])
         inn["short"], inn["name"] = s.short, s.name
         inn["colour"] = COLOURS.get(crest_key(s.franchise, s.year) or "")
+    c["winprob"] = WP.series(d, match_id)          # [A387]
     return c
 
 

@@ -3,7 +3,8 @@
 // with charts.js's helpers and literal colours, so the same drawing becomes the shareable image.
 // Each side wears its own team colour; names and numbers stay in the text inks.
 
-const MC_KINDS = [['worm', 'Worm'], ['manhattan', 'Manhattan'], ['rate', 'Run rate'], ['stands', 'Partnerships']];
+const MC_KINDS = [['worm', 'Worm'], ['manhattan', 'Manhattan'], ['rate', 'Run rate'], ['stands', 'Partnerships'],
+  ['win', 'Win probability']];
 const MC = {kind: 'worm', match: null};
 // Six sixes an over: a required rate past this cannot be scored, so the line stops there.
 const MC_RATE_CAP = 36;
@@ -42,7 +43,7 @@ function mcSvg(kind, c, W, H){
   const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" `
     + `font-family='${CH_FONT}' role="img">`;
   const body = kind === 'manhattan' ? mcManhattan(c, W, H) : kind === 'rate' ? mcRate(c, W, H)
-    : kind === 'stands' ? mcStands(c, W, H) : mcWorm(c, W, H);
+    : kind === 'stands' ? mcStands(c, W, H) : kind === 'win' ? mcWin(c, W, H) : mcWorm(c, W, H);
   return head + `<rect width="${W}" height="${H}" fill="${CH_T.panel}"/>` + body + '</svg>';
 }
 
@@ -198,6 +199,84 @@ function mcStands(c, W, H){
   return out;
 }
 
+// [A387] Win probability: the chance the side batting first wins after every ball, across both
+// innings, with the half each side is ahead in washed in its colour and the three overs that
+// moved the match most numbered on the line and named under it.
+function mcSwingText(sw, c){ const [h, w, ch] = mcSwingParts(sw, c); return `${h}, ${w}. ${ch}`; }
+
+function mcSwingParts(sw, c){
+  const side = c.innings.find(i => i.fs === sw.fs) || c.innings[0];
+  const who = side.short.replace(/ \d{4}$/, '');
+  const what = sw.wickets ? `${sw.bowler} took ${sw.wickets} wicket${sw.wickets === 1 ? '' : 's'}`
+    : `${sw.batter} made ${sw.batter_runs}`;
+  const first = mcSides(c)[0].label;
+  return [`${who} batting, over ${sw.over}: ${sw.runs} run${sw.runs === 1 ? '' : 's'}`, what,
+          `${first} ${mcPct(sw.from)} → ${mcPct(sw.to)}`];
+}
+
+// A chance as a reader says it: never "100%" for 99.6%, never "0%" for 0.4%.
+function mcPct(v){
+  if (v <= 0) return '0%';
+  if (v >= 1) return '100%';
+  if (v < 0.01) return 'under 1%';
+  if (v > 0.99) return 'over 99%';
+  return `${Math.round(100 * v)}%`;
+}
+
+function mcWin(c, W, H){
+  const wp = c.winprob, sides = mcSides(c);
+  if (!wp || sides.length < 1)
+    return `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="${CH_T.ink2}" font-size="14">`
+      + 'No win probability for this match: one innings is of unknown length in the record.</text>';
+  const [a, b] = [sides[0], sides[1] || sides[0]];
+  const leg = chLegend(sides, 20, 26, W);
+  const narrow = W < 560, per = narrow ? 38 : 20;
+  const x0 = 56, x1 = W - 20, y1 = 26 + leg.h + 30, y0 = H - 60 - wp.swings.length * per;
+  const xmax = Math.max(40, ...wp.points.map(q => q.x));
+  const X = v => x0 + v / xmax * (x1 - x0), Y = v => y0 - v * (y0 - y1);
+  let out = leg.svg;
+  for (const v of [0, 0.25, 0.5, 0.75, 1])
+    out += `<line x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="${CH_T.grid}"/>`
+      + `<text x="${x0 - 8}" y="${Y(v) + 4}" text-anchor="end" fill="${CH_T.ink3}" font-size="12">${Math.round(100 * v)}%</text>`;
+  out += `<text x="${x0}" y="${y1 - 14}" fill="${CH_T.ink2}" font-size="13" font-weight="600">Chance ${chEsc(a.label)} win</text>`;
+  // The two halves, each side's colour where it is ahead.
+  const path = wp.points.map((q, i) => `${i ? 'L' : 'M'}${X(q.x).toFixed(1)},${Y(q.p).toFixed(1)}`).join('');
+  const end = wp.points[wp.points.length - 1];
+  out += `<clipPath id="mcUp"><rect x="${x0}" y="${y1}" width="${x1 - x0}" height="${Y(0.5) - y1}"/></clipPath>`
+    + `<clipPath id="mcDown"><rect x="${x0}" y="${Y(0.5)}" width="${x1 - x0}" height="${y0 - Y(0.5)}"/></clipPath>`;
+  const area = `${path}L${X(end.x).toFixed(1)},${Y(0.5).toFixed(1)}L${X(0).toFixed(1)},${Y(0.5).toFixed(1)}Z`;
+  out += `<path d="${area}" fill="${a.colour}" fill-opacity=".28" clip-path="url(#mcUp)"/>`
+    + `<path d="${area}" fill="${b.colour}" fill-opacity=".28" clip-path="url(#mcDown)"/>`;
+  if (xmax > 20)
+    out += `<line x1="${X(20)}" x2="${X(20)}" y1="${y1}" y2="${y0}" stroke="${CH_T.ink3}" stroke-dasharray="3 4"/>`
+      + `<text x="${X(20) + 6}" y="${y0 - 8}" fill="${CH_T.ink3}" font-size="11">Innings break</text>`;
+  out += `<path d="${path}" fill="none" stroke="${CH_T.ink}" stroke-width="2" stroke-linejoin="round"/>`;
+  out += `<text x="${x0 + 6}" y="${y1 + 14}" fill="${CH_T.ink2}" font-size="12">${chEsc(a.label)} ahead ↑</text>`
+    + `<text x="${x0 + 6}" y="${y0 - 8}" fill="${CH_T.ink2}" font-size="12">${chEsc(b.label)} ahead ↓</text>`;
+  for (let v = 0; v <= xmax; v += 5)
+    out += `<text x="${X(v).toFixed(1)}" y="${y0 + 18}" text-anchor="middle" fill="${CH_T.ink3}" font-size="12">${v > 20 ? v - 20 : v}</text>`;
+  out += `<text x="${x1}" y="${y0 + 34}" text-anchor="end" fill="${CH_T.ink2}" font-size="12">Overs, each innings</text>`;
+  // Hover targets: one an over, so the tooltip says where the match stood.
+  wp.points.forEach((q, i) => {
+    const nx = wp.points[i + 1];
+    if (nx && Math.floor(nx.x) === Math.floor(q.x)) return;
+    out += `<circle cx="${X(q.x).toFixed(1)}" cy="${Y(q.p).toFixed(1)}" r="8" fill="transparent" `
+      + `data-tip="${chEsc(`${q.x <= 20 ? a.label + ' batting' : b.label + ' batting'}, ${mcOverText(Math.round(6 * (q.x > 20 ? q.x - 20 : q.x)))} ov: ${a.label} ${mcPct(q.p)}`)}"/>`;
+  });
+  wp.swings.forEach((sw, k) => {
+    const x = X(20 * sw.inn + sw.over), y = Y(sw.to);
+    out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${CH_T.panel}" stroke="${CH_T.ink}" stroke-width="1.5" `
+      + `data-tip="${chEsc(mcSwingText(sw, c))}"/>`
+      + `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" fill="${CH_T.ink}" font-size="11" font-weight="700">${k + 1}</text>`
+      + (narrow
+        ? (([h, w, ch]) => [h, `${w}. ${ch}`])(mcSwingParts(sw, c)).map((t, j) => `<text x="${j ? 34 : 20}" y="${y0 + 56 + k * per + j * 17}" fill="${CH_T.ink2}" font-size="12">`
+            + `${j ? '' : `<tspan fill="${CH_T.ink}" font-weight="700">${k + 1}</tspan>  `}${chEsc(chClip(t, Math.floor((W - 50) / 6.4)))}</text>`).join('')
+        : `<text x="20" y="${y0 + 56 + k * per}" fill="${CH_T.ink2}" font-size="12"><tspan fill="${CH_T.ink}" font-weight="700">${k + 1}</tspan>  `
+          + `${chEsc(chClip(mcSwingText(sw, c), Math.floor((W - 60) / 6.6)))}</text>`);
+  });
+  return out;
+}
+
 // A bar growing leftwards from `x`, its rounded end on the left.
 function mcBarLeft(x, y, w, h, colour, tip){
   if (w <= 0) return '';
@@ -216,12 +295,21 @@ function mcSize(kind, c, width){
     const rows = c.innings.reduce((t, i) => t + i.partnerships.length, 0);
     return [W, 28 + c.innings.length * 48 + rows * (W < 560 ? 54 : 34)];
   }
-  return [W, W < 560 ? 360 : Math.round(Math.min(480, W * 0.55))];
+  const base = W < 560 ? 360 : Math.round(Math.min(480, W * 0.55));
+  return [W, kind === 'win' && c.winprob ? base + (W < 560 ? 38 : 20) * c.winprob.swings.length + 20 : base];
 }
 
 // The numbers behind the charts, for reading without the drawing.
 function mcTable(kind, c){
   const sides = mcSides(c);
+  if (kind === 'win'){
+    const wp = c.winprob;
+    if (!wp) return '<p class="hx-note">No win probability for this match: an innings of unknown length.</p>';
+    const ends = wp.points.filter((q, i) => { const nx = wp.points[i + 1]; return !nx || Math.floor(nx.x) !== Math.floor(q.x); });
+    return `<table class="hx-table ch-table"><thead><tr><th>Innings</th><th>Over</th><th class="n">${chEsc(sides[0].label)} win %</th></tr></thead><tbody>`
+      + ends.filter(q => q.x > 0).map(q => `<tr><td>${q.x <= 20 ? 1 : 2}</td><td>${mcOverText(Math.round(6 * (q.x > 20 ? q.x - 20 : q.x)))}</td>`
+        + `<td class="n">${(100 * q.p).toFixed(1)}</td></tr>`).join('') + '</tbody></table>';
+  }
   if (kind === 'stands'){
     return sides.map(s => `<h4>${chEsc(s.name)}</h4><table class="hx-table ch-table"><thead><tr><th>Wicket</th><th>Batters</th>`
       + `<th class="n">Runs</th><th class="n">Balls</th><th class="n">Extras</th></tr></thead><tbody>`
@@ -244,6 +332,25 @@ function mcTable(kind, c){
   return `<table class="hx-table ch-table"><thead><tr><th>Over</th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+function mcNoteText(kind, m){
+  const c = m.charts, t = c.target;
+  if (kind === 'win'){
+    const wp = c.winprob;
+    if (!wp) return 'No win probability for this match: one innings is of unknown length in the record.';
+    let low = '';
+    if (wp.low){
+      const side = c.innings.find(i => i.fs === wp.low.fs);
+      const pct = mcPct(wp.low.p);
+      if (side && wp.low.p < 0.5) low = `${side.short.replace(/ \d{4}$/, '')} won from as low as ${pct}. `;
+    }
+    return low + 'How often a side in this position, in this season, has gone on to win in the IPL since 2008: '
+      + 'it reads the score, balls left, wickets down and the target, never who is playing. '
+      + 'The first innings and the chase are two models, so the line can step a few points at the break.';
+  }
+  return (t ? `The chase's target was ${t.runs} off ${mcOverText(t.balls)} overs${t.runs !== c.innings[0].runs + 1 ? ', a revised target' : ''}. ` : '')
+    + 'A partnership is every ball the same two batters were together, extras included.';
+}
+
 function mcTitle(kind){ return MC_KINDS.find(k => k[0] === kind)[1]; }
 
 function mcSubtitle(m){
@@ -259,7 +366,7 @@ function mcSection(m){
       <h2>Match charts</h2>
       <div class="al-switch ch-types al-mc-tabs" role="group" aria-label="Chart">${tabs}</div>
       <div class="ch-fig-wrap" id="mcWrap"><div class="ch-fig" id="mcFig"></div><div class="ch-tip hide" id="mcTip"></div></div>
-      <p class="hx-note" id="mcNote">${t ? `The chase's target was ${t.runs} off ${mcOverText(t.balls)} overs${t.runs !== m.charts.innings[0].runs + 1 ? ', a revised target' : ''}. ` : ''}A partnership is every ball the same two batters were together, extras included.</p>
+      <p class="hx-note" id="mcNote"></p>
       <div class="actions"><button class="act" id="mcShare">Share this chart</button></div>
       <details class="ch-numbers"><summary>The numbers</summary><div id="mcTable"></div></details>
     </section>`;
@@ -271,6 +378,7 @@ function mcDraw(){
   const [W, H] = mcSize(MC.kind, m.charts, fig.clientWidth);
   fig.innerHTML = mcSvg(MC.kind, m.charts, W, H);
   document.getElementById('mcTable').innerHTML = mcTable(MC.kind, m.charts);
+  document.getElementById('mcNote').textContent = mcNoteText(MC.kind, m);
   document.querySelectorAll('[data-mc]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mc === MC.kind)));
 }
 

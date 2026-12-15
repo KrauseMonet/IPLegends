@@ -79,7 +79,19 @@ function upRender(){
       <div class="actions" style="margin-top:12px"><button class="act lead" onclick="upReport(this)">Send report</button></div>
       <p class="room-note">Reports go to the site's admin and are never shown to the player.</p>
     </div>
-    ${upCardHtml(p)}`;
+    ${upCardHtml(p)}${upAchievementsHtml(p)}`;
+}
+
+// [A388] Achievements from the Hall of Fame: yours, or a mutual follow's. The server sends none
+// to anybody else, and none for an admin.
+function upAchievementsHtml(p){
+  const list = p.achievements || [];
+  if (!p.card) return '';
+  const head = `<div class="pf-head">Achievements <a class="pf-link" href="/hall-of-fame">Hall of Fame →</a></div>`;
+  if (!list.length)
+    return `<div class="pf-panel">${head}<p class="room-note">No achievements yet.</p></div>`;
+  return `<div class="pf-panel">${head}<div class="hfm-chips">${list.map(a =>
+    `<span class="hfm-chip" title="${esc(a.blurb)}"><span class="hfm-medal ${a.tier}"></span>${esc(a.name)}</span>`).join('')}</div></div>`;
 }
 
 async function upLoad(){

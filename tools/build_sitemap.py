@@ -22,7 +22,7 @@ ORIGIN = "https://fineleg.app"
 PAGES = ["/", "/draft", "/auction", "/ipl-auction-2027", "/ipl-auction-2027/predict", "/career", "/rooms", "/daily", "/puzzles", "/past-puzzles", "/bingo", "/guess",
          "/common", "/xi", "/trio", "/flashback", "/records", "/almanack", "/almanack/players", "/almanack/records", "/almanack/grounds",
          "/almanack/head-to-head", "/almanack/auctions", "/almanack/replay", "/almanack/compare", "/almanack/explorer", "/almanack/charts", "/seasons", "/teams", "/guides", "/articles", "/announcements",
-         "/about", "/faq", "/contact", "/sponsor", "/terms", "/privacy"]
+         "/hall-of-fame", "/about", "/faq", "/contact", "/sponsor", "/terms", "/privacy"]
 
 
 def urls() -> list[str]:
@@ -44,7 +44,7 @@ def sitemap() -> str:
 
 
 def robots() -> str:
-    lines = ["User-agent: *", "Allow: /"] + [f"Disallow: {p}" for p in ("/admin", "/profile", "/hall", "/go/")]
+    lines = ["User-agent: *", "Allow: /"] + [f"Disallow: {p}" for p in ("/admin", "/profile", "/hall$", "/go/")]
     return "\n".join(lines) + f"\n\nSitemap: {ORIGIN}/sitemap.xml\n"
 
 

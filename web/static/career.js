@@ -1938,15 +1938,15 @@ async function crKeep(d){
   if (!box) return;
   try { await CR.me; } catch(e){}
   if (!ME || !ME.account_id){
-    box.innerHTML = `<span>Sign in to keep this career in your Hall of Fame.</span>
+    box.innerHTML = `<span>Sign in to keep this career with your careers.</span>
       <button class="act" onclick="openAuthModal('login')">Sign in</button>`;
     return;
   }
-  box.innerHTML = '<span>Saving to your Hall of Fame…</span>';
+  box.innerHTML = '<span>Saving to your careers…</span>';
   try {
     const r = await api('/api/career/save', {method: 'POST', headers: CR_JSON, retry: true,
                                              body: JSON.stringify({token: d.token})});
-    box.innerHTML = `<span>★ In your Hall of Fame · ${r.careers} career${r.careers === 1 ? '' : 's'}</span>
+    box.innerHTML = `<span>★ Saved to your careers · ${r.careers} career${r.careers === 1 ? '' : 's'}</span>
       <a class="act" href="/hall">See them</a>`;
   } catch(e){
     box.innerHTML = `<span>Could not save it just now.</span>

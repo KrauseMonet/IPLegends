@@ -2,7 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /profile
-Disallow: /hall
+Disallow: /hall$
 Disallow: /go/
 
 Sitemap: https://fineleg.app/sitemap.xml

@@ -68,6 +68,17 @@ class PlayerOut(BaseModel):
     you_blocked: bool = False
     card: CardOut | None = Field(default=None, description="yours, or a mutual follow's")
     rivalry: RivalryOut | None = Field(default=None, description="a mutual follow only")
+    achievements: list[dict] = Field(default_factory=list, description="[A388] yours, or a mutual "
+                                     "follow's; never an admin's")
+
+
+def _achievements(conn, account_id: int) -> list[dict]:
+    """[A388] The Hall of Fame's achievements for one player. Admins are kept away from the
+    Hall of Fame, so their page shows none."""
+    from web import admin, hall_of_fame
+    if admin.is_admin(account_id):
+        return []
+    return hall_of_fame.achievements_of(hall_of_fame.data(conn), account_id)
 
 
 def _card(conn, account_id: int) -> CardOut:
@@ -98,6 +109,7 @@ def player(username: str, request: Request, response: Response) -> PlayerOut:
         if me == other:
             out.you = True
             out.card = _card(conn, other)
+            out.achievements = _achievements(conn, other)
             return out
         rel = social.relation(conn, me, other)
         if rel.blocked_you:
@@ -107,6 +119,7 @@ def player(username: str, request: Request, response: Response) -> PlayerOut:
         if rel.mutual:
             out.card = _card(conn, other)
             out.rivalry = RivalryOut(**social.rivalry(conn, me, other))
+            out.achievements = _achievements(conn, other)
         return out
 
 

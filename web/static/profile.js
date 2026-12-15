@@ -164,6 +164,29 @@ async function boot(){
   const record = await puzzles;
   if (record) renderPuzzles(record);
   loadSocial();
+  loadHofHidden();
+}
+
+// [A388] Keep yourself off the Hall of Fame, or come back. Admins are kept off already.
+async function loadHofHidden(){
+  const row = $('#hofHideRow');
+  if (!row) return;
+  if (ME && ME.is_admin){
+    row.outerHTML = '<p class="room-note">Admins are kept off the Hall of Fame.</p>';
+    return;
+  }
+  try { $('#hofHide').checked = (await api('/api/account/hall-hidden')).hidden; }
+  catch(e){ row.classList.add('hide'); }
+}
+
+async function profileSetHofHidden(box){
+  const hidden = box.checked;
+  box.disabled = true;
+  try {
+    await api('/api/account/hall-hidden', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({hidden})});
+    slip(hidden ? 'You are off the Hall of Fame.' : 'You are back on the Hall of Fame. It can take a few minutes to show.');
+  } catch(e){ box.checked = !hidden; slip(e.message); }
+  box.disabled = false;
 }
 
 // --- People [A344] -------------------------------------------------------------------------

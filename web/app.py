@@ -47,6 +47,7 @@ from web import email_auth, mail  # [A343]
 from web import social, social_routes  # [A344]
 from web import predict_routes  # [A379]
 from web import notifications as notifications_lib, notification_routes  # [A382]
+from web import hall_routes  # [A388]
 from web import admin as admin_lib
 from web.crests import all_crests, crest_url, unambiguous_crest
 from web import auction_session
@@ -199,6 +200,7 @@ app.include_router(sponsor_routes.router)
 app.include_router(social_routes.router)  # [A344]
 app.include_router(predict_routes.router)  # [A379]
 app.include_router(notification_routes.router)  # [A382]
+app.include_router(hall_routes.router)  # [A388]
 
 STATIC = pathlib.Path(__file__).parent / "static"
 class _CachedStatic(StaticFiles):
@@ -380,9 +382,15 @@ def profile_page() -> FileResponse:
 
 @app.get("/hall", include_in_schema=False)
 def hall_page() -> FileResponse:
-    """Every saved career, the profile's Hall of Fame shown in full. Client-side sign-in
-    check, as /profile."""
+    """Every saved career ("Your careers"; the site-wide Hall of Fame is /hall-of-fame,
+    A388). Client-side sign-in check, as /profile."""
     return FileResponse(STATIC / "hall.html")
+
+
+@app.get("/hall-of-fame", include_in_schema=False)
+def hall_of_fame_page() -> FileResponse:
+    """[A388] The site-wide Hall of Fame: hall_of_fame.js reads /api/hall-of-fame."""
+    return FileResponse(STATIC / "hall-of-fame.html")
 
 
 @app.get("/u/{username}", include_in_schema=False)

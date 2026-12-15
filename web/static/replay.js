@@ -121,6 +121,7 @@ function rpRender(){
       </div>
       <div class="al-odds" id="rpOddsReal"><span class="hx-note">The engine is playing it a hundred times…</span></div>
     </div>
+    ${typeof mcSection === 'function' ? mcSection(m) : ''}
     <section class="al-wi">
       <h2>What if? ${rpHasPass() ? '' : '<span class="al-wi-pass">★ Pass</span>'}</h2>
       <p>Take a player out of either side and bring in any player-season from nineteen years of the IPL. The engine plays the two elevens, each player as the card of that season, the side that batted first batting first again.${rpHasPass() ? '' : ' Swapping comes with a pass; playing the two real elevens in the engine is free.'}</p>
@@ -135,6 +136,7 @@ function rpRender(){
       <p class="hx-note">Each player plays as the card of the season of this match (an Impact Player from 2023 is the side's twelfth name), so the engine's match is not the real one, and the odds say how the engine sees the two sides, not how the real match should have gone.${m.sides.some(s => s.filled.length) ? ' Named players with no card that season (they neither batted nor bowled in it) are replaced by the squad\'s best card: ' + rpEsc(m.sides.flatMap(s => s.filled).join(', ')) + '.' : ''}</p>
     </section>`;
   $('#rpMatch').innerHTML = head;
+  if (typeof mcMount === 'function') mcMount(m);     // [A386] the match charts
   rpSwapsRender();
 }
 

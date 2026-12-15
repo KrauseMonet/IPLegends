@@ -6578,3 +6578,10 @@ body.has-chat{padding-bottom:84px}
   .ch-card{padding:14px 12px 10px}
   .ch-title{font-size:23px}
 }
+
+/* [A386] A real match's charts on the replay page. */
+.al-mc{margin:22px 0 8px;border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px 18px 12px}
+.al-mc h2{margin:0 0 12px}
+.al-mc-tabs{margin-bottom:12px}
+.al-mc h4{margin:14px 0 6px;font:700 14px var(--sans);color:var(--ink)}
+@media (max-width:560px){ .al-mc{padding:14px 12px 10px} }

@@ -35,6 +35,36 @@ async function exLoad(box){
 
 // ------------------------------------------------------------------ the aggregate (mirrors the Python)
 
+// [A386] Team results, mirroring tools/snapshot_explorer.py's `results`: each match once from
+// each side; keys are a group's value, or "by~by2". A super-over result counts as won or lost.
+function exResults(idx, q){
+  const by = q.by || 'team', by2 = q.by2 || null, has = v => v !== undefined && v !== null && v !== '';
+  const out = new Map();
+  for (const [year, , ground, stage, , ta, tb, win, res, first, toss, home] of idx.matches){
+    if ((q.from && year < q.from) || (q.to && year > q.to)) continue;
+    if (has(q.ground) && ground !== q.ground) continue;
+    if (has(q.stage) && stage !== q.stage) continue;
+    for (const [team, opp] of [[ta, tb], [tb, ta]]){
+      if (team < 0) continue;
+      if (has(q.team) && team !== q.team) continue;
+      if (has(q.opp) && opp !== q.opp) continue;
+      const g = {team, opponent: opp, season: year, ground, stage,
+                 venue: home < 0 ? 3 : home === team ? 1 : 2,
+                 batting: first < 0 ? 0 : first === team ? 1 : 2,
+                 toss: toss < 0 ? 0 : toss === team ? 1 : 2,
+                 outcome: res === 2 ? 3 : win === team ? 1 : 2};
+      if (q.venue && g.venue !== q.venue) continue;
+      if (q.bat && g.batting !== q.bat) continue;
+      if (q.toss && g.toss !== q.toss) continue;
+      const key = by2 ? `${g[by]}~${g[by2]}` : g[by];
+      let a = out.get(key);
+      if (!a){ a = {played: 0, won: 0, lost: 0, nr: 0, tied: 0}; out.set(key, a); }
+      a.played++; a.won += g.outcome === 1; a.lost += g.outcome === 2; a.nr += g.outcome === 3; a.tied += res === 1;
+    }
+  }
+  return Object.fromEntries(out);
+}
+
 function exAggregate(idx, c, q){
   // [A384] For the chart builder: `by2` keys each total by the pair "by~by2", `players` keeps any
   // of a list, and the "howout" group (a dismissal's kind) answers outs and wickets only.

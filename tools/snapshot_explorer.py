@@ -18,6 +18,11 @@ another, each the same length (one entry a ball, super overs left out, A15):
     no-balls, other extras (u8) · wicket (u8: 0, or 1 + index into `kinds`) · who was out (u8: 0
     nobody, 1 the striker, 2 the non-striker) · phase (u8: 0 unknown, 1-3 powerplay to death)
 
+[A386] Each match row is [year, day, ground, stage, archive id, team A, team B, winner, result,
+batted first, toss winner, home side]: teams are indexes into `teams` (-1 for none), result is
+0 decided, 1 level after twenty overs and settled by a super over, 2 no result. The home side is
+the team playing on one of its home grounds that season (`home_grounds`), -1 when neither is.
+
 THE RULES are the Almanack's own (`tools.build_almanack`): a ball faced is any ball that was not
 a wide (A22); a bowler is charged runs off the bat, wides and no-balls, never byes, leg-byes or
 penalties (A1), and credited only his own wickets (A36); retired hurt is not a dismissal; a batting
@@ -45,6 +50,13 @@ VERSION = 1
 COLS = [("over", "B"), ("striker", "H"), ("nonstriker", "H"), ("bowler", "H"), ("rb", "B"), ("wd", "B"),
         ("nb", "B"), ("other", "B"), ("wk", "B"), ("out", "B"), ("phase", "B")]
 PHASES = {"powerplay": 1, "middle": 2, "death": 3}
+# [A386] Seasons played away from the teams' own grounds: 2009 in South Africa, 2020 in the UAE,
+# 2021 in a few Indian cities and then the UAE, with no side at home by design, and 2022's league
+# in Mumbai and Pune. Every match in them is neutral.
+AWAY_SEASONS = {2009, 2020, 2021, 2022}
+# Grounds outside India are never a home: the first part of 2014 was played in the UAE too.
+ABROAD = {"Abu Dhabi", "Dubai", "Sharjah", "Durban", "Centurion", "Johannesburg", "Cape Town", "Port Elizabeth",
+          "East London", "Kimberley", "Bloemfontein"}
 STYLE = {"pace": 1, "spin": 2}
 NOT_OUT = {"retired hurt"}
 NOT_BOWLERS = {"run out", "retired hurt", "retired out", "obstructing the field"}
@@ -82,6 +94,22 @@ def build(conn) -> tuple[dict, bytes]:
                           extra_byes + extra_legbyes + extra_penalty, wicket_kind, player_out_id, phase
                    from deliveries where not is_super_over order by match_id, innings_no, delivery_id""")
     rows = cur.fetchall()
+    first_bat = {}
+    for r in rows:
+        if r[1] == 1 and r[0] not in first_bat:
+            first_bat[r[0]] = r[2]
+    cur.execute("select match_id, toss_winner_fs_id from matches")
+    toss = dict(cur.fetchall())
+    homes = home_grounds(arch, venues)
+    for row in matches:
+        m = arch.matches[row[4]]
+        team = lambda fs: tix[arch.fs[fs][0]] if fs is not None and fs in arch.fs else -1
+        ta, tb = team(m.a), team(m.b)
+        result = 2 if m.result_type == "no result" else 1 if m.result_type == "tie" else 0
+        g = grounds[row[2]][0]
+        at_home = [t for t, fs in ((ta, m.a), (tb, m.b)) if g in homes.get((m.year, arch.fs[fs][0]), ())]
+        row += [ta, tb, team(m.winner), result, team(first_bat.get(m.match_id)), team(toss.get(m.match_id)),
+                at_home[0] if len(at_home) == 1 else -1]
     order = {mid: i for i, mid in enumerate(m[4] for m in matches)}
     rows.sort(key=lambda r: (order[r[0]], r[1]))          # matches in date order, balls in ball order
     for mid, inn, bat_fs, bowl_fs, over, st, ns, bw, rb, wd, nb, oth, kind, out, phase in rows:
@@ -111,6 +139,32 @@ def build(conn) -> tuple[dict, bytes]:
     index = {"version": VERSION, "n": n, "cols": layout, "kinds": kinds, "people": people, "teams": teams,
              "grounds": grounds, "matches": matches, "innings": innings}
     return index, bytes(blob)
+
+
+def home_grounds(arch, venues) -> dict[tuple[int, str], set[str]]:
+    """[A386] (season, team) -> its home grounds: every ground where it played more league matches
+    that season than any other team did (which is at least two: every match there counts for both
+    sides, so one match apiece is a tie). Worked out from where the
+    matches were played, so a second home (Dharamsala for Punjab, Ranchi, Raipur) and a season
+    moved elsewhere (Rajasthan in Ahmedabad in 2010) are home too. None in AWAY_SEASONS."""
+    from collections import Counter
+    count: dict[int, dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))
+    for m in arch.matches.values():
+        if m.stage or m.year in AWAY_SEASONS:
+            continue
+        v = venues.get((m.venue or "", m.city or ""), {})
+        if (v.get("ground_city") or m.city) in ABROAD:
+            continue
+        g = v.get("ground") or (m.venue or "?")
+        for fs in (m.a, m.b):
+            count[m.year][g][arch.fs[fs][0]] += 1
+    out: dict[tuple[int, str], set[str]] = defaultdict(set)
+    for year, by_ground in count.items():
+        for g, teams in by_ground.items():
+            (top, n), *rest = teams.most_common() + [(None, 0)]
+            if n > rest[0][1]:
+                out[(year, top)].add(g)
+    return out
 
 
 def encode(index: dict, blob: bytes) -> tuple[str, bytes]:
@@ -177,7 +231,7 @@ def aggregate(index: dict, cols: dict, q: dict) -> dict:
     over, st, ns, bw = cols["over"], cols["striker"], cols["nonstriker"], cols["bowler"]
     rb, wd, nb, wk, who, ph = cols["rb"], cols["wd"], cols["nb"], cols["wk"], cols["out"], cols["phase"]
     for ii, (mi, inn_no, bt, bl, start, count) in enumerate(index["innings"]):
-        year, _day, ground, stage, _id = index["matches"][mi]
+        year, _day, ground, stage = index["matches"][mi][:4]
         if q.get("from") and year < q["from"] or q.get("to") and year > q["to"]:
             continue
         team, opp = (bt, bl) if bat else (bl, bt)
@@ -267,6 +321,53 @@ def aggregate(index: dict, cols: dict, q: dict) -> dict:
     for v in out.values():
         v["team_runs"] = sum(inn_team[ii] for ii, _p in v["inns"])
     return {k: finish(v, bat) for k, v in out.items()}
+
+
+# [A386] Team results: each match counted once from each side, grouped and filtered by these.
+RESULT_GROUPS = ("team", "opponent", "season", "ground", "stage", "venue", "batting", "toss", "outcome")
+
+
+def results(index: dict, q: dict) -> dict:
+    """Played, won, lost, no result and tied, per group. `q`: by (one of RESULT_GROUPS) and by2,
+    and any of from/to, team/opp/ground (index), stage, venue (1 home, 2 away, 3 neutral), bat (1
+    batted first, 2 chased), toss (1 won it, 2 lost it). A match level after twenty overs counts
+    as won or lost by its super over, as the league table counts it, and as tied too."""
+    by, by2 = q.get("by", "team"), q.get("by2")
+    out: dict = {}
+    for row in index["matches"]:
+        year, _day, ground, stage, _id, ta, tb, win, res, first, toss, home = row
+        if q.get("from") and year < q["from"] or q.get("to") and year > q["to"]:
+            continue
+        if q.get("ground") is not None and ground != q["ground"]:
+            continue
+        if q.get("stage") is not None and stage != q["stage"]:
+            continue
+        for team, opp in ((ta, tb), (tb, ta)):
+            if team < 0:
+                continue
+            if q.get("team") is not None and team != q["team"]:
+                continue
+            if q.get("opp") is not None and opp != q["opp"]:
+                continue
+            g = {"team": team, "opponent": opp, "season": year, "ground": ground, "stage": stage,
+                 "venue": 3 if home < 0 else 1 if home == team else 2,
+                 "batting": 0 if first < 0 else 1 if first == team else 2,
+                 "toss": 0 if toss < 0 else 1 if toss == team else 2,
+                 "outcome": 3 if res == 2 else 1 if win == team else 2}
+            if q.get("venue") and g["venue"] != q["venue"]:
+                continue
+            if q.get("bat") and g["batting"] != q["bat"]:
+                continue
+            if q.get("toss") and g["toss"] != q["toss"]:
+                continue
+            key = (g[by], g[by2]) if by2 else g[by]
+            a = out.setdefault(key, dict(played=0, won=0, lost=0, nr=0, tied=0))
+            a["played"] += 1
+            a["won"] += g["outcome"] == 1
+            a["lost"] += g["outcome"] == 2
+            a["nr"] += g["outcome"] == 3
+            a["tied"] += res == 1
+    return out
 
 
 def finish(a: dict, bat: bool) -> dict:

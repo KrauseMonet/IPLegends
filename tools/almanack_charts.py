@@ -19,13 +19,15 @@ from urllib.parse import urlencode
 from tools import snapshot_explorer as E
 from tools.build_history import esc, para, section, table
 
-ORDERED = ("season", "position", "phase", "innings", "stage")
-ADDITIVE = {"bat": ("runs", "balls", "outs", "fours", "sixes"), "bowl": ("runs", "balls", "wkts", "sixes")}
+ORDERED = ("season", "position", "phase", "innings", "stage", "batting")
+ADDITIVE = {"bat": ("runs", "balls", "outs", "fours", "sixes"), "bowl": ("runs", "balls", "wkts", "sixes"),
+            "team": ("won", "lost", "played", "nr", "tied")}
 MAX_PARTS = 8
 TOP, TOP_MAX, POINTS, STRIP, HEAT_COLS, HEAT_MIN = 12, 25, 200, 400, 20, 30
+HEAT_MIN_MATCHES = 5
 PLAYER_MIN = 60
 FIELDS = ("type", "mode", "by", "by2", "m", "x", "cum", "players", "vs", "from", "to", "team", "opp", "ground",
-          "phase", "of", "ot", "pf", "pt", "style", "inn", "stage", "min", "top", "title")
+          "phase", "of", "ot", "pf", "pt", "style", "inn", "stage", "venue", "bat", "toss", "min", "top", "title")
 PHASE = ["Unknown", "Powerplay", "Middle overs", "Death overs"]
 STYLE = ["Unknown", "Pace", "Spin"]
 STAGE = ["League", "Playoffs", "Final"]
@@ -56,9 +58,15 @@ MEASURES = {
              "inns": ("Innings", lambda r: r["inns"], 0),
              "bdryb": ("Boundary %", lambda r: 100 * (r["fours"] + r["sixes"]) / r["balls"] if r["balls"] else None, 1),
              "bpb": ("Balls per boundary", lambda r: r["balls"] / (r["fours"] + r["sixes"]) if r["fours"] + r["sixes"] else None, 1)},
+    # [A386] Team results, counted in matches.
+    "team": {"winp": ("Win %", lambda r: 100 * r["won"] / (r["won"] + r["lost"]) if r["won"] + r["lost"] else None, 1),
+             "won": ("Won", lambda r: r["won"], 0), "lost": ("Lost", lambda r: r["lost"], 0),
+             "played": ("Played", lambda r: r["played"], 0), "nr": ("No result", lambda r: r["nr"], 0),
+             "tied": ("Tied", lambda r: r["tied"], 0)},
 }
 LOW_BETTER = {("bowl", "econ"), ("bowl", "avg"), ("bowl", "sr"), ("bowl", "bdryb"), ("bat", "bpb"), ("bat", "bp6")}
-SUMMED = ("inns", "runs", "balls", "outs", "fours", "sixes", "dots", "wkts", "fifties", "hundreds", "w4", "team_runs")
+SUMMED = ("inns", "runs", "balls", "outs", "fours", "sixes", "dots", "wkts", "fifties", "hundreds", "w4", "team_runs",
+          "played", "won", "lost", "nr", "tied")
 # charts.js's CH_PALETTE: the dataviz reference palette's dark steps (a test holds the two equal).
 PALETTE = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
 
@@ -102,6 +110,22 @@ EXAMPLES = [
     ("Share of their team's runs in 2025",
      "The batters who made the biggest share of their side's runs in the innings they batted, 2025, 150+ balls.",
      {"type": "bar", "mode": "bat", "by": "player", "m": "share", "from": 2025, "to": 2025, "min": 150}),
+    # [A386] Team results.
+    ("Every franchise's win percentage",
+     "Matches won as a share of those with a result, every franchise since 2008; a super over counts as won or lost.",
+     {"type": "bar", "mode": "team", "by": "team", "m": "winp", "top": 15}),
+    ("At home, away and on neutral grounds",
+     "Each franchise's win percentage on its own grounds, on its opponents' and on grounds neither calls home.",
+     {"type": "heatmap", "mode": "team", "by": "team", "by2": "venue", "m": "winp", "top": 15}),
+    ("Batting first or chasing, season by season",
+     "How often the side batting first won, and how often the chasing side did, each season.",
+     {"type": "line", "mode": "team", "by": "season", "by2": "batting", "m": "winp"}),
+    ("Playoff and final records",
+     "Win percentage in the league, the playoffs and finals; a cell needs five matches to be shaded.",
+     {"type": "heatmap", "mode": "team", "by": "team", "by2": "stage", "m": "winp", "top": 15}),
+    ("Mumbai Indians, season by season",
+     "Every Mumbai Indians season's matches, split into won, lost and no result.",
+     {"type": "stacked", "mode": "team", "by": "season", "by2": "outcome", "m": "played", "team": "mumbai-indians"}),
 ]
 
 
@@ -135,6 +159,14 @@ def text(index: dict, by: str, k: int) -> str:
     if by == "howout":
         t = index["kinds"][k]
         return "LBW" if t == "lbw" else t[:1].upper() + t[1:]
+    if by == "venue":
+        return ["Unknown", "Home", "Away", "Neutral"][k]
+    if by == "batting":
+        return {1: "Batting first", 2: "Chasing"}.get(k, "Unknown")
+    if by == "toss":
+        return {1: "Won the toss", 2: "Lost the toss"}.get(k, "Unknown")
+    if by == "outcome":
+        return ["Unknown", "Won", "Lost", "No result"][k]
     return str(k)
 
 
@@ -147,14 +179,14 @@ def ex_slug(t: str) -> str:
 
 
 def rank(by: str, k: int) -> int:
-    if by in ("phase", "style"):
+    if by in ("phase", "style", "batting", "toss", "venue", "outcome"):
         return 99 if k == 0 else k
     return k
 
 
 def query(spec: dict, index: dict) -> tuple[dict, list[int]]:
     q = {"mode": spec["mode"], "by": spec["by"], "by2": spec.get("by2")}
-    for f in ("from", "to", "phase", "of", "ot", "pf", "pt", "style", "inn", "stage"):
+    for f in ("from", "to", "phase", "of", "ot", "pf", "pt", "style", "inn", "stage", "venue", "bat", "toss"):
         q[f] = spec.get(f)
     slug = ex_slug
     for f, lst, of in (("team", index["teams"], slug), ("opp", index["teams"], slug), ("ground", index["grounds"], lambda g: g[1])):
@@ -201,6 +233,15 @@ def value(mode: str, m: str, r: dict | None):
     return MEASURES[mode][m][1](r)
 
 
+def agg(mode: str, index: dict, cols: dict, q: dict) -> dict:
+    return E.results(index, q) if mode == "team" else E.aggregate(index, cols, q)
+
+
+def vol(mode: str, r: dict) -> int:
+    """A group's size: balls, or matches for team results."""
+    return r["played"] if mode == "team" else r["balls"]
+
+
 def model(spec: dict, index: dict, cols: dict) -> dict:
     """The numbers charts.js draws for `spec`: {cats, series: [(label, values)]} or {points}."""
     mode, m, by, by2 = spec["mode"], spec["m"], spec["by"], spec.get("by2")
@@ -211,18 +252,18 @@ def model(spec: dict, index: dict, cols: dict) -> dict:
     low = (mode, m) in LOW_BETTER
     additive = m in ADDITIVE[mode]
     if spec["type"] in ("scatter", "strip"):
-        res = E.aggregate(index, cols, {**q, "by2": None})
+        res = agg(mode, index, cols, {**q, "by2": None})
         xm = m if spec["type"] == "strip" else spec["x"]
-        quali = [(k, r) for k, r in res.items() if r["balls"] >= mn]
-        pts = [(k, text(index, by, k), value(mode, xm, r), value(mode, m, r), r["balls"]) for k, r in quali]
+        quali = [(k, r) for k, r in res.items() if vol(mode, r) >= mn]
+        pts = [(k, text(index, by, k), value(mode, xm, r), value(mode, m, r), vol(mode, r)) for k, r in quali]
         pts = [p for p in pts if p[2] is not None and p[3] is not None]
         pts.sort(key=lambda p: (-p[4], p[0]))
         raws = [r for _k, r in quali]
         cap = STRIP if spec["type"] == "strip" else POINTS
         return {"points": [(p[1], p[2], p[3]) for p in pts[:cap]], "refX": ref(mode, xm, raws),
                 "refY": ref(mode, m, raws) if spec["type"] == "scatter" else None}
-    whole = E.aggregate(index, cols, {**q, "by2": None})
-    cats = [k for k in whole if whole[k]["balls"] >= mn or how]
+    whole = agg(mode, index, cols, {**q, "by2": None})
+    cats = [k for k in whole if vol(mode, whole[k]) >= mn or how]
     if not by2:
         rows = [(k, text(index, by, k), value(mode, m, whole[k])) for k in cats]
         rows = [r for r in rows if r[2] is not None]
@@ -240,7 +281,7 @@ def model(spec: dict, index: dict, cols: dict) -> dict:
         if spec.get("cum"):
             vals = cumulative(vals)
         return {"cats": [r[1] for r in rows], "series": [(MEASURES[mode][m][0], vals)], "ref": bar_ref}
-    res = E.aggregate(index, cols, q)
+    res = agg(mode, index, cols, q)
     cells, totals = {}, {}
     for (a, b), r in res.items():
         if a not in cats:
@@ -262,13 +303,14 @@ def model(spec: dict, index: dict, cols: dict) -> dict:
         keys = [k for k in keys if known(by2, k)]
         cats = [k for k in cats if known(by, k)]
         if len(keys) > HEAT_COLS:
-            keep = set(sorted(keys, key=lambda k: (-totals[k]["balls"], k))[:HEAT_COLS])
+            keep = set(sorted(keys, key=lambda k: (-vol(mode, totals[k]), k))[:HEAT_COLS])
             keys = [k for k in keys if k in keep]
+        hmin = HEAT_MIN_MATCHES if mode == "team" else HEAT_MIN
         return {"cats": [text(index, by, k) for k in cats],
-                "series": [(text(index, by2, b), [value(mode, m, cells[(a, b)]) if (a, b) in cells and cells[(a, b)]["balls"] >= HEAT_MIN
+                "series": [(text(index, by2, b), [value(mode, m, cells[(a, b)]) if (a, b) in cells and vol(mode, cells[(a, b)]) >= hmin
                                                   else None for a in cats]) for b in keys]}
     if len(keys) > MAX_PARTS:
-        big = sorted(keys, key=lambda k: (-totals[k]["balls"], k))
+        big = sorted(keys, key=lambda k: (-vol(mode, totals[k]), k))
         if additive:
             keep = set(big[:MAX_PARTS - 1])
             other = [k for k in keys if k not in keep]
@@ -322,7 +364,8 @@ TYPES = (("bar", "Bars"), ("line", "Line"), ("pie", "Pie"), ("stacked", "Stacked
 GROUPS = (("season", "Season"), ("player", "Player"), ("team", "Team"), ("opponent", "Opponent"), ("ground", "Ground"),
           ("phase", "Phase"), ("position", "Batting position"), ("style", "Pace or spin"), ("innings", "Innings"),
           ("stage", "Stage"), ("howout", "How out"))
-SPLITS = ("player", "team", "opponent", "phase", "position", "style", "innings", "stage", "howout")
+SPLITS = ("player", "team", "opponent", "phase", "position", "style", "innings", "stage", "howout",
+          "venue", "batting", "toss", "outcome")
 
 
 def form() -> str:
@@ -335,14 +378,15 @@ def form() -> str:
             f'<div class="ex-row"><div class="al-switch ch-types" role="group" aria-label="Chart type">{types}</div>'
             '<div class="al-switch ch-mode" role="group" aria-label="Figures">'
             '<button type="button" data-mode="bat" aria-pressed="true">Batting</button>'
-            '<button type="button" data-mode="bowl" aria-pressed="false">Bowling</button></div></div>'
+            '<button type="button" data-mode="bowl" aria-pressed="false">Bowling</button>'
+            '<button type="button" data-mode="team" aria-pressed="false">Team results</button></div></div>'
             '<div class="ex-row">'
             + field("Measure", '<select id="chM" class="room-input"></select>')
             + f'<label class="ex-f" id="chXWrap"><span>Along the bottom</span><select id="chX" class="room-input"></select></label>'
             + '<label class="ex-f ch-cum hide" id="chCumWrap"><span>Running total</span><input id="chCum" type="checkbox"></label>'
             + field("By", f'<select id="chBy" class="room-input">{opt(GROUPS)}</select>')
             + field("Split by", f'<select id="chBy2" class="room-input">{splits}</select>') + "</div>"
-            '<div class="ex-row ch-players">'
+            '<div class="ex-row ch-players ch-ball-only">'
             + field("Players", '<input id="chPlayer" class="room-input" list="chPlayers" autocomplete="off" '
                                'placeholder="Add a player"><datalist id="chPlayers"></datalist>')
             + '<button type="button" class="act" id="chPlayerAdd">Add</button>'
@@ -350,7 +394,13 @@ def form() -> str:
             '<details class="ch-more"><summary>Filters</summary><div class="ex-row">'
             + field("From", sel("chFrom", "First season")) + field("To", sel("chTo", "Last season"))
             + field("For", sel("chTeam", "Any team")) + field("Against", sel("chOpp", "Any opponent"))
-            + field("Ground", sel("chGround", "Any ground")) + "</div><div class=\"ex-row\">"
+            + field("Ground", sel("chGround", "Any ground"))
+            + field("Stage", sel("chStage", "Every match", '<option value="0">League</option><option value="1">Playoffs</option><option value="2">Final</option>'))
+            + "</div><div class=\"ex-row ch-team-only hide\">"
+            + field("Home or away", sel("chVenue", "Anywhere", '<option value="1">At home</option><option value="2">Away</option><option value="3">Neutral ground</option>'))
+            + field("Batting", sel("chBat", "First or chasing", '<option value="1">Batting first</option><option value="2">Chasing</option>'))
+            + field("Toss", sel("chToss", "Won or lost", '<option value="1">Won the toss</option><option value="2">Lost the toss</option>'))
+            + "</div><div class=\"ex-row ch-ball-only\">"
             + field("Phase", sel("chPhase", "Every phase", '<option value="1">Powerplay</option><option value="2">Middle overs</option><option value="3">Death overs</option>'))
             + field("Overs from", sel("chOf", "1", "".join(f'<option value="{i}">{i}</option>' for i in range(1, 21))))
             + field("to", sel("chOt", "20", "".join(f'<option value="{i}">{i}</option>' for i in range(1, 21))))
@@ -358,11 +408,11 @@ def form() -> str:
             + field("to", sel("chPt", "No. 11", "".join(f'<option value="{i}">No. {i}</option>' for i in range(1, 12))))
             + field("Bowling", sel("chStyle", "Pace or spin", '<option value="1">Pace</option><option value="2">Spin</option>'))
             + field("Innings", sel("chInn", "Either", '<option value="1">Batting first</option><option value="2">Batting second</option>'))
-            + field("Stage", sel("chStage", "Every match", '<option value="0">League</option><option value="1">Playoffs</option><option value="2">Final</option>'))
             + '<label class="ex-f"><span id="chVsLabel">Against bowler</span><input id="chVs" class="room-input" list="chPlayers" '
               'autocomplete="off" placeholder="Anyone"></label>'
             + "</div><div class=\"ex-row\">"
-            + field("Min balls", '<input id="chMin" class="room-input" type="number" min="0" step="10" placeholder="60 for players">')
+            + '<label class="ex-f"><span id="chMinLabel">Min balls</span><input id="chMin" class="room-input" type="number" min="0" '
+              'step="1" placeholder="60 for players"></label>'
             + field("How many", f'<input id="chTop" class="room-input" type="number" min="1" max="{TOP_MAX}" placeholder="{TOP}">')
             + field("Your title", '<input id="chTitleIn" class="room-input" maxlength="80" placeholder="Written for you">')
             + "</div></details></div>")
@@ -380,7 +430,7 @@ def page_body(a) -> str:
     start = url(EXAMPLES[0][2]).split("?", 1)[1]
     intro = para("Draw any chart from every ball bowled in the IPL since 2008: a player's runs season by season, "
                  "how a bowler takes his wickets, which phase each franchise scores in, strike rate against "
-                 "average. Pick what to measure, what to show it by, and the chart type; add up to eight players "
+                 "average, or every franchise's results at home and away. Pick what to measure, what to show it by, and the chart type; add up to eight players "
                  "to follow.",
                  "Everything is worked out in this page from the same archive as the stats explorer, so nothing is "
                  "waiting on a server. The chart lives in the address: copy the link and anyone opens the same "
@@ -413,7 +463,14 @@ def page_body(a) -> str:
         "The counting is the explorer's: a ball faced is any ball that was not a wide; a bowler is charged runs "
         "off the bat, wides and no-balls, never byes or leg-byes, and credited only the wickets that are the "
         "bowler's own; super overs are left out. A player needs 60 balls to appear when the chart is by player, "
-        "unless you set another floor.")
+        "unless you set another floor.",
+        "Team results count whole matches instead of balls: played, won, lost, no result, and the win "
+        "percentage of the matches with a result. A match level after twenty overs counts as won or lost by "
+        "its super over, as the league table counts it, and as tied too. A team is at home on a ground where "
+        "it played more league matches that season than any other team, so a second home "
+        "like Dharamsala, or a season moved like Rajasthan's to Ahmedabad in 2010, counts. Grounds outside "
+        "India are never home, and 2009, 2020, 2021 and 2022, played away from the teams' own grounds, "
+        "are neutral throughout.")
     return (section("Draw a chart", intro + box) + section("Worked examples", examples)
             + section("How a chart is drawn", rules)
             + '    <p class="hx-pager actions"><a class="go ghost" href="/almanack">The Almanack</a></p>\n'

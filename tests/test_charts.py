@@ -163,6 +163,18 @@ def test_an_unknown_phase_is_grey_and_never_a_named_colour(tmp_path):
 
 
 @needs_node
+def test_a_results_colours_are_fixed_whichever_parts_a_chart_shows(tmp_path):
+    """[A386] Won, lost and no result keep their colours, in a team that has had a no result and
+    one that has not."""
+    got = run("""const one = team => Object.fromEntries(chModel({type: 'stacked', mode: 'team', by: 'season', by2: 'outcome',
+        m: 'played', team}, IDX, COLS).series.map(s => [s.label, s.colour]));
+      return [one('mumbai-indians'), one('delhi-capitals'), CH_PALETTE, CH_OTHER];""", tmp_path, data=True)
+    mi, dc, pal, grey = got
+    assert "No result" not in mi and dc["No result"] == grey
+    assert mi["Won"] == dc["Won"] == pal[0] and mi["Lost"] == dc["Lost"] == pal[1]
+
+
+@needs_node
 def test_a_picked_player_keeps_his_colour_whoever_else_is_picked(tmp_path):
     got = run("""
       const a = chModel({type: 'line', mode: 'bat', by: 'season', by2: 'player', m: 'runs', players: ['virat-kohli', 'ms-dhoni']}, IDX, COLS);
@@ -287,6 +299,16 @@ REFUSED = [
     ({"type": "heatmap", "by2": "ground"}, "too many"),
     ({"of": 18, "ot": 16}, "first over"),
     ({"pf": 7, "pt": 4}, "first batting position"),
+    # [A386] team results count matches, so nothing that reads a ball; and the other way round
+    ({"mode": "team", "by": "team", "m": "winp", "players": ["virat-kohli"]}, "whole matches"),
+    ({"mode": "team", "by": "team", "m": "winp", "phase": 3}, "whole matches"),
+    ({"mode": "team", "by": "team", "m": "winp", "inn": 1}, "whole matches"),
+    ({"mode": "team", "by": "phase", "m": "winp"}, "Pick what to show"),
+    ({"mode": "team", "by": "team", "by2": "style", "m": "winp"}, "Pick a split"),
+    ({"by": "venue"}, "Pick what to show"),
+    ({"venue": 1}, "filters for team results"),
+    ({"mode": "bowl", "m": "wkts", "toss": 2}, "filters for team results"),
+    ({"mode": "team", "type": "pie", "by": "outcome", "m": "winp"}, "doesn't add up"),
 ]
 ALLOWED = [
     {}, {"type": "line"}, {"type": "pie", "by": "phase"}, {"type": "pie", "by": "howout", "m": "outs"},
@@ -297,6 +319,11 @@ ALLOWED = [
     {"type": "line", "cum": 1}, {"type": "bar", "by": "player", "m": "share"},
     {"type": "line", "by": "season", "by2": "player", "m": "share", "players": ["virat-kohli"]},
     {"vs": "jasprit-bumrah", "of": 16, "ot": 20, "pf": 1, "pt": 3},
+    {"mode": "team", "by": "team", "m": "winp"}, {"mode": "team", "type": "pie", "by": "outcome", "m": "played"},
+    {"mode": "team", "type": "heatmap", "by": "team", "by2": "venue", "m": "winp"},
+    {"mode": "team", "type": "line", "by": "season", "by2": "batting", "m": "winp", "toss": 1, "venue": 2},
+    {"mode": "team", "type": "stacked", "by": "season", "by2": "outcome", "m": "played", "team": "mumbai-indians"},
+    {"mode": "team", "type": "scatter", "by": "team", "m": "winp", "x": "played"},
 ]
 
 
@@ -319,10 +346,11 @@ def test_the_rules_allow_every_honest_chart(tmp_path):
 
 @needs_node
 def test_the_pie_rule_matches_what_is_additive(tmp_path):
-    """A pie is offered for exactly the ball-by-ball totals, in both disciplines."""
-    got = run("""return Object.fromEntries(['bat', 'bowl'].map(mode => [mode,
-        CH_MEASURES[mode].filter(([k]) => !chRefusal({type: 'pie', mode, by: 'phase', m: k})).map(([k]) => k)]));""", tmp_path)
-    assert got == {"bat": ["runs", "balls", "outs", "fours", "sixes"], "bowl": ["wkts", "runs", "balls", "sixes"]}
+    """A pie is offered for exactly the totals that add up, in both disciplines and in team results."""
+    got = run("""return Object.fromEntries([['bat', 'phase'], ['bowl', 'phase'], ['team', 'outcome']].map(([mode, by]) => [mode,
+        CH_MEASURES[mode].filter(([k]) => !chRefusal({type: 'pie', mode, by, m: k})).map(([k]) => k)]));""", tmp_path)
+    assert got == {"bat": ["runs", "balls", "outs", "fours", "sixes"], "bowl": ["wkts", "runs", "balls", "sixes"],
+                   "team": ["won", "lost", "played", "nr", "tied"]}
     assert {m: sorted(v) for m, v in got.items()} == {m: sorted(v) for m, v in C.ADDITIVE.items()}
 
 

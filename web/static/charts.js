@@ -9,14 +9,16 @@
 
 const CH_TYPES = [['bar', 'Bars'], ['line', 'Line'], ['pie', 'Pie'], ['stacked', 'Stacked'], ['scatter', 'Scatter'],
   ['strip', 'Dot strip'], ['heatmap', 'Heatmap']];
-const CH_ORDERED = ['season', 'position', 'phase', 'innings', 'stage'];
-const CH_ADDITIVE = {bat: ['runs', 'balls', 'outs', 'fours', 'sixes'], bowl: ['runs', 'balls', 'wkts', 'sixes']};
+const CH_ORDERED = ['season', 'position', 'phase', 'innings', 'stage', 'batting'];
+const CH_ADDITIVE = {bat: ['runs', 'balls', 'outs', 'fours', 'sixes'], bowl: ['runs', 'balls', 'wkts', 'sixes'],
+  team: ['won', 'lost', 'played', 'nr', 'tied']};
 const CH_MAX_PARTS = 8;                 // a pie's slices, a stack's parts, a chart's series
 const CH_MAX_PLAYERS = 8;
 const CH_TOP = 12, CH_TOP_MAX = 25, CH_POINTS = 200, CH_STRIP = 400, CH_HEAT_COLS = 20;
 // A heatmap cell from a handful of balls would set the whole colour range on its own, so a cell
 // is only shaded with at least this many (the rest show a dash, and still sit in the table).
 const CH_HEAT_MIN = 30;
+const CH_HEAT_MIN_MATCHES = 5;          // [A386] the same for team results, in matches
 const CH_PLAYER_MIN = 60;               // the explorer's own floor for a player row
 // The dataviz reference palette's dark steps, validated against the site's panel (#0d1c3a):
 // worst adjacent colour-blind separation 10.1, every slot over 3:1.
@@ -37,7 +39,14 @@ const CH_MEASURES = {
   bowl: [['wkts', 'Wickets'], ['runs', 'Runs conceded'], ['balls', 'Balls bowled'], ['econ', 'Economy'],
          ['avg', 'Average'], ['sr', 'Strike rate'], ['dotp', 'Dot ball %'], ['sixes', 'Sixes conceded'],
          ['w4', 'Four-wicket hauls'], ['inns', 'Innings'], ['bdryb', 'Boundary %'], ['bpb', 'Balls per boundary']],
+  // [A386] Team results: matches, not balls. A match level after twenty overs is won or lost by its
+  // super over, as the league table counts it, and is counted as tied too.
+  team: [['winp', 'Win %'], ['won', 'Won'], ['lost', 'Lost'], ['played', 'Played'], ['nr', 'No result'],
+         ['tied', 'Tied']],
 };
+const CH_TEAM_COLS = [['winp', 'Win %', r => (r.won + r.lost) ? 100 * r.won / (r.won + r.lost) : null, 1],
+  ['won', 'Won', r => r.won, 0], ['lost', 'Lost', r => r.lost, 0], ['played', 'Played', r => r.played, 0],
+  ['nr', 'No result', r => r.nr, 0], ['tied', 'Tied', r => r.tied, 0]];
 // [A385] Measures the charts add to the explorer's columns, and which are better low.
 const CH_EXTRA = {
   bat: [['bpb', 'Balls per boundary', r => (r.fours + r.sixes) ? r.balls / (r.fours + r.sixes) : null, 1],
@@ -47,19 +56,34 @@ const CH_EXTRA = {
   bowl: [['bdryb', 'Boundary %', r => r.balls ? 100 * (r.fours + r.sixes) / r.balls : null, 1],
          ['bpb', 'Balls per boundary', r => (r.fours + r.sixes) ? r.balls / (r.fours + r.sixes) : null, 1]],
 };
-const CH_LOW = {bat: ['bpb', 'bp6'], bowl: ['econ', 'avg', 'sr', 'bdryb']};
+const CH_LOW = {bat: ['bpb', 'bp6'], bowl: ['econ', 'avg', 'sr', 'bdryb'], team: []};
 const CH_GROUPS = [['season', 'Season'], ['player', 'Player'], ['team', 'Team'], ['opponent', 'Opponent'],
   ['ground', 'Ground'], ['phase', 'Phase'], ['position', 'Batting position'], ['style', 'Pace or spin'],
-  ['innings', 'Innings'], ['stage', 'Stage'], ['howout', 'How out']];
+  ['innings', 'Innings'], ['stage', 'Stage'], ['howout', 'How out'], ['venue', 'Home or away'],
+  ['batting', 'Batting first or chasing'], ['toss', 'The toss'], ['outcome', 'Result']];
+const CH_BALL_GROUPS = ['season', 'player', 'team', 'opponent', 'ground', 'phase', 'position', 'style', 'innings', 'stage', 'howout'];
+const CH_TEAM_GROUPS = ['team', 'opponent', 'season', 'ground', 'stage', 'venue', 'batting', 'toss', 'outcome'];
+// Filters that read balls, which team results (whole matches) cannot use, and the other way round.
+const CH_BALL_FILTERS = ['phase', 'of', 'ot', 'pf', 'pt', 'style', 'inn', 'vs'];
+const CH_TEAM_FILTERS = ['venue', 'bat', 'toss'];
 // A split is a set of series told apart by colour, so it must be a set a colour can name.
-const CH_SPLITS = ['player', 'team', 'opponent', 'phase', 'position', 'style', 'innings', 'stage', 'howout'];
+const CH_SPLITS = ['player', 'team', 'opponent', 'phase', 'position', 'style', 'innings', 'stage', 'howout',
+  'venue', 'batting', 'toss', 'outcome'];
 // A pie or a stack's parts, likewise: nineteen seasons or forty grounds cannot be read as slices.
 const CH_PARTS = CH_SPLITS;
 const CH_FIELDS = ['type', 'mode', 'by', 'by2', 'm', 'x', 'cum', 'players', 'vs', 'from', 'to', 'team', 'opp', 'ground',
-  'phase', 'of', 'ot', 'pf', 'pt', 'style', 'inn', 'stage', 'min', 'top', 'title'];
-const CH_NUM = ['from', 'to', 'phase', 'of', 'ot', 'pf', 'pt', 'pos', 'style', 'inn', 'stage', 'min', 'top', 'cum'];
+  'phase', 'of', 'ot', 'pf', 'pt', 'style', 'inn', 'stage', 'venue', 'bat', 'toss', 'min', 'top', 'title'];
+const CH_NUM = ['from', 'to', 'phase', 'of', 'ot', 'pf', 'pt', 'pos', 'style', 'inn', 'stage', 'venue', 'bat', 'toss',
+  'min', 'top', 'cum'];
+
+function chModeOf(m){ return m === 'bowl' || m === 'team' ? m : 'bat'; }
+function chGroupsFor(mode){ return mode === 'team' ? CH_TEAM_GROUPS : CH_BALL_GROUPS; }
+// A group's size: balls for batting and bowling, matches for team results.
+function chVol(mode, r){ return mode === 'team' ? r.played : r.balls; }
+function chAgg(mode, idx, c, q){ return mode === 'team' ? exResults(idx, q) : exAggregate(idx, c, q); }
 
 function chCol(mode, key){
+  if (mode === 'team') return CH_TEAM_COLS.find(c => c[0] === key);
   const cols = mode === 'bowl' ? EX_BOWL_COLS : EX_BAT_COLS;
   return cols.find(c => c[0] === key) || CH_EXTRA[mode].find(c => c[0] === key);
 }
@@ -79,12 +103,21 @@ function chAdditive(mode, key){ return (CH_ADDITIVE[mode] || []).includes(key); 
 
 // Why a chart cannot be drawn as asked, and what would draw it: {msg, fix} or null. Pure.
 function chRefusal(s){
-  const mode = s.mode === 'bowl' ? 'bowl' : 'bat';
+  const mode = chModeOf(s.mode);
   const measures = CH_MEASURES[mode].map(m => m[0]);
   const ml = chMeasureLabel(mode, s.m), what = mode === 'bowl' ? 'wickets' : 'dismissals';
   if (!CH_TYPES.some(t => t[0] === s.type)) return {msg: 'Pick a chart type.', fix: {type: 'bar'}};
   if (!measures.includes(s.m)) return {msg: 'Pick something to measure.', fix: {m: measures[0]}};
-  if (!CH_GROUPS.some(g => g[0] === s.by)) return {msg: 'Pick what to show the figures by.', fix: {by: 'season'}};
+  if (!chGroupsFor(mode).includes(s.by))
+    return {msg: 'Pick what to show the figures by.', fix: {by: mode === 'team' ? 'team' : 'season'}};
+  if (s.by2 && !chGroupsFor(mode).includes(s.by2)) return {msg: 'Pick a split from the list.', fix: {by2: ''}};
+  if (mode === 'team' && ((s.players || []).length || CH_BALL_FILTERS.some(f => s[f] !== undefined && s[f] !== null && s[f] !== '')))
+    return {msg: 'Team results count whole matches, so they cannot follow players or be cut by phase, over, '
+                 + 'batting position, bowling type or innings. Use batting first or chasing instead.',
+            fix: Object.fromEntries(CH_BALL_FILTERS.map(f => [f, undefined]).concat([['players', []]]))};
+  if (mode !== 'team' && CH_TEAM_FILTERS.some(f => s[f]))
+    return {msg: 'Home or away, batting first or chasing, and the toss are filters for team results.',
+            fix: Object.fromEntries(CH_TEAM_FILTERS.map(f => [f, undefined]))};
   if (s.by2 && s.by2 === s.by) return {msg: 'Split by something other than what the chart is already by.', fix: {by2: ''}};
   if (s.by2 && !CH_SPLITS.includes(s.by2) && !(s.type === 'heatmap' && s.by2 === 'season'))
     return {msg: `There are too many ${chGroupLabel(s.by2, mode).toLowerCase()}s to tell apart by colour. Put them along the bottom instead.`,
@@ -144,8 +177,8 @@ function chFromUrl(search){
   // [A385] An older link names one batting position; it is a band of one.
   if (p.get('pos') && !s.pf){ s.pf = s.pt = Number(p.get('pos')); }
   if (!s.cum) delete s.cum;
-  s.type = s.type || 'bar'; s.mode = s.mode === 'bowl' ? 'bowl' : 'bat';
-  s.by = s.by || 'season'; s.m = s.m || (s.mode === 'bowl' ? 'wkts' : 'runs');
+  s.type = s.type || 'bar'; s.mode = chModeOf(s.mode);
+  s.by = s.by || (s.mode === 'team' ? 'team' : 'season'); s.m = s.m || CH_MEASURES[s.mode][0][0];
   if (s.title) s.title = s.title.slice(0, 80);
   return s;
 }
@@ -163,7 +196,7 @@ function chToUrl(s){
 // The explorer question the chart asks: names to indexes. {q} or {msg} when a name is unknown.
 function chQuery(s, idx){
   const q = {mode: s.mode, by: s.by, by2: s.by2 || null};
-  for (const f of ['from', 'to', 'phase', 'of', 'ot', 'pf', 'pt', 'style', 'inn', 'stage']) q[f] = s[f] ?? null;
+  for (const f of ['from', 'to', 'phase', 'of', 'ot', 'pf', 'pt', 'style', 'inn', 'stage', 'venue', 'bat', 'toss']) q[f] = s[f] ?? null;
   const bySlug = (list, slugOf, v, what) => {
     const i = list.findIndex(x => slugOf(x) === v);
     return i < 0 ? {err: `No ${what} called “${v}” in the archive.`} : {i};
@@ -205,13 +238,17 @@ function chText(by, k, idx){
     case 'innings': return k === 1 ? 'Batting first' : 'Batting second';
     case 'stage': return EX_STAGE[k];
     case 'howout': { const t = idx.kinds[k] || ''; return t === 'lbw' ? 'LBW' : t.charAt(0).toUpperCase() + t.slice(1); }
+    case 'venue': return ['Unknown', 'Home', 'Away', 'Neutral'][k];
+    case 'batting': return k === 1 ? 'Batting first' : k === 2 ? 'Chasing' : 'Unknown';
+    case 'toss': return k === 1 ? 'Won the toss' : k === 2 ? 'Lost the toss' : 'Unknown';
+    case 'outcome': return ['Unknown', 'Won', 'Lost', 'No result'][k];
     default: return String(k);
   }
 }
 
 // A group's own order, where it has one: phases powerplay to death, then unknown; positions 1-11.
 function chDomainRank(by, k){
-  if (by === 'phase' || by === 'style') return k === 0 ? 99 : k;
+  if (['phase', 'style', 'batting', 'toss', 'venue', 'outcome'].includes(by)) return Number(k) === 0 ? 99 : Number(k);
   return Number(k);
 }
 
@@ -229,6 +266,9 @@ function chColours(by, keys, ctx){
     if ((by === 'phase' || by === 'style') && Number(k) === 0) return CH_OTHER;
     if (by === 'phase' || by === 'style' || by === 'innings') return CH_PALETTE[Number(k) - 1];
     if (by === 'stage') return CH_PALETTE[Number(k)];
+    // [A386] A result's own colours, fixed: won the first, lost the second, no result grey.
+    if (by === 'outcome') return Number(k) === 3 ? CH_OTHER : CH_PALETTE[Number(k) - 1];
+    if (by === 'venue' || by === 'batting' || by === 'toss') return CH_PALETTE[Number(k) - 1];
     return CH_PALETTE[domain.indexOf(k) % CH_PALETTE.length];
   });
 }
@@ -243,7 +283,8 @@ function chValue(mode, m, r){
 function chSum(a, b){
   if (!a) return {...b};
   const o = {...a};
-  for (const k of ['inns', 'runs', 'balls', 'outs', 'fours', 'sixes', 'dots', 'wkts', 'fifties', 'hundreds', 'w4', 'team_runs'])
+  for (const k of ['inns', 'runs', 'balls', 'outs', 'fours', 'sixes', 'dots', 'wkts', 'fifties', 'hundreds', 'w4', 'team_runs',
+                   'played', 'won', 'lost', 'nr', 'tied'])
     if (k in b) o[k] = (o[k] || 0) + b[k];
   return o;
 }
@@ -283,24 +324,24 @@ function chModel(s, idx, c, opts = {}){
   const order = (a, b) => chDomainRank(s.by, a) - chDomainRank(s.by, b);
 
   if (s.type === 'scatter' || s.type === 'strip'){
-    const res = exAggregate(idx, c, {...q, by2: null});
+    const res = chAgg(mode, idx, c, {...q, by2: null});
     const xm = s.type === 'strip' ? s.m : s.x;
-    const quali = Object.entries(res).filter(([, r]) => r.balls >= min);
+    const quali = Object.entries(res).filter(([, r]) => chVol(mode, r) >= min);
     let pts = quali
       .map(([k, r]) => ({key: Number(k), label: chText(s.by, Number(k), idx), x: chValue(mode, xm, r),
-                         y: chValue(mode, s.m, r), balls: r.balls, mark: s.by === 'player' && ids.includes(Number(k))}))
+                         y: chValue(mode, s.m, r), balls: chVol(mode, r), mark: s.by === 'player' && ids.includes(Number(k))}))
       .filter(p => p.x !== null && p.y !== null);
     const all = pts.length, cap = s.type === 'strip' ? CH_STRIP : CH_POINTS;
     pts.sort((a, b) => b.balls - a.balls || a.key - b.key);
     pts = pts.slice(0, cap);
-    if (all > pts.length) base.note = `The ${pts.length} with the most balls of ${all}.`;
+    if (all > pts.length) base.note = `The ${pts.length} with the most ${mode === 'team' ? 'matches' : 'balls'} of ${all}.`;
     const raws = quali.map(([, r]) => r);
     return {...base, xMeasure: chMeasureLabel(mode, xm), xPlaces: chCol(mode, xm)[3], points: pts,
             refX: chRef(mode, xm, raws), refY: s.type === 'scatter' ? chRef(mode, s.m, raws) : null};
   }
 
-  const whole = exAggregate(idx, c, {...q, by2: null});
-  let cats = Object.keys(whole).map(Number).filter(k => whole[k].balls >= min || how);
+  const whole = chAgg(mode, idx, c, {...q, by2: null});
+  let cats = Object.keys(whole).map(Number).filter(k => chVol(mode, whole[k]) >= min || how);
 
   if (!s.by2){
     let rows = cats.map(k => ({key: k, label: chText(s.by, k, idx), value: chValue(mode, s.m, whole[k]), raw: whole[k]}))
@@ -331,7 +372,7 @@ function chModel(s, idx, c, opts = {}){
   }
 
   // Two groupings: categories along the axis, series split by colour.
-  const res = exAggregate(idx, c, q);
+  const res = chAgg(mode, idx, c, q);
   const cells = new Map();
   const seriesTotal = new Map();
   for (const [k, r] of Object.entries(res)){
@@ -359,11 +400,12 @@ function chModel(s, idx, c, opts = {}){
     cats = cats.filter(k => known(s.by, k));
     // A heatmap names its columns in words, not colours, so it keeps them all, to a width that fits.
     if (keys.length > CH_HEAT_COLS){
-      const keep = new Set([...keys].sort((a, b) => (seriesTotal.get(b).balls - seriesTotal.get(a).balls) || a - b).slice(0, CH_HEAT_COLS));
+      const keep = new Set([...keys].sort((a, b) => (chVol(mode, seriesTotal.get(b)) - chVol(mode, seriesTotal.get(a))) || a - b).slice(0, CH_HEAT_COLS));
       keys = keys.filter(k => keep.has(k));
-      base.note = (base.note ? base.note + ' ' : '') + `The ${CH_HEAT_COLS} with the most balls.`;
+      base.note = (base.note ? base.note + ' ' : '') + `The ${CH_HEAT_COLS} with the most ${mode === 'team' ? 'matches' : 'balls'}.`;
     }
-    const cell = (a, b) => { const r = cells.get(`${a}~${b}`); return r && r.balls >= CH_HEAT_MIN ? chValue(mode, s.m, r) : null; };
+    const heatMin = mode === 'team' ? CH_HEAT_MIN_MATCHES : CH_HEAT_MIN;
+    const cell = (a, b) => { const r = cells.get(`${a}~${b}`); return r && chVol(mode, r) >= heatMin ? chValue(mode, s.m, r) : null; };
     const cols = cats.map(a => keys.map(b => cell(a, b)));
     const all = cols.flat().filter(v => v !== null);
     return {...base, cats: cats.map(k => ({key: k, label: chText(s.by, k, idx)})),
@@ -371,7 +413,7 @@ function chModel(s, idx, c, opts = {}){
             lo: all.length ? Math.min(...all) : 0, hi: all.length ? Math.max(...all) : 0, low};
   }
   if (keys.length > CH_MAX_PARTS){
-    const big = [...keys].sort((a, b) => (seriesTotal.get(b).balls - seriesTotal.get(a).balls) || a - b);
+    const big = [...keys].sort((a, b) => (chVol(mode, seriesTotal.get(b)) - chVol(mode, seriesTotal.get(a))) || a - b);
     if (chAdditive(mode, s.m)){
       const keep = new Set(big.slice(0, CH_MAX_PARTS - 1));
       other = keys.filter(k => !keep.has(k));
@@ -379,7 +421,7 @@ function chModel(s, idx, c, opts = {}){
     } else {
       const keep = new Set(big.slice(0, CH_MAX_PARTS));
       keys = keys.filter(k => keep.has(k));
-      base.note = (base.note ? base.note + ' ' : '') + `The ${CH_MAX_PARTS} with the most balls.`;
+      base.note = (base.note ? base.note + ' ' : '') + `The ${CH_MAX_PARTS} with the most ${mode === 'team' ? 'matches' : 'balls'}.`;
     }
   }
   const colours = chColours(s.by2, keys, ctx);
@@ -805,11 +847,11 @@ function chTitle(s, idx){
 }
 
 function chSubtitle(s, idx, model){
-  const bits = [s.mode === 'bowl' ? 'Bowling' : 'Batting'];
+  const bits = [s.mode === 'team' ? 'Team results' : s.mode === 'bowl' ? 'Bowling' : 'Batting'];
   if (s.from || s.to) bits.push(s.from && s.to ? (s.from === s.to ? `${s.from}` : `${s.from}–${s.to}`) : s.from ? `from ${s.from}` : `to ${s.to}`);
   else bits.push('2008–' + Math.max(...idx.matches.map(x => x[0])));
   const name = (list, slugOf, v) => { const x = list.find(y => slugOf(y) === v); return x ? (Array.isArray(x) ? x[0] : x) : v; };
-  if (s.team) bits.push(`${s.mode === 'bowl' ? 'bowling' : 'batting'} for ${name(idx.teams, exSlug, s.team)}`);
+  if (s.team) bits.push(`${s.mode === 'team' ? '' : s.mode === 'bowl' ? 'bowling ' : 'batting '}for ${name(idx.teams, exSlug, s.team)}`);
   if (s.opp) bits.push(`against ${name(idx.teams, exSlug, s.opp)}`);
   if (s.ground) bits.push(`at ${name(idx.grounds, g => g[1], s.ground)}`);
   if (s.phase) bits.push(EX_PHASE[s.phase].toLowerCase());
@@ -819,7 +861,10 @@ function chSubtitle(s, idx, model){
   if (s.vs){ const p = idx.people.find(x => x[1] === s.vs); bits.push(`${s.mode === 'bowl' ? 'to' : 'against'} ${p ? p[0] : s.vs}`); }
   if (s.inn) bits.push(s.inn === 1 ? 'batting first' : 'batting second');
   if (s.stage !== undefined && s.stage !== null && s.stage !== '') bits.push(EX_STAGE[s.stage].toLowerCase());
-  if (model && model.min) bits.push(`${model.min}+ balls`);
+  if (s.venue) bits.push(['', 'at home', 'away', 'at neutral grounds'][s.venue]);
+  if (s.bat) bits.push(s.bat === 1 ? 'batting first' : 'chasing');
+  if (s.toss) bits.push(s.toss === 1 ? 'after winning the toss' : 'after losing the toss');
+  if (model && model.min) bits.push(`${model.min}+ ${s.mode === 'team' ? 'matches' : 'balls'}`);
   return bits.join(' · ');
 }
 
@@ -846,6 +891,13 @@ const CH = {idx: null, c: null, s: null, model: null, teamColours: null};
 
 function chById(id){ return document.getElementById(id); }
 
+// [A386] The groupings a mode offers: balls for batting and bowling, matches for team results.
+function chFillGroups(mode){
+  const opts = keys => CH_GROUPS.filter(g => keys.includes(g[0])).map(([k, t]) => `<option value="${k}">${chEsc(t)}</option>`).join('');
+  chById('chBy').innerHTML = opts(chGroupsFor(mode));
+  chById('chBy2').innerHTML = '<option value="">No split</option>' + opts(chGroupsFor(mode).filter(g => CH_SPLITS.includes(g)));
+}
+
 function chFillMeasures(mode){
   for (const [id, keep] of [['chM', 'm'], ['chX', 'x']]){
     const el = chById(id), was = el.value;
@@ -864,6 +916,7 @@ function chReadForm(){
              from: n('chFrom'), to: n('chTo'), team: v('chTeam') || undefined, opp: v('chOpp') || undefined,
              ground: v('chGround') || undefined, phase: n('chPhase'), of: n('chOf'), ot: n('chOt'),
              pf: n('chPf'), pt: n('chPt'), style: n('chStyle'), cum: chById('chCum').checked ? 1 : undefined,
+             venue: n('chVenue'), bat: n('chBat'), toss: n('chToss'),
              vs: chSlugOf(v('chVs')),
              inn: n('chInn'), stage: n('chStage'), min: n('chMin'), top: n('chTop'),
              title: v('chTitleIn').trim().slice(0, 80) || undefined};
@@ -884,12 +937,19 @@ function chWriteForm(s){
   document.querySelectorAll('.ch-types button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === s.type)));
   document.querySelectorAll('.ch-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === s.mode)));
   chFillMeasures(s.mode);
+  chFillGroups(s.mode);
+  const team = s.mode === 'team';
+  document.querySelectorAll('.ch-ball-only').forEach(el => el.classList.toggle('hide', team));
+  document.querySelectorAll('.ch-team-only').forEach(el => el.classList.toggle('hide', !team));
+  chById('chMinLabel').textContent = team ? 'Min matches' : 'Min balls';
+  chById('chMin').placeholder = team ? '0' : '60 for players';
   const set = (id, v) => { chById(id).value = v === undefined || v === null ? '' : String(v); };
   set('chM', s.m); set('chX', s.x || CH_MEASURES[s.mode].find(m => m[0] !== s.m)[0]);
   set('chBy', s.by); set('chBy2', s.by2);
   for (const [id, f] of [['chFrom', 'from'], ['chTo', 'to'], ['chTeam', 'team'], ['chOpp', 'opp'], ['chGround', 'ground'],
                          ['chPhase', 'phase'], ['chOf', 'of'], ['chOt', 'ot'], ['chPf', 'pf'], ['chPt', 'pt'],
                          ['chStyle', 'style'], ['chInn', 'inn'], ['chStage', 'stage'],
+                         ['chVenue', 'venue'], ['chBat', 'bat'], ['chToss', 'toss'],
                          ['chMin', 'min'], ['chTop', 'top'], ['chTitleIn', 'title']]) set(id, s[f]);
   chById('chXWrap').classList.toggle('hide', s.type !== 'scatter');
   chById('chCumWrap').classList.toggle('hide', s.type !== 'line');
@@ -936,7 +996,8 @@ function chRun(s = chReadForm()){
   chById('chTable').innerHTML = chTableHtml(model);
   chById('chActions').classList.remove('hide');
   const ex = chById('chExplore');
-  if (ex) ex.href = chExplorerUrl(s);
+  // [A386] The explorer adds up balls; team results have no explorer question to open.
+  if (ex){ ex.classList.toggle('hide', s.mode === 'team'); if (s.mode !== 'team') ex.href = chExplorerUrl(s); }
 }
 
 // A chart is drawn at the width it is shown at, so its text stays its real size on a phone.
@@ -1052,7 +1113,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('.ch-types button, .ch-mode button').forEach(b => b.addEventListener('click', () => {
     const s = chReadForm();
     if (b.dataset.type) s.type = b.dataset.type;
-    if (b.dataset.mode && b.dataset.mode !== s.mode){ s.mode = b.dataset.mode; s.m = CH_MEASURES[s.mode][0][0]; }
+    if (b.dataset.mode && b.dataset.mode !== s.mode){
+      const was = s.mode;
+      s.mode = b.dataset.mode; s.m = CH_MEASURES[s.mode][0][0];
+      // [A386] Moving between balls and whole matches: keep what still means something.
+      if (!chGroupsFor(s.mode).includes(s.by)) s.by = s.mode === 'team' ? 'team' : 'season';
+      if (s.by2 && !chGroupsFor(s.mode).includes(s.by2)) delete s.by2;
+      if (s.mode === 'team'){ s.players = []; CH_BALL_FILTERS.forEach(f => delete s[f]); delete s.min; }
+      else if (was === 'team'){ CH_TEAM_FILTERS.forEach(f => delete s[f]); delete s.min; }
+      if (s.type === 'scatter') s.x = CH_MEASURES[s.mode].find(m => m[0] !== s.m)[0];
+    }
     chRun(s);
   }));
   box.querySelectorAll('select, #chMin, #chTop, #chTitleIn, #chVs, #chCum').forEach(el => el.addEventListener('change', () => chRun()));

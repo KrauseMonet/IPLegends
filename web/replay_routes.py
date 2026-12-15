@@ -30,6 +30,7 @@ from functools import cache, lru_cache
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from game import match_charts as MC
 from game import real_match as RM
 from tools import snapshot_matches
 
@@ -115,6 +116,7 @@ class MatchOut(BaseModel):
     player_of_match: str | None
     sides: list[EngineSideOut]
     result: dict
+    charts: dict = Field(default_factory=dict, description="[A386] worm, Manhattan, run rate, partnerships")
 
 
 class MatchRowOut(BaseModel):
@@ -232,7 +234,19 @@ def match(match_id: str, response: Response) -> MatchOut:
     return MatchOut(id=match_id, day=m["day"], year=m["year"], stage=r.stage, ground=m.get("ground"),
                     city=m.get("city"), toss=toss, player_of_match=d.people.get(m["pom"]) if m.get("pom") else None,
                     sides=[_side_out(d, m, first, deck, first), _side_out(d, m, other, deck, first)],
-                    result=A._result_out(r, None).model_dump())
+                    result=A._result_out(r, None).model_dump(), charts=match_charts(d, match_id))
+
+
+def match_charts(d: RM.Doc, match_id: str) -> dict:
+    """[A386] The match's charts, each innings carrying its side's short name and colour (A333's
+    hand-picked team colours, so a side looks the same here as everywhere on the site)."""
+    from web.crests import COLOURS, crest_key
+    c = MC.charts(d, match_id)
+    for inn in c["innings"]:
+        s = RM.side(d, inn["fs"])
+        inn["short"], inn["name"] = s.short, s.name
+        inn["colour"] = COLOURS.get(crest_key(s.franchise, s.year) or "")
+    return c
 
 
 @router.get("/api/almanack/cards")

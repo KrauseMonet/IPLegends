@@ -246,6 +246,129 @@ console.log(JSON.stringify(qs.map(q => exAggregate(idx, c, q))));
         assert want, q                                  # every question has an answer to compare
 
 
+# --------------------------------------------------------------------------- team results [A386]
+
+RESULT_QUERIES = [
+    {"by": "team"}, {"by": "team", "by2": "venue"}, {"by": "season", "by2": "batting"},
+    {"by": "toss", "from": 2015}, {"by": "outcome", "team": 8}, {"by": "opponent", "team": 0, "stage": 2},
+    {"by": "team", "venue": 1, "bat": 2}, {"by": "ground", "toss": 1}, {"by": "stage", "by2": "outcome", "opp": 6},
+]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_browser_counts_results_exactly_as_the_reference_does(real, tmp_path):
+    index, _cols = real
+    import re
+    js = (ROOT / "web" / "static" / "explorer.js").read_text()
+    fn = re.search(r"function exResults\([\s\S]*?\n}\n", js).group(0)
+    (tmp_path / "q.json").write_text(json.dumps(RESULT_QUERIES))
+    script = f"""
+const fs = require('fs');
+{fn}
+const idx = JSON.parse(fs.readFileSync({json.dumps(str(E.INDEX))}, 'utf8'));
+const qs = JSON.parse(fs.readFileSync({json.dumps(str(tmp_path / 'q.json'))}, 'utf8'));
+console.log(JSON.stringify(qs.map(q => exResults(idx, q))));
+"""
+    got = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+    for q, js_res in zip(RESULT_QUERIES, got):
+        want = keyed(E.results(index, q))
+        assert js_res == want and want, q
+
+
+def _team(index, name):
+    return index["teams"].index(name)
+
+
+def test_results_read_as_the_public_record(real):
+    """Finals: Mumbai won five of six, Chennai five of ten. Mumbai's 2008 was seven and seven."""
+    index, _cols = real
+    mi, csk = _team(index, "Mumbai Indians"), _team(index, "Chennai Super Kings")
+    finals = E.results(index, {"by": "team", "stage": 2})
+    assert (finals[mi]["played"], finals[mi]["won"]) == (6, 5)
+    assert (finals[csk]["played"], finals[csk]["won"]) == (10, 5)
+    mi08 = E.results(index, {"by": "season", "team": mi, "from": 2008, "to": 2008, "stage": 0})[2008]
+    assert (mi08["won"], mi08["lost"]) == (7, 7)
+
+
+def test_every_match_counts_once_for_each_side(real):
+    index, _cols = real
+    all_ = E.results(index, {"by": "outcome"})
+    n = len(index["matches"])
+    nr = sum(1 for m in index["matches"] if m[8] == 2)
+    assert all_[1]["played"] == all_[2]["played"] == n - nr and all_[3]["played"] == 2 * nr
+    ties = sum(1 for m in index["matches"] if m[8] == 1)
+    assert all_[1]["tied"] == all_[2]["tied"] == ties == 16
+    by_team = E.results(index, {"by": "team"})
+    assert sum(r["played"] for r in by_team.values()) == 2 * n
+    assert sum(r["won"] for r in by_team.values()) == sum(r["lost"] for r in by_team.values()) == n - nr
+
+
+def test_a_home_ground_is_in_the_franchises_own_city_and_never_abroad_or_in_an_away_season(real):
+    from collections import Counter, defaultdict
+    from etl.franchise_map import canonical
+    from game import press as P
+    from tools.almanack_records import read_venues
+    index, _cols = real
+    city = {}
+    for r in read_venues().values():
+        city[r["ground"]] = r["ground_city"]
+    alias = {"Mohali": {"Chandigarh", "Mohali", "New Chandigarh"}, "Bengaluru": {"Bangalore", "Bengaluru"}}
+    homes = defaultdict(Counter)
+    for m in index["matches"]:
+        year, _d, g, _st, _id, ta, tb, _w, _r, _f, _t, home = m
+        if home < 0:
+            continue
+        assert home in (ta, tb)
+        assert year not in E.AWAY_SEASONS
+        ground = index["grounds"][g][0]
+        assert city.get(ground) not in E.ABROAD, ground
+        homes[index["teams"][home]][ground] += 1
+    for team, c in homes.items():
+        top = c.most_common(1)[0][0]
+        want = P.HOME_CITY[canonical(team)]
+        assert city[top] in alias.get(want, {want}), (team, top)
+
+
+def test_a_second_home_and_a_moved_season_count_as_home(real):
+    index, _cols = real
+    g = {x[0]: i for i, x in enumerate(index["grounds"])}
+    rr, pbks = _team(index, "Rajasthan Royals"), _team(index, "Punjab Kings")
+    rr10 = [m for m in index["matches"] if m[0] == 2010 and m[2] == g["Narendra Modi Stadium"] and rr in (m[5], m[6])]
+    assert rr10 and all(m[11] == rr for m in rr10)
+    dharamsala = [m for m in index["matches"] if m[2] == g["HPCA Stadium"] and pbks in (m[5], m[6]) and not m[3]]
+    assert dharamsala and all(m[11] == pbks for m in dharamsala if m[0] not in E.AWAY_SEASONS)
+
+
+def _home_case(rows):
+    """home_grounds on hand-built matches: (year, stage, venue, city, team a, team b)."""
+    from types import SimpleNamespace as NS
+    fs = {}
+    matches = {}
+    for i, (year, stage, venue, city, a, b) in enumerate(rows):
+        for t in (a, b):
+            fs.setdefault((t, year), len(fs) + 1)
+        matches[str(i)] = NS(year=year, stage=stage, venue=venue, city=city, a=fs[(a, year)], b=fs[(b, year)])
+    arch = NS(matches=matches, fs={v: (t, y, t) for (t, y), v in fs.items()})
+    venues = {(v, c): {"ground": v, "ground_city": c} for _y, _s, v, c, _a, _b in rows}
+    return E.home_grounds(arch, venues)
+
+
+def test_a_home_ground_needs_more_league_matches_there_than_anyone_else():
+    two = [(2015, None, "G", "Pune", "X", "Y"), (2015, None, "G", "Pune", "X", "Z")]
+    assert _home_case(two) == {(2015, "X"): {"G"}}
+    assert _home_case(two[:1]) == {}                                     # one match is not a home
+    level = two + [(2015, None, "G", "Pune", "Y", "Z")]                  # X 2, Y 2: nobody's
+    assert _home_case(level) == {}
+    assert _home_case(two + [(2015, "Final", "G", "Pune", "Z", "Y")] * 3) == {(2015, "X"): {"G"}}  # playoffs don't count
+
+
+def test_no_home_abroad_or_in_a_season_played_away():
+    abroad = [(2014, None, "D", "Dubai", "X", "Y"), (2014, None, "D", "Dubai", "X", "Z")]
+    assert _home_case(abroad) == {}
+    away = [(2021, None, "G", "Chennai", "X", "Y"), (2021, None, "G", "Chennai", "X", "Z")]
+    assert _home_case(away) == {}
+
+
 # --------------------------------------------------------------------------- the page
 
 def test_the_page_loads_both_files_by_their_own_hash():

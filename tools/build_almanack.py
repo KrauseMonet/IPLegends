@@ -1126,7 +1126,9 @@ def replay_page(a: Almanack) -> str:
     body = (section("Watch it again", intro) + "    " + shell + "\n" + reveal
             + section("Every final", '<ul class="al-finals">' + "".join(finals) + "</ul>")
             + '    <p class="hx-pager actions"><a class="go ghost" href="/almanack">The Almanack</a></p>\n'
-            + '    <script src="/static/reveal.js"></script>\n    <script src="/static/replay.js"></script>\n')
+            + '    <script src="/static/reveal.js"></script>\n    <script src="/static/statcard.js"></script>\n'
+            + '    <script src="/static/charts.js"></script>\n    <script src="/static/matchcharts.js"></script>\n'
+            + '    <script src="/static/replay.js"></script>\n')
     return page("/almanack/replay", "IPL match replays: every match, over by over",
                 "Watch any IPL match since 2008 again, over by over, then swap any player in or out and let the "
                 "match engine play it again.", "ALMANACK · MATCH REPLAYS", "Match replays", body)

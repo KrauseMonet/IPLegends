@@ -34,9 +34,10 @@ def test_every_post_parses_with_a_real_kind_and_a_unique_slug(posts):
     assert days == sorted(days, reverse=True), "newest first"
     assert days[-1].isoformat() == "2026-07-29"
     # the same day's posts follow `order`: Predict the Auction, which closes on 16 December,
-    # leads the 14 December posts ahead of the announcements post written the same day (the
-    # Hall of Fame's post, a day later, is newest of all)
-    assert posts[1].slug == "predict-the-auction" and posts[2].slug == "where-to-find-us"
+    # leads the 14 December posts ahead of the announcements post written the same day. Read
+    # within the day, since every later post moves the absolute positions [A391].
+    dec14 = [p.slug for p in posts if p.day.isoformat() == "2026-12-14"]
+    assert dec14[:2] == ["predict-the-auction", "where-to-find-us"]
 
 
 def test_the_committed_pages_are_what_the_sources_build():

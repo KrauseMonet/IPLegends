@@ -146,22 +146,86 @@ def teams(preset) -> list[TeamView]:
     return sorted(out, key=lambda t: (-t.purse, t.size, t.short))
 
 
-def fills(card: Card) -> set[str]:
-    """Which NEEDS a player could fill: his batting band if he bats in the top seven, the
-    gloves if he keeps, his bowling style if he is a bowler or all-rounder."""
-    out = set()
-    b = band_of(card)
-    if b in ("top", "middle", "finisher") and card.role in ("batter", "keeper", "allrounder"):
-        out.add(b)
-    if card.keeper_eligible:
-        out.add("keeper")
-    for s in STYLES:
-        if is_specialist(card, s):
-            out.add(s)
+# --------------------------------------------------------------------------- after the auction [A391]
+
+@dataclass(frozen=True)
+class Sale:
+    """One player sold at the auction of 16 December 2026."""
+    name: str
+    team: str                  # short code of the buyer
+    lakh: int                  # hammer price
+    person_id: str | None      # None for a player not on the 3 December list
+
+
+@dataclass(frozen=True)
+class Leaver:
+    """A retained player who left his squad on the day, with his salary back to the purse."""
+    person_id: str
+    team: str
+    note: str
+
+
+@dataclass
+class FinalTeam:
+    short: str
+    name: str
+    start: int                         # lakh taken into the auction, any refund included
+    kept: list[Card]                   # retained (trades included), less anyone who left
+    bought: list[tuple[Sale, Card | None]]   # dearest first
+    left_squad: list[Card]             # retained players who left on the day
+    overseas_bought: int               # bought players from overseas (cards or hand facts)
+
+    @property
+    def spent(self) -> int:
+        return sum(s.lakh for s, _c in self.bought)
+
+    @property
+    def remaining(self) -> int:
+        return self.start - self.spent
+
+    @property
+    def size(self) -> int:
+        return len(self.kept) + len(self.bought)
+
+    @property
+    def overseas(self) -> int:
+        return sum(c.overseas is True for c in self.kept) + self.overseas_bought
+
+
+def final_teams(preset, sales: list[Sale], leavers: list[Leaver],
+                overseas_extra: dict[str, bool] | None = None) -> list[FinalTeam]:
+    """Each franchise's squad once the auction was over: the retained squad (trades included,
+    A368) less anyone who left on the day, plus every player it bought. A leaver's salary goes
+    back to the purse he left. `overseas_extra` names, for a player with no card, whether he is
+    from overseas; a bought player with neither is an error rather than a guess (A23)."""
+    cards = {c.person_id: c for c, _b, _cap in preset.lots}
+    overseas_extra = overseas_extra or {}
+    gone = {lv.person_id for lv in leavers}
+    out = []
+    for short, name in au.FRANCHISES:
+        if short not in preset.purse:
+            continue
+        squad = list(preset.squads.get(short, []))
+        for lv in leavers:
+            if lv.team == short and lv.person_id not in {c.person_id for c in squad}:
+                raise ValueError(f"{lv.person_id} left {short} but is not in its squad")
+        left_squad = [c for c in squad if c.person_id in gone]
+        refund = sum(preset.salary.get(c.person_id, 0) for c in left_squad)
+        bought, os_bought = [], 0
+        for s in (s for s in sales if s.team == short):
+            card = cards.get(s.person_id) if s.person_id else None
+            if s.person_id and card is None:
+                raise ValueError(f"{s.name} ({s.person_id}) is not on the auction list")
+            if card is not None:
+                os_bought += card.overseas is True
+            elif s.name in overseas_extra:
+                os_bought += overseas_extra[s.name]
+            else:
+                raise ValueError(f"{s.name} has no card and no passport given")
+            bought.append((s, card))
+        bought.sort(key=lambda sc: (-sc[0].lakh, sc[0].name))
+        order = {b: i for i, b in enumerate(BANDS)}
+        kept = sorted((c for c in squad if c.person_id not in gone),
+                      key=lambda c: (order.get(band_of(c) or "tail", 3), c.name))
+        out.append(FinalTeam(short, name, preset.purse[short] + refund, kept, bought, left_squad, os_bought))
     return out
-
-
-def released(preset) -> list[Card]:
-    """Players back in the auction from an IPL 2026 squad: status 'played' (A298) or, on the
-    official list [A356], 'idle' -- bought for 2026 without playing a match."""
-    return [c for c, _b, _cap in preset.lots if preset.status.get(c.person_id) in ("played", "idle")]

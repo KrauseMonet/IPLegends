@@ -9,20 +9,20 @@
    "summary": "A grade for each franchise's auction, its likely twelve, a paragraph on every player it bought, and our predictions for the season: the table, the playoffs, the champion and the caps."
   },
   {
+   "slug": "auction-hub-after",
+   "path": "/announcements/auction-hub-after",
+   "title": "The IPL 2027 auction page, now that the auction is done",
+   "date": "2026-12-18",
+   "kind": "improved",
+   "summary": "The auction page now shows how the auction ended: every sale and its price, the ten dearest buys, each franchise's final squad and money left, and who went unsold."
+  },
+  {
    "slug": "hall-of-fame",
    "path": "/announcements/hall-of-fame",
    "title": "The Hall of Fame: the best players on Fine Leg XI",
    "date": "2026-12-15",
    "kind": "new",
    "summary": "A new page ranks every player across rooms, solo seasons, the daily challenge, the puzzles and Build a Career, with the top five on every board, your own place on each, and 32 achievements with how rare each one is."
-  },
-  {
-   "slug": "predict-the-auction",
-   "path": "/announcements/predict-the-auction",
-   "title": "Predict the IPL 2027 auction",
-   "date": "2026-12-14",
-   "kind": "new",
-   "summary": "Predict each franchise's biggest buy, the record buy and its price, how many are sold and one star who goes unsold. If more than 20 people enter, the top three win a Founder Pass."
   }
  ]
 }

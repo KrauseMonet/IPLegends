@@ -573,6 +573,12 @@ def auction_hub_page() -> FileResponse:
     return FileResponse(STATIC / "ipl-auction-2027.html")
 
 
+@app.get("/ipl-auction-2027/{slug}", include_in_schema=False)
+def auction_verdict_page(slug: str) -> FileResponse:
+    """[A389] A franchise's auction verdict, or Paul's calls: `tools.build_verdicts`."""
+    return _subpage("ipl-auction-2027", slug)
+
+
 # Articles: analysis written by hand from the site's own data; every figure in them is
 # `tools.article_figures`' and `tests/test_articles.py` holds the text to it.
 @app.get("/articles", include_in_schema=False)

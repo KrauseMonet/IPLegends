@@ -1,6 +1,14 @@
 {
  "posts": [
   {
+   "slug": "auction-verdicts",
+   "path": "/announcements/auction-verdicts",
+   "title": "IPL 2027 auction: a verdict on every franchise, and Paul's calls",
+   "date": "2026-12-18",
+   "kind": "new",
+   "summary": "A grade for each franchise's auction, its likely twelve, a paragraph on every player it bought, and our predictions for the season: the table, the playoffs, the champion and the caps."
+  },
+  {
    "slug": "hall-of-fame",
    "path": "/announcements/hall-of-fame",
    "title": "The Hall of Fame: the best players on Fine Leg XI",
@@ -15,14 +23,6 @@
    "date": "2026-12-14",
    "kind": "new",
    "summary": "Predict each franchise's biggest buy, the record buy and its price, how many are sold and one star who goes unsold. If more than 20 people enter, the top three win a Founder Pass."
-  },
-  {
-   "slug": "where-to-find-us",
-   "path": "/announcements/where-to-find-us",
-   "title": "Announcements, and where to find us",
-   "date": "2026-12-14",
-   "kind": "notice",
-   "summary": "Every feature on Fine Leg XI now has a dated write-up here, the newest shows at the top of the reading pages, and the footer shows where to follow the site and its maker."
   }
  ]
 }

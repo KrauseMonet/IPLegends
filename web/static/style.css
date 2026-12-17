@@ -6696,3 +6696,52 @@ body.has-chat{padding-bottom:84px}
   border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:13px;font-weight:600;color:var(--ink)}
 .hfm-chip .hfm-medal{width:20px;height:20px}
 .hfm-chip .hfm-medal::after{font-size:10px}
+
+/* [A389] The IPL 2027 auction verdicts (/ipl-auction-2027/<team>, /ipl-auction-2027/pauls-calls):
+   a page a franchise in its own colours (--team / --team-deep / --team-ink from crests.css), a
+   strip to every other verdict, and the grade as the loudest thing in the header. */
+.vd-strip{max-width:880px;margin:14px auto 18px;display:flex;flex-wrap:wrap;gap:6px;position:relative;z-index:1}
+.vd-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 5px;border-radius:999px;
+  border:1px solid var(--line);background:color-mix(in srgb,var(--team-deep,var(--panel)) 55%,transparent);
+  color:var(--ink-2);font:600 12px/1 var(--mono);letter-spacing:.06em;text-decoration:none}
+.vd-pill img{width:22px;height:22px;object-fit:contain}
+.vd-pill:hover{border-color:var(--team,var(--gold));color:var(--ink)}
+.vd-pill[aria-current]{border-color:var(--team,var(--gold));background:var(--team-deep,var(--panel-2));color:var(--team-ink,var(--ink))}
+.vd-pill-calls{padding-left:10px;color:var(--gold)}
+.vd-head{max-width:880px;margin:0 auto 26px;display:grid;grid-template-columns:auto auto 1fr;gap:18px;align-items:center;
+  padding:18px 20px;border-radius:16px;border:1px solid var(--team,var(--line));position:relative;z-index:1;
+  background:radial-gradient(260px 160px at 0% 0%,color-mix(in srgb,var(--team,var(--gold)) 22%,transparent),transparent 70%),
+    linear-gradient(135deg,var(--team-deep,var(--panel)),var(--panel) 80%)}
+.vd-head .vd-crest{width:72px;height:72px;object-fit:contain}
+.vd-grade{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font:400 40px/1 var(--display);
+  color:#050b1a;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
+.vd-ga{background:#5ad19a}.vd-gb{background:#f1c75b}.vd-gc{background:#f3955b}.vd-gd,.vd-ge,.vd-gf{background:#e2655f}
+.vd-meta{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vd-meta b{font:400 22px/1.1 var(--display);letter-spacing:.02em;color:var(--team-ink,var(--ink))}
+.vd-meta span{color:var(--ink-2);font-size:14px}
+.vd-meta .vd-call{color:var(--gold);font-weight:600}
+.vd-body h2{margin-top:34px}
+.vd-body h3{font-size:16.5px;line-height:1.45}
+.vd-table td{white-space:normal}
+.vd-table td:first-child{width:3.5em;color:var(--ink-3,var(--ink-2));font-family:var(--mono);font-size:12px}
+.vd-sources{font-size:13px!important;line-height:1.7!important;color:var(--ink-3,var(--ink-2))!important}
+.vd-back{max-width:880px;margin:8px auto 36px;font-size:14.5px;position:relative;z-index:1}
+.vd-back a{color:var(--gold);text-decoration:none}
+.vd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:12px}
+.vd-card{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:10px;row-gap:3px;
+  align-items:center;padding:12px 14px;border-radius:12px;border:1px solid var(--line);text-decoration:none!important;
+  background:linear-gradient(150deg,var(--team-deep,var(--panel-2)),var(--panel) 75%)}
+.vd-card:hover{border-color:var(--team,var(--gold))}
+.vd-card .vd-crest{grid-row:1 / 3;width:40px;height:40px;object-fit:contain}
+.vd-card b{color:var(--team-ink,var(--ink));font-size:14.5px}
+.vd-card>span:last-child{grid-column:2 / 4;color:var(--ink-2);font-size:13px;line-height:1.45}
+.vd-card-grade{grid-column:3;grid-row:1;justify-self:end;min-width:34px;padding:3px 8px;border-radius:999px;
+  text-align:center;font:400 16px/1.2 var(--display);color:#050b1a}
+.vd-hub p{margin-bottom:6px}
+@media (max-width:560px){
+  .vd-head{grid-template-columns:auto 1fr;gap:12px;padding:14px}
+  .vd-head .vd-crest{width:52px;height:52px}
+  .vd-grade{width:56px;height:56px;font-size:30px}
+  .vd-meta{grid-column:1 / 3}
+  .vd-meta b{font-size:19px}
+}

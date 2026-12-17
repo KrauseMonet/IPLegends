@@ -27,7 +27,7 @@ PAGES = ["/", "/draft", "/auction", "/ipl-auction-2027", "/ipl-auction-2027/pred
 
 def urls() -> list[str]:
     out = list(PAGES)
-    for folder in ("guides", "articles", "announcements", "seasons", "teams"):
+    for folder in ("guides", "articles", "announcements", "seasons", "teams", "ipl-auction-2027"):
         out += [f"/{folder}/{p.stem}" for p in sorted((STATIC / folder).glob("*.html"))]
     # [A315] only the player pages that are indexed: a noindex page has no place in a sitemap.
     for folder in ("players", "grounds", "auctions"):

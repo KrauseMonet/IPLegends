@@ -33,6 +33,7 @@ from game import auction_hub as hub
 from game import mini2027 as mini
 from game.mini2027 import AUCTION_DAY
 from tools.build_history import STATIC, esc, page, para, plural, section
+from tools import build_verdicts as verdicts   # [A389] the verdicts, at the top of the hub
 from tools.snapshot_mini import load_preset
 from web.crests import crest_key, crest_url
 from web.premium import PASSES
@@ -454,7 +455,7 @@ def build() -> str:
         raise SystemExit("data/mini2027.json.gz is missing: run uv run python -m tools.snapshot_mini")
     teams = hub.teams(preset)
     who = Who()
-    body = (hero(teams, hub.released(preset)) + teams_section(teams, who)
+    body = (hero(teams, hub.released(preset)) + verdicts.hub_section() + teams_section(teams, who)
             + trades_section(preset, who) + released_section(preset, teams, who)
             + register_section(preset, who) + notes_section(teams)
             + '    <script src="/static/auction_hub.js"></script>\n')

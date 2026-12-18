@@ -16,6 +16,7 @@ and never by a number that ranks him.
 from __future__ import annotations
 
 import math
+import re
 import statistics
 from dataclasses import dataclass, field
 
@@ -174,6 +175,7 @@ class FinalTeam:
     bought: list[tuple[Sale, Card | None]]   # dearest first
     left_squad: list[Card]             # retained players who left on the day
     overseas_bought: int               # bought players from overseas (cards or hand facts)
+    overseas_sales: frozenset = frozenset()   # [A392] which bought players those are, by sale name
 
     @property
     def spent(self) -> int:
@@ -211,21 +213,90 @@ def final_teams(preset, sales: list[Sale], leavers: list[Leaver],
                 raise ValueError(f"{lv.person_id} left {short} but is not in its squad")
         left_squad = [c for c in squad if c.person_id in gone]
         refund = sum(preset.salary.get(c.person_id, 0) for c in left_squad)
-        bought, os_bought = [], 0
+        bought, os_bought, os_names = [], 0, set()
         for s in (s for s in sales if s.team == short):
             card = cards.get(s.person_id) if s.person_id else None
             if s.person_id and card is None:
                 raise ValueError(f"{s.name} ({s.person_id}) is not on the auction list")
             if card is not None:
-                os_bought += card.overseas is True
+                foreign = card.overseas is True
             elif s.name in overseas_extra:
-                os_bought += overseas_extra[s.name]
+                foreign = bool(overseas_extra[s.name])
             else:
                 raise ValueError(f"{s.name} has no card and no passport given")
+            os_bought += foreign
+            if foreign:
+                os_names.add(s.name)
             bought.append((s, card))
         bought.sort(key=lambda sc: (-sc[0].lakh, sc[0].name))
         order = {b: i for i, b in enumerate(BANDS)}
         kept = sorted((c for c in squad if c.person_id not in gone),
                       key=lambda c: (order.get(band_of(c) or "tail", 3), c.name))
-        out.append(FinalTeam(short, name, preset.purse[short] + refund, kept, bought, left_squad, os_bought))
+        out.append(FinalTeam(short, name, preset.purse[short] + refund, kept, bought, left_squad, os_bought,
+                             frozenset(os_names)))
     return out
+
+
+# --------------------------------------------------------------------------- [A392] in context
+
+# The mini auctions before this one, by the SEASON they were for. 2018, 2022 and 2025 were mega
+# auctions and are left out: a mega auction rebuilds every squad, so its totals are not
+# comparable. Declared, not derived -- the history file does not say which auctions were minis.
+MINI_YEARS = (2019, 2020, 2021, 2023, 2024, 2026)
+
+
+@dataclass(frozen=True)
+class PastAuction:
+    year: int
+    sold: int
+    lakh: int
+    top_name: str
+    top_team: str
+    top_lakh: int
+
+
+def price_of(r: dict) -> float:
+    """A history row's price: `price_checked` where a human corrected the source (A317)."""
+    return float(r.get("price_checked") or r["price"])
+
+
+def plain_name(title: str) -> str:
+    """'Chris Morris (cricketer)' -> 'Chris Morris': the history keeps Wikipedia's titles."""
+    return re.sub(r"\s*\([^)]*\)$", "", title)
+
+
+def past_minis(rows: list[dict], years=MINI_YEARS) -> list[PastAuction]:
+    """Each earlier mini auction's sales, total and dearest buy, from `auction_history.csv`
+    (A317, checked against the IPL's own totals for 2021 on). Every one is in lakh."""
+    out = []
+    for y in years:
+        sold = [r for r in rows if int(r["year"]) == y]
+        if not sold:
+            raise ValueError(f"no sales for {y} in the auction history")
+        if any(r["currency"] != "inr_lakh" for r in sold):
+            raise ValueError(f"{y} is not priced in lakh")
+        top = max(sold, key=price_of)
+        out.append(PastAuction(y, len(sold), round(sum(price_of(r) for r in sold)),
+                               plain_name(top["name"]), top["team"], round(price_of(top))))
+    return out
+
+
+# A generous rupee value for a dollar, used only to show a dollar-era price (2008-2013) could
+# not have been dearer: the rupee was nearer 45-55 to the dollar then.
+RUPEES_PER_DOLLAR_BOUND = 100
+
+
+def dearest_before(rows: list[dict]) -> tuple[dict, float]:
+    """(the dearest rupee-era sale, the most any dollar-era sale could be worth in lakh at
+    `RUPEES_PER_DOLLAR_BOUND`), so a claim that a price is a record is checked against both."""
+    lakh = [r for r in rows if r["currency"] == "inr_lakh"]
+    top = max(lakh, key=price_of)
+    bound = 0.0
+    for r in rows:
+        if r["currency"] == "usd":
+            bound = max(bound, price_of(r) * RUPEES_PER_DOLLAR_BOUND / 1e5)
+        elif r["currency"] == "usd_thousand":
+            bound = max(bound, price_of(r) * 1000 * RUPEES_PER_DOLLAR_BOUND / 1e5)
+        elif r["currency"] != "inr_lakh":
+            raise ValueError(f"unknown currency {r['currency']!r}")
+    return top, bound

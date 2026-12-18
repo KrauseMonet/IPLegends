@@ -245,10 +245,10 @@ def test_the_page_names_every_sale_and_every_unsold_player(preset, finals, built
     for c in unsold:
         assert build.esc(c.name) in text, c.name
     assert len(unsold) + len(sold) + len(out) == len(preset.lots) == 280
-    assert f"{len(unsold)} players on the list went unsold" in text
+    assert f"{len(unsold)} players on the list of 3 December found no buyer" in text
     for r in withdrawn:                    # listed once, as withdrawn, never also as unsold
         assert text.count(f">{build.esc(r['name'])}<") == 1, r["name"]
-    assert text.count("<tr><td>") == 68                     # the every-sale table
+    assert text.count('<tr class="ah-sale">') == 68          # the every-sale table [A392: folded]
     assert text.count('class="ah-buy ') == build.TOP_BUYS
     assert text.count('class="ah-team ') == 10
 
@@ -256,7 +256,8 @@ def test_the_page_names_every_sale_and_every_unsold_player(preset, finals, built
 def test_nothing_from_before_the_auction_is_left(built):
     text = built
     for gone in ("data-day=", "ah-meters", "Released, and where they fit", "auction_hub.js",
-                 "ah-reg-row", "Entries close", "what-each-team-needs#", "Trades so far"):
+                 "ah-reg-row", "Entries close", "what-each-team-needs#", "Trades so far",
+                 "/ipl-auction-2027/predict", "ah-date"):          # [A392] the dead button, the date box
         assert gone not in text, gone
     assert not (ROOT / "web" / "static" / "auction_hub.js").exists()
 
@@ -293,3 +294,98 @@ def test_the_hub_is_routed_linked_and_in_the_sitemap():
     assert "https://fineleg.app/ipl-auction-2027<" in (ROOT / "web" / "static" / "sitemap.xml").read_text()
     for page in ("index.html", "auction.html"):
         assert 'href="/ipl-auction-2027"' in (ROOT / "web" / "static" / page).read_text()
+
+
+# ---------------------------------------------------------------- [A392] the facelift
+
+def hist(year, name, price, currency="inr_lakh", checked=""):
+    return {"year": str(year), "name": name, "team": "T", "price": str(price),
+            "currency": currency, "price_checked": checked}
+
+
+def test_past_minis_read_the_corrected_price_and_strip_wikipedias_titles():
+    rows = [hist(2024, "A (cricketer)", 100), hist(2024, "B (cricketer, born 1990)", 50, checked="300"), hist(2023, "C", 10)]
+    (p,) = hub.past_minis(rows, years=(2024,))
+    assert (p.sold, p.lakh, p.top_name, p.top_lakh) == (2, 400, "B", 300)
+    with pytest.raises(ValueError, match="no sales"):
+        hub.past_minis(rows, years=(2019,))
+    with pytest.raises(ValueError, match="lakh"):
+        hub.past_minis([hist(2019, "D", 5, currency="usd")], years=(2019,))
+
+
+def test_the_real_mini_auctions_match_the_ipls_own_totals():
+    """Stated by hand from the IPL's reported totals, never read back from the file (A207)."""
+    rows = build.read_override(build.HISTORY)
+    got = {p.year: (p.sold, p.lakh, p.top_name, p.top_lakh) for p in hub.past_minis(rows)}
+    assert got[2026] == (77, 21545, "Cameron Green", 2520)
+    assert got[2024] == (72, 23045, "Mitchell Starc", 2475)
+    assert got[2023] == (80, 16700, "Sam Curran", 1850)
+    assert got[2021] == (57, 14530, "Chris Morris", 1625)
+    assert set(got) == {2019, 2020, 2021, 2023, 2024, 2026}       # no mega auction
+
+
+def test_the_record_line_needs_both_eras_beaten():
+    rows = [hist(2025, "Old Mark", 2700), hist(2011, "Dollar Man", 2400, currency="usd_thousand")]
+    assert "highest price ever" in build.record_line(hub.Sale("New", "MI", 2800, "x"), rows)
+    assert "Old Mark" in build.record_line(hub.Sale("New", "MI", 2800, "x"), rows)
+    assert build.record_line(hub.Sale("New", "MI", 2700, "x"), rows) == ""        # a tie is no record
+    # $2.4m is ₹24 cr at a generous ₹100 to the dollar, so ₹23 cr cannot claim a record either
+    assert build.record_line(hub.Sale("New", "MI", 2300, "x"), [hist(2015, "R", 100), hist(2011, "Dollar Man", 2400, "usd_thousand")]) == ""
+
+
+def test_the_real_record_is_pathiranas_over_pants(built):
+    assert "Matheesha Pathirana went to Mumbai Indians for ₹28 cr, the highest price ever paid" in built
+    assert "Rishabh Pant's ₹27 cr to Lucknow Super Giants in 2025" in built
+
+
+def test_new_to_the_ipl_agrees_with_the_bccis_own_ipl_caps(finals, preset):
+    """An external check: the builder reads the archive (compare.json); the BCCI's list
+    carries each player's IPL caps. A buy is new to the IPL in one iff in the other."""
+    who = build.Who()
+    n = 0
+    for t in finals.values():
+        for s, c in t.bought:
+            caps = preset.profiles.get(c.person_id, {}).get("ipl") if c else 0
+            assert build.new_to_ipl(s, c, who) == (not caps), s.name
+            n += build.new_to_ipl(s, c, who)
+    assert n == 39
+
+
+def test_where_the_money_went_adds_up(finals, built):
+    buys = [(t, s) for t in finals.values() for s, _c in t.bought]
+    os_l = sum(s.lakh for t, s in buys if s.name in t.overseas_sales)
+    assert sum(len(t.overseas_sales) for t in finals.values()) == sum(t.overseas_bought for t in finals.values()) == 21
+    assert os_l == 13355
+    assert "60%</b><span>to 21 overseas players · ₹133.55 cr" in built
+    assert "56%</b><span>to 39 players new to the IPL · ₹125.85 cr" in built
+    assert "Siddharth Joon: price over reserve" in built
+
+
+def test_a_squad_card_shows_three_buys_and_folds_the_rest(built):
+    for card in re.findall(r'<article class="ah-team .*?</article>', built):
+        shown = card.split('<details', 1)[0].count("<li>")
+        bought = int(re.search(r"Bought · (\d+)", card)[1])
+        assert shown == min(bought, build.CARD_BUYS)
+        if bought > build.CARD_BUYS:
+            assert f"{bought - build.CARD_BUYS} more buy" in card
+        else:
+            assert "more buy" not in card
+
+
+def test_the_sales_table_is_folded_and_the_jump_bar_reaches_every_squad(built):
+    assert '<details class="ah-set ah-all-sales">' in built
+    sales = built[built.index('<details class="ah-set ah-all-sales">'):]
+    assert sales.count('<tr class="ah-sale">') == 68
+    jump = built[built.index('class="ah-jump"'):built.index('class="ah-teams"')]
+    assert sorted(re.findall(r'href="#([a-z]+)"', jump)) == sorted(s.lower() for s, _n in au.FRANCHISES)
+
+
+@pytest.mark.parametrize("role,want", [("bowler", "3 wkts, econ 6.00"), ("batter", "40 runs, SR 160"),
+                                       ("allrounder", "40 runs, SR 160; 3 wkts, econ 6.00")])
+def test_a_newcomers_line_is_in_his_own_discipline(role, want):
+    row = {"label": "SMAT", "season": "2026-27", "runs": 40, "balls": 25, "wkts": 3, "bowled": 24, "conceded": 24}
+    c = card("z", "Z", 1, 3, role=role)
+    assert build.line_of(c, {"z": [row]}) == f"SMAT 2026-27: {want}"
+    assert build.line_of(c, {}) == ""
+    # a bowler who never bowled in that competition still shows the batting he did
+    assert build.line_of(card("y", "Y", 8, 11, role="bowler"), {"y": [dict(row, bowled=0)]}) == "SMAT 2026-27: 40 runs, SR 160"
